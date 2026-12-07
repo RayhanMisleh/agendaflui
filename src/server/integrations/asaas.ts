@@ -10,6 +10,7 @@ import {
   pixKeysSchema,
   pixQrSchema,
   subscriptionSchema,
+  walletsSchema,
   webhookSchema,
 } from './asaas-schemas'
 import { IntegrationError, type IntegrationErrorField } from './errors'
@@ -133,7 +134,13 @@ export function createAsaasGateway(o: { fetch?: typeof fetch; sleep?: (ms: numbe
       } catch (err) {
         if (err instanceof IntegrationError && err.code === 'revoked') throw err
       }
-      return { accountName, pixKeyOk }
+      let accountId: string | null = null
+      try {
+        accountId = (await get(c, '/wallets', walletsSchema)).data[0]?.id ?? null
+      } catch (err) {
+        if (err instanceof IntegrationError && err.code === 'revoked') throw err
+      }
+      return { accountName, pixKeyOk, accountId }
     },
     async findCustomerByReference(c, ref) {
       const r = await get(c, '/customers', listOf(idSchema), { externalReference: ref, limit: 1 })

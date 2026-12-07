@@ -167,8 +167,11 @@ export const ASAAS_WEBHOOK_EVENTS: readonly string[] = [
 ]
 
 export interface AsaasGateway {
-  /** Nome da conta e se há chave PIX ativa. Chave recusada é `IntegrationError('revoked')`. */
-  getAccount(c: AsaasCreds): Promise<{ accountName: string; pixKeyOk: boolean | null }>
+  /**
+   * Nome da conta (só para exibir), se há chave PIX ativa e o id estável da conta (a carteira de `/wallets`; `null` se não deu
+   * para ler). Chave recusada é `IntegrationError('revoked')`.
+   */
+  getAccount(c: AsaasCreds): Promise<{ accountName: string; pixKeyOk: boolean | null; accountId: string | null }>
   findCustomerByReference(c: AsaasCreds, ref: string): Promise<{ id: string } | null>
   createCustomer(
     c: AsaasCreds,

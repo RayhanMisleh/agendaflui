@@ -72,6 +72,19 @@ const confirmSchema = z.strictObject({ confirm: z.literal('sandbox', 'Digite san
 const conflito = (): DomainError => new DomainError('conflict', MSG_CONFLITO, { reason: 'stale_version' })
 const naoConectado = (): DomainError => new DomainError('conflict', MSG_NAO_CONECTADO, { reason: 'billing_not_connected' })
 const travado = (): DomainError => new DomainError('conflict', MSG_TRAVADO, { reason: 'billing_env_locked' })
+const semConfirmacao = (): DomainError =>
+  new DomainError('conflict', 'Não foi possível confirmar a conta do Asaas desta chave. Tente de novo em instantes.', { reason: 'billing_gateway' })
+
+/**
+ * A trava de ambiente e de conta. Quando `exigir`, só passa o mesmo ambiente e a mesma conta (o id da carteira, não o nome,
+ * que é só para exibir); sem como confirmar a conta (`accountId` nulo), recusa por falha do Asaas.
+ */
+function conferirConta(atual: BillingSettings | null, exigir: boolean, environment: AsaasEnvironment, conta: Conta): void {
+  if (!exigir || atual === null) return
+  if (atual.environment !== environment) throw travado()
+  if (conta.accountId === null) throw semConfirmacao()
+  if (conta.accountId !== atual.asaasAccountId) throw travado()
+}
 
 /** Erro do Asaas para erro de domínio, sem nunca levar o texto do provedor. */
 function falhaDoAsaas(err: unknown, campo: boolean): never {
@@ -166,7 +179,9 @@ export async function getBillingSettings(actor: PlatformAdminActor): Promise<Bil
   return visao(row, dados)
 }
 
-async function consultarConta(creds: AsaasCreds): Promise<{ accountName: string; pixKeyOk: boolean | null }> {
+type Conta = { accountName: string; pixKeyOk: boolean | null; accountId: string | null }
+
+async function consultarConta(creds: AsaasCreds): Promise<Conta> {
   try {
     return await integrations().asaas.getAccount(creds)
   } catch (err) {
@@ -181,7 +196,9 @@ export async function testAsaasConnection(
 ): Promise<{ accountName: string; pixKeyOk: boolean | null }> {
   assertPlatformAdmin(actor)
   const i = parse(connectSchema, input)
-  return consultarConta({ apiKey: i.apiKey, environment: i.environment })
+  await requireActiveAdmin(prisma, actor)
+  const { accountName, pixKeyOk } = await consultarConta({ apiKey: i.apiKey, environment: i.environment })
+  return { accountName, pixKeyOk }
 }
 
 /** O e-mail do admin: vai no cadastro do webhook (o Asaas avisa por e-mail se a fila parar). */
@@ -201,7 +218,7 @@ async function registrarWebhook(creds: AsaasCreds, email: string): Promise<{ id:
   }
 }
 
-/** Remove o webhook que acabou de ser criado quando a gravação falhou (sem erro se não der). */
+/** Remove um webhook no Asaas sem nunca falhar (grava só o nome do erro no log). */
 async function desfazerWebhook(creds: AsaasCreds, id: string): Promise<void> {
   try {
     await integrations().asaas.deleteWebhook(creds, id)
@@ -234,14 +251,12 @@ export async function connectAsaas(
 
   const creds: AsaasCreds = { apiKey: i.apiKey, environment: i.environment }
   const conta = await consultarConta(creds)
-  const travaDaConta = (a: BillingSettings | null, d: boolean): boolean =>
-    d && a !== null && (a.environment !== i.environment || (a.accountName !== null && a.accountName !== conta.accountName))
-  if (travaDaConta(antes, dados)) throw travado()
+  conferirConta(antes, dados, i.environment, conta)
 
   const webhook = await registrarWebhook(creds, email)
   try {
     return await gravar(actor, v, async (atual, tx) => {
-      if (travaDaConta(atual, await temDados(tx))) throw travado()
+      conferirConta(atual, await temDados(tx), i.environment, conta)
       if (atual !== null && atual.webhookStatus !== 'DISCONNECTED') {
         throw new DomainError('conflict', 'O Asaas já está conectado. Desconecte antes de conectar de novo.', { reason: 'billing_invalid_state' })
       }
@@ -251,6 +266,7 @@ export async function connectAsaas(
           apiKeyEnc: sealSecret(i.apiKey, ASAAS_KEY_AAD),
           apiKeyLast4: lastFour(i.apiKey),
           accountName: conta.accountName,
+          asaasAccountId: conta.accountId,
           pixKeyOk: conta.pixKeyOk,
           verifiedAt: now,
           webhookId: webhook.id,
@@ -273,15 +289,16 @@ export async function replaceAsaasKey(actor: PlatformAdminActor, input: { apiKey
   assertPlatformAdmin(actor)
   const i = parse(replaceSchema, input)
   const v = parse(z.number().int().min(0), version)
+  await requireActiveAdmin(prisma, actor)
   const antes = await prisma.billingSettings.findUnique({ where: { id: 1 } })
   if ((antes?.version ?? 0) !== v) throw conflito()
   if (antes === null || antes.webhookStatus === 'DISCONNECTED') throw naoConectado()
   const creds: AsaasCreds = { apiKey: i.apiKey, environment: antes.environment }
   const conta = await consultarConta(creds)
-  if (antes.accountName !== null && antes.accountName !== conta.accountName) throw travado()
+  conferirConta(antes, true, antes.environment, conta)
   return gravar(actor, v, async (atual) => {
     if (atual === null || atual.webhookStatus === 'DISCONNECTED') throw naoConectado()
-    if (atual.environment !== antes.environment || (atual.accountName !== null && atual.accountName !== conta.accountName)) throw travado()
+    conferirConta(atual, true, antes.environment, conta)
     return {
       data: { apiKeyEnc: sealSecret(i.apiKey, ASAAS_KEY_AAD), apiKeyLast4: lastFour(i.apiKey), pixKeyOk: conta.pixKeyOk, verifiedAt: now },
       action: 'billing.asaas_key_replaced',
@@ -325,33 +342,31 @@ export async function reactivateWebhook(actor: PlatformAdminActor, version: numb
   }
 }
 
-/** Remove o webhook e esquece a chave. Recusa com assinaturas abertas; o ambiente e a conta continuam gravados. */
+/**
+ * Esquece a chave e o webhook gravados e marca como desconectado. Recusa com assinaturas abertas; o ambiente e a conta continuam
+ * gravados. O webhook só é removido no Asaas depois que a gravação deu certo (e sem bloquear se falhar): uma gravação recusada
+ * nunca deixa a linha dizendo ACTIVE sem webhook. Um webhook que sobrar no Asaas aponta para um endereço que responde
+ * "desconectado".
+ */
 export async function disconnectAsaas(actor: PlatformAdminActor, version: number, now: Date): Promise<BillingSettingsView> {
   void now
   assertPlatformAdmin(actor)
   const v = parse(z.number().int().min(0), version)
-  const antes = await prisma.billingSettings.findUnique({ where: { id: 1 } })
-  if ((antes?.version ?? 0) !== v) throw conflito()
-  if (antes === null || antes.webhookStatus === 'DISCONNECTED') throw naoConectado()
-  if (await temAssinaturaAberta(prisma)) throw travado()
+  await requireActiveAdmin(prisma, actor)
   const creds = await readAsaasCreds()
-  if (creds !== null && antes.webhookId !== null) {
-    try {
-      await integrations().asaas.deleteWebhook(creds, antes.webhookId)
-    } catch (err) {
-      // Webhook que o Asaas já não conhece não impede de desconectar.
-      if (!(err instanceof IntegrationError && err.code === 'rejected')) falhaDoAsaas(err, false)
-    }
-  }
-  return gravar(actor, v, async (atual, tx) => {
+  let webhookId: string | null = null
+  const view = await gravar(actor, v, async (atual, tx) => {
     if (atual === null || atual.webhookStatus === 'DISCONNECTED') throw naoConectado()
     if (await temAssinaturaAberta(tx)) throw travado()
+    webhookId = atual.webhookId
     return {
       data: { apiKeyEnc: null, apiKeyLast4: null, webhookId: null, webhookTokenHash: null, webhookStatus: 'DISCONNECTED', webhookError: null },
       action: 'billing.asaas_disconnected',
       fields: ['apiKey', 'webhook'],
     }
   })
+  if (creds !== null && webhookId !== null) await desfazerWebhook(creds, webhookId)
+  return view
 }
 
 /** Padrões da mensalidade, multa, juros, janelas e se o Asaas avisa o cliente. */

@@ -87,6 +87,7 @@ export const listOf = <T extends z.ZodType>(item: T) => z.object({ data: z.array
 
 export const idSchema = z.object({ id: text })
 export const commercialInfoSchema = z.object({ companyName: textOrNull, name: textOrNull })
+export const walletsSchema = z.object({ data: z.array(idSchema) })
 export const pixKeysSchema = z.object({ data: z.array(z.object({ status: text })) })
 export const pixQrSchema = z.object({ payload: text, expirationDate: textOrNull })
 export const identificationFieldSchema = z.object({ identificationField: text })

@@ -21,7 +21,7 @@ export type FakeAsaas = AsaasGateway & {
   /** Um novo mês pendente da assinatura (valor e forma da assinatura). */
   addSubscriptionPayment(subId: string, dueDate: string): AsaasPayment
   setPayment(id: string, patch: Partial<AsaasPayment>): void
-  account: { accountName: string; pixKeyOk: boolean | null }
+  account: { accountName: string; pixKeyOk: boolean | null; accountId: string | null }
   /** "Hoje" do Asaas falso (AAAA-MM-DD): decide se um pagamento reaberto fica PENDING ou OVERDUE. */
   today: string
 }
@@ -33,7 +33,7 @@ export function fakeAsaas(opts: { today?: string } = {}): FakeAsaas {
   const webhooks = new Map<string, FakeWebhook>()
   const customers = new Map<string, string>()
   const failures = new Map<string, (IntegrationError | 'no_response')[]>()
-  const account = { accountName: 'Conta Asaas (falsa)', pixKeyOk: true }
+  const account = { accountName: 'Conta Asaas (falsa)', pixKeyOk: true, accountId: 'wallet_fake_1' as string | null }
   let seq = 0
   const state = { today: opts.today ?? todayIn('America/Sao_Paulo') }
   const nextId = (prefix: string): string => `${prefix}_fake_${++seq}`

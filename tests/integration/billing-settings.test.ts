@@ -154,9 +154,11 @@ describe('configuração do Asaas no dev', () => {
     expect(fake.webhooks.size).toBe(0)
     expect(await readAsaasCreds()).toBeNull()
     expect((await domainError(connectAsaas(admin, { environment: 'PRODUCTION', apiKey: CHAVE }, 2, NOW))).reason).toBe('billing_env_locked')
-    fake.account.accountName = 'Outra conta'
+    fake.account.accountId = 'wallet_outra'
     expect((await domainError(connectAsaas(admin, { environment: 'SANDBOX', apiKey: CHAVE }, 2, NOW))).reason).toBe('billing_env_locked')
-    fake.account.accountName = 'Conta Asaas (falsa)'
+    fake.account.accountId = null
+    expect((await domainError(connectAsaas(admin, { environment: 'SANDBOX', apiKey: CHAVE }, 2, NOW))).reason).toBe('billing_gateway')
+    fake.account.accountId = 'wallet_fake_1'
     expect((await connectAsaas(admin, { environment: 'SANDBOX', apiKey: CHAVE }, 2, NOW)).connected).toBe(true)
   })
 
@@ -177,10 +179,12 @@ describe('configuração do Asaas no dev', () => {
   test('replaceAsaasKey: mesma conta troca; outra conta é recusada', async () => {
     expect((await domainError(replaceAsaasKey(admin, { apiKey: CHAVE_2 }, 0, NOW))).reason).toBe('billing_not_connected')
     await connectAsaas(admin, { environment: 'SANDBOX', apiKey: CHAVE }, 0, NOW)
-    fake.account.accountName = 'Outra conta'
+    fake.account.accountId = 'wallet_outra'
     expect((await domainError(replaceAsaasKey(admin, { apiKey: CHAVE_2 }, 1, NOW))).reason).toBe('billing_env_locked')
     expect(await readAsaasCreds()).toEqual({ apiKey: CHAVE, environment: 'SANDBOX' })
-    fake.account.accountName = 'Conta Asaas (falsa)'
+    fake.account.accountId = null
+    expect((await domainError(replaceAsaasKey(admin, { apiKey: CHAVE_2 }, 1, NOW))).reason).toBe('billing_gateway')
+    fake.account.accountId = 'wallet_fake_1'
     const v = await replaceAsaasKey(admin, { apiKey: CHAVE_2 }, 1, NOW)
     expect(v.apiKeyLast4).toBe(CHAVE_2.slice(-4))
     expect(JSON.stringify(v)).not.toContain(CHAVE_2)
@@ -188,6 +192,63 @@ describe('configuração do Asaas no dev', () => {
     const auditoria = JSON.stringify(await prisma.auditLog.findMany({ where: { action: 'billing.asaas_key_replaced' } }))
     expect(auditoria).toContain('billing.asaas_key_replaced')
     expect(auditoria).not.toContain(CHAVE_2)
+  })
+
+  test('a trava de conta usa o id da conta, não o nome: mesmo nome com outro id é recusado', async () => {
+    await connectAsaas(admin, { environment: 'SANDBOX', apiKey: CHAVE }, 0, NOW)
+    expect((await prisma.billingSettings.findUniqueOrThrow({ where: { id: 1 } })).asaasAccountId).toBe('wallet_fake_1')
+    fake.account.accountId = 'wallet_outra'
+    expect(fake.account.accountName).toBe('Conta Asaas (falsa)')
+    expect((await domainError(replaceAsaasKey(admin, { apiKey: CHAVE_2 }, 1, NOW))).reason).toBe('billing_env_locked')
+  })
+
+  test('sem dados de cobrança, conectar com id de conta nulo é permitido e grava nulo', async () => {
+    fake.account.accountId = null
+    await connectAsaas(admin, { environment: 'SANDBOX', apiKey: CHAVE }, 0, NOW)
+    expect((await prisma.billingSettings.findUniqueOrThrow({ where: { id: 1 } })).asaasAccountId).toBeNull()
+  })
+
+  test('com dados de cobrança e id gravado nulo, reconectar é recusado (não dá para confirmar a conta)', async () => {
+    fake.account.accountId = null
+    await connectAsaas(admin, { environment: 'SANDBOX', apiKey: CHAVE }, 0, NOW)
+    await criarAssinatura('CANCELED')
+    await disconnectAsaas(admin, 1, NOW)
+    expect((await domainError(connectAsaas(admin, { environment: 'SANDBOX', apiKey: CHAVE }, 2, NOW))).reason).toBe('billing_gateway')
+  })
+
+  test('testAsaasConnection e replaceAsaasKey: admin desativado é recusado antes de qualquer chamada ao Asaas', async () => {
+    await connectAsaas(admin, { environment: 'SANDBOX', apiKey: CHAVE }, 0, NOW)
+    await prisma.platformAdmin.update({ where: { id: admin.adminId }, data: { active: false } })
+    const antes = fake.calls.filter((c) => c.op === 'getAccount').length
+    expect((await domainError(testAsaasConnection(admin, { environment: 'SANDBOX', apiKey: CHAVE }))).code).toBe('forbidden')
+    expect((await domainError(replaceAsaasKey(admin, { apiKey: CHAVE_2 }, 1, NOW))).code).toBe('forbidden')
+    expect(fake.calls.filter((c) => c.op === 'getAccount')).toHaveLength(antes)
+  })
+
+  test('disconnectAsaas: versão velha não remove o webhook; sucesso remove depois de gravar; falha ao remover não impede', async () => {
+    await connectAsaas(admin, { environment: 'SANDBOX', apiKey: CHAVE }, 0, NOW)
+    const linha = await prisma.billingSettings.findUniqueOrThrow({ where: { id: 1 } })
+    expect((await domainError(disconnectAsaas(admin, 0, NOW))).reason).toBe('stale_version')
+    expect(fake.webhooks.size).toBe(1)
+    expect(fake.calls.filter((c) => c.op === 'deleteWebhook')).toHaveLength(0)
+    expect(await prisma.billingSettings.findUniqueOrThrow({ where: { id: 1 } })).toEqual(linha)
+
+    fake.failNext('deleteWebhook', new IntegrationError('unavailable', 'fora do ar'))
+    const v = await disconnectAsaas(admin, 1, NOW)
+    expect(v.connected).toBe(false)
+    expect(fake.calls.filter((c) => c.op === 'deleteWebhook')).toHaveLength(1)
+
+    await connectAsaas(admin, { environment: 'SANDBOX', apiKey: CHAVE }, 2, NOW)
+    await disconnectAsaas(admin, 3, NOW)
+    expect(fake.calls.filter((c) => c.op === 'deleteWebhook')).toHaveLength(2)
+    expect([...fake.webhooks.keys()]).toHaveLength(1)
+  })
+
+  test('disconnectAsaas com assinatura aberta no meio: recusa e o webhook continua', async () => {
+    await connectAsaas(admin, { environment: 'SANDBOX', apiKey: CHAVE }, 0, NOW)
+    await criarAssinatura('ACTIVE')
+    expect((await domainError(disconnectAsaas(admin, 1, NOW))).reason).toBe('billing_env_locked')
+    expect(fake.webhooks.size).toBe(1)
   })
 
   test('reactivateWebhook reativa no Asaas e volta para ACTIVE', async () => {

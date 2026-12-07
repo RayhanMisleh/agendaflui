@@ -1521,6 +1521,7 @@ model BillingSettings {
   apiKeyEnc            String?            @map("api_key_enc")
   apiKeyLast4          String?            @map("api_key_last4") @db.VarChar(4)
   accountName          String?            @map("account_name")
+  asaasAccountId       String?            @map("asaas_account_id")
   /// Nulo: não foi possível conferir a chave PIX.
   pixKeyOk             Boolean?           @map("pix_key_ok")
   verifiedAt           DateTime?          @map("verified_at") @db.Timestamptz(3)

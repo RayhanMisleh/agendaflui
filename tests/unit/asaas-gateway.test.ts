@@ -120,15 +120,15 @@ describe('gateway do Asaas: resposta', () => {
   })
 
   test('getAccount: nome da conta e chave PIX ativa; sem permissão nos dados comerciais cai na listagem', async () => {
-    const a = setup(() => json({ companyName: 'Flui LTDA' }), () => json({ data: [{ status: 'ACTIVE' }] }))
-    expect(await a.gw.getAccount(SANDBOX)).toEqual({ accountName: 'Flui LTDA', pixKeyOk: true })
+    const a = setup(() => json({ companyName: 'Flui LTDA' }), () => json({ data: [{ status: 'ACTIVE' }] }), () => json({ data: [{ id: 'w_1' }] }))
+    expect(await a.gw.getAccount(SANDBOX)).toEqual({ accountName: 'Flui LTDA', pixKeyOk: true, accountId: 'w_1' })
     const b = setup(() => json({}, 403), () => json({ data: [] }), () => json({ data: [{ status: 'AWAITING_ACTIVATION' }] }))
-    expect(await b.gw.getAccount(SANDBOX)).toEqual({ accountName: 'Conta Asaas', pixKeyOk: false })
+    expect(await b.gw.getAccount(SANDBOX)).toEqual({ accountName: 'Conta Asaas', pixKeyOk: false, accountId: null })
   })
 
   test('getAccount: falha ao consultar as chaves PIX dá pixKeyOk null; revoked sobe', async () => {
     const a = setup(() => json({ companyName: 'Flui LTDA' }), () => json({}, 500), () => json({}, 500), () => json({}, 500), () => json({}, 500))
-    expect(await a.gw.getAccount(SANDBOX)).toEqual({ accountName: 'Flui LTDA', pixKeyOk: null })
+    expect(await a.gw.getAccount(SANDBOX)).toEqual({ accountName: 'Flui LTDA', pixKeyOk: null, accountId: null })
     const b = setup(() => json({ companyName: 'Flui LTDA' }), () => json({}, 401))
     await expect(b.gw.getAccount(SANDBOX)).rejects.toMatchObject({ code: 'revoked' })
   })
@@ -218,5 +218,17 @@ describe('withRetry', () => {
     const call = vi.fn(async () => new Response(null, { status: 429 }))
     expect((await withRetry('GET', call, { sleep })).status).toBe(429)
     expect(call).toHaveBeenCalledTimes(4)
+  })
+
+  test('getAccount: lê o id da carteira em /wallets; falha ou resposta vazia dá accountId null; revoked sobe', async () => {
+    const a = setup(() => json({ companyName: 'Flui LTDA' }), () => json({ data: [] }), () => json({ data: [{ id: 'w_9' }, { id: 'w_10' }] }))
+    expect(await a.gw.getAccount(SANDBOX)).toMatchObject({ accountId: 'w_9' })
+    expect(urlOf(a.fetchMock, 2)).toMatch(/\/v3\/wallets$/)
+    const b = setup(() => json({ companyName: 'Flui LTDA' }), () => json({ data: [] }), () => json({}, 500), () => json({}, 500), () => json({}, 500), () => json({}, 500))
+    expect(await b.gw.getAccount(SANDBOX)).toMatchObject({ accountId: null })
+    const c = setup(() => json({ companyName: 'Flui LTDA' }), () => json({ data: [] }), () => json({ data: [] }))
+    expect(await c.gw.getAccount(SANDBOX)).toMatchObject({ accountId: null })
+    const d = setup(() => json({ companyName: 'Flui LTDA' }), () => json({ data: [] }), () => json({}, 401))
+    await expect(d.gw.getAccount(SANDBOX)).rejects.toMatchObject({ code: 'revoked' })
   })
 })
