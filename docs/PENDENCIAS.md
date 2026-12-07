@@ -33,7 +33,7 @@ Só o que está aberto hoje. Tirar daqui o que for resolvido.
 ## Técnicas
 
 - O item Cobrança do menu do painel dev não mostra o contador de "Para cobrar hoje": `NavItem` não aceita número e o layout
-  não calcula a fila (roda em toda página). O número aparece nas abas e no título da página (`(5) Cobrança`).
+  não calcula a fila (roda em toda página). O número aparece na aba "Para cobrar hoje" da página Cobrança.
 - Segurança: CSP completa com nonce (hoje só `frame-ancestors`) e cookies com prefixo `__Host-`.
 - Medir com tráfego real: limite geral por IP, tamanho do pool, espera da trava por profissional (até 15 s).
 - PgBouncer em modo transação pode ignorar `-c timezone=UTC` (a partida confere e recusa).

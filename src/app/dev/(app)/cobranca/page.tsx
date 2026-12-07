@@ -45,7 +45,6 @@ export default async function CobrancaPage({ searchParams }: { searchParams: Pro
   const agora = new Date()
   const [kpis, fila, revisao] = await Promise.all([billingKpis(admin, agora), reminderQueue(admin, agora), suspensionReview(admin, agora)])
   const noSuspensao = revisao.overdue.length + revisao.paidSuspended.length
-  const titulo = fila.length > 0 ? `(${fila.length}) Cobrança | Agenda Flui` : 'Cobrança | Agenda Flui'
 
   let corpo: React.ReactNode
   if (aba === 'hoje') {
@@ -110,7 +109,6 @@ export default async function CobrancaPage({ searchParams }: { searchParams: Pro
 
   return (
     <ShellPage title="Cobrança">
-      <title>{titulo}</title>
       <div className="af-global">
         <KpiRow kpis={kpis} />
         <Card className="af-listpanel">
