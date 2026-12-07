@@ -140,11 +140,11 @@ Nada é lido do Google. Quem liga é a pessoa da equipe, em Minha conta, com o m
 - **Visão geral**: métricas da plataforma.
 - **Contas**: criar (nicho pet, "atende gatos"), dados, equipe, marca, módulos, integrações (Mercado Pago, Frenet), regras,
   auditoria da conta, "entrar como".
-- **Cobrança** (`/cobranca`): seis números (a receber no mês, recebido no mês, vencido, MRR, inadimplência, próximos 7 dias;
+- **Cobrança** (`/cobranca`): cobra a mensalidade de cada loja pelo Asaas (PIX, boleto ou os dois; sem cartão). O admin ativa a mensalidade na aba Cobrança da loja (valor, forma, primeiro vencimento; o dia fica fixo de 1 a 28), recebe em dinheiro e desfaz, cancela e estorna. Suspender a loja não cancela a mensalidade; arquivar cancela. Seis números (a receber no mês, recebido no mês, vencido, MRR, inadimplência, próximos 7 dias;
   quatro levam à lista de meses filtrada) e três abas: **Para cobrar hoje** (fila da régua manual, uma linha por loja, com
   copiar mensagem, WhatsApp, marcar como enviado e pular), **Mensalidades** (um mês por linha, com busca, situação, forma e
   vencimento na URL; clicar abre a aba Cobrança da loja) e **Avaliar suspensão** (lojas ativas com atraso a partir do prazo
-  configurado e lojas suspensas que já pagaram). A Visão geral tem um bloco Cobrança, a lista de Contas mostra a situação da
+  configurado e lojas suspensas que já pagaram). A Visão geral tem um bloco Cobrança (o número "Mensalidades vencidas" conta todos os meses vencidos em aberto), a lista de Contas mostra a situação da
   mensalidade de cada conta e uma faixa no topo do painel avisa quando o webhook do Asaas está interrompido ou com erro.
 - **Página pública de pagamento** (`/pagar/<token>` no host do app, sem sessão): o link fixo de cada loja com mensalidade. Mostra
   só o nome da loja, o primeiro nome do dono, valor, vencimento e mês, mais PIX (QR e copia e cola) e boleto (linha digitável e
@@ -152,5 +152,5 @@ Nada é lido do Google. Quem liga é a pessoa da equipe, em Minha conta, com o m
   abaixo), pago (últimos 7 dias), em dia (com "Pagar a próxima agora") e indisponível (token malformado, desconhecido, loja
   arquivada ou sem mensalidade ativa: mesma tela). "Já paguei" e a volta para a aba conferem o mês no Asaas (sem consulta
   periódica). O mês só conta como visto quando o cliente revela o PIX ou abre o boleto.
-- **Sistema**: execuções do agendador, avisos com falha ("tentar de novo"), e-mail de teste, **Google** (ID e segredo do cliente OAuth).
+- **Sistema**: execuções do agendador, avisos com falha ("tentar de novo"), e-mail de teste, **Google** (ID e segredo do cliente OAuth) e **Asaas** (chave de API, ambiente sandbox ou produção, webhook, padrões de valor, multa, juros e régua, e "Limpar dados de teste" no sandbox).
 - **Auditoria** geral, **Admins** e perfil. `/vitrine`: vitrine de componentes (admin logado).

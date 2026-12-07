@@ -109,24 +109,6 @@ de conta opcional, de plataforma ou o próprio registro da conta).
   `id_token` pelo JWKS e aplica as regras de vínculo na função pura `decideGoogle`, sob trava. As chaves (ID e segredo do cliente)
   são gravadas só pelo admin (`domain/platform/google-settings.ts`, cifradas) e lidas em texto só pelo leitor restrito
   `domain/platform/google-secrets.ts`, que só `src/server/auth/google/**` importa (o embrulho `auth/google/config.ts` também é importado por `src/server/calendar/**`; ESLint e `tests/unit/google-secrets-imports.test.ts`).
-- **Asaas** (cobrança das mensalidades): a chave da conta da plataforma e o webhook são gravados só pelo admin
-  (`domain/platform/billing/settings.ts`, chave cifrada com AAD `platform:asaas:api_key`; a tela vê só os 4 últimos caracteres) e lidos em
-  texto só pelo leitor restrito `domain/platform/asaas-secrets.ts`, que só `src/server/domain/platform/billing/**` importa (ESLint e
-  `tests/unit/asaas-secrets-imports.test.ts`). O `authToken` do webhook é gerado por nós; fica só o hash, conferido em tempo constante
-  por `checkWebhookToken`. Com assinatura aberta (`CREATING`, `ACTIVE` ou `CANCEL_FAILED`) não se desconecta, e com customers ou
-  assinaturas gravados o ambiente e a conta não mudam (`billing_env_locked`); "Limpar dados de teste" só no sandbox.
-  O webhook (`POST /webhooks/asaas`) confere o token, recusa corpo acima de 1 MB (413), grava o evento em `billing_events` (idempotente) e responde
-  200 sem corpo; o processamento roda em `after()`. Acima do teto por IP (`webhookAsaasIp`, sem IP não há limite) o evento
-  também é gravado e a resposta é 200 (nunca 429 com token válido), mas só o agendador o processa. O processador único
-  (`billing/events.ts` e `sync.ts`) lê o estado do pagamento na API do Asaas (o relógio `t0` é lido logo antes de cada consulta), trava `billing` da loja e descarta a leitura mais antiga
-  que a última aplicada (`stateFetchedAt`). Falha de rede deixa o evento pendente (até 8 tentativas) para o agendador.
-  A página pública `/pagar/<token>` (`billing/public-page.ts`; rota em `src/app/app/pagar/[token]/`) é o único ponto que fala com o
-  Asaas a pedido de quem não tem sessão: token que não casa `[0-9a-f]{32}` responde `indisponivel` sem consultar o banco, e token
-  desconhecido, loja arquivada e loja sem assinatura `ACTIVE` dão a mesma resposta. Busca PIX e linha digitável só dos que faltam
-  (o PIX guardado vale até `pixExpiresAt`), nunca expõe e-mail, telefone, documento nem texto do provedor, e o QR sai do pacote
-  `qrcode` como imagem de dados. Chamadas limitadas por token e IP (`paymentPage`) e uma conferência "Já paguei" por token a cada
-  20 s (`paymentCheck`). Cabeçalhos: `noindex` e `referrer` pelo `metadata`, e `Cache-Control: no-store` e
-  `Referrer-Policy: no-referrer` pela regra `/pagar/:token*` do `next.config.ts`, que vence a regra geral.
 - **Suporte** ("entrar como", `support-session.ts`): o admin troca um token de passagem (60 s, uso único) por uma sessão de
   60 minutos fixos no painel do negócio, com poderes de dono, menos redefinir senha de alguém, Minha conta e ver segredos. Admin ou conta inativos derrubam a
   sessão na requisição seguinte. As ações ficam na auditoria.
@@ -148,12 +130,56 @@ leitor restrito `domain/platform/integration-secrets.ts`, que só `domain/store/
 mostram só os 4 últimos caracteres. O webhook do Mercado Pago é `POST /webhooks/mercadopago/{chave da conta}`: a chave
 secreta da URL identifica a conta e o estado do pagamento vem sempre da consulta à API do provedor.
 
+## Cobrança das mensalidades (Asaas)
+
+A plataforma cobra a mensalidade de cada loja pelo Asaas. Todo o domínio mora em `src/server/domain/platform/billing/`, recebe `now`
+por argumento e só o admin o aciona. O cliente HTTP está em `src/server/integrations/asaas.ts` (`INTEGRATIONS_MODE=fake` usa o
+`FakeAsaas`; nenhum teste chama a rede): `User-Agent: AgendaFlui/0.1.0`, timeout de 15 s, POST nunca repetido, GET, PUT e DELETE
+repetidos até 4 vezes em 5xx ou falha de rede. Mensagem de erro nunca traz texto do provedor.
+
+**Tabelas de plataforma** (sem `business_id` obrigatório; `tenantDb` as recusa, ver `db/models.ts`):
+
+| Tabela | Guarda |
+|---|---|
+| `billing_settings` | uma linha: ambiente, chave selada, hash do `authToken` do webhook, id da conta no Asaas (`walletId`), situação do webhook, padrões (valor, dia, forma, multa, juros, prazo de suspensão, janela de "a pagar", etapas da régua) |
+| `billing_customers` | o customer do Asaas de cada loja, o documento e o token público de `/pagar` |
+| `billing_subscriptions` | a assinatura da loja: `CREATING`, `ACTIVE`, `CANCELED` ou `CANCEL_FAILED`; primeiro vencimento (o dia fixo de 1 a 28 vem dele), valor, forma, multa, juros, `version` |
+| `billing_payments` | um mês por linha: estado local (`stateFetchedAt` impede regredir), forma, vencimento, `paidAt`, PIX guardado e `pixExpiresAt` |
+| `billing_events` | caixa de entrada do webhook; índice parcial dos não processados |
+| `billing_reminders` | "marcar como enviado" da régua manual |
+
+**Chave e segredos.** A chave de API é gravada só pelo admin (`billing/settings.ts`), cifrada com AAD `platform:asaas:api_key`; a
+tela vê só os 4 últimos caracteres. Texto puro só pelo leitor restrito `domain/platform/asaas-secrets.ts`, que só
+`src/server/domain/platform/billing/**` importa (ESLint e `tests/unit/asaas-secrets-imports.test.ts`). O `authToken` do webhook é
+gerado por nós; fica só o hash, conferido em tempo constante por `checkWebhookToken`. A conta é identificada pelo `walletId`, não
+pelo nome. Com assinatura aberta (`CREATING`, `ACTIVE` ou `CANCEL_FAILED`) não se desconecta; com customers ou assinaturas gravados
+o ambiente e a conta não mudam (`billing_env_locked`). "Limpar dados de teste" só existe no sandbox.
+
+**Webhook** (`POST /webhooks/asaas`). Confere o cabeçalho `asaas-access-token`, recusa corpo acima de 1 MB (413), grava o evento em
+`billing_events` (idempotente por `eventId`) e responde 200 sem corpo; o processamento roda em `after()`. Acima do teto por IP
+(`webhookAsaasIp`; sem IP não há limite) o evento também é gravado e a resposta é 200 (nunca 429 com token válido), mas só o
+agendador o processa. O processador único (`billing/events.ts` e `sync.ts`) lê o estado do pagamento na API do Asaas (o relógio `t0`
+vem logo antes de cada consulta), trava `billing` da loja e descarta a leitura mais antiga que `stateFetchedAt`. Evento de uma
+assinatura ainda `CREATING` fica pendente e entra quando a ativação termina. Falha de rede deixa o evento pendente (até 8
+tentativas). Eventos processados saem após 90 dias (`retention`); os não processados nunca saem.
+
+**Página pública** `/pagar/<token>` (`billing/public-page.ts`; rota em `src/app/app/pagar/[token]/`). É o único ponto que fala com o
+Asaas a pedido de quem não tem sessão. Token que não casa `[0-9a-f]{32}` responde `indisponivel` sem consultar o banco; token
+desconhecido, loja arquivada e loja sem assinatura `ACTIVE` dão a mesma resposta. Busca PIX e linha digitável só dos que faltam (o
+PIX guardado vale até `pixExpiresAt`) e nunca expõe e-mail, telefone, documento nem texto do provedor. O QR sai do pacote `qrcode`
+como imagem de dados. Limites: `paymentPage` por token e por IP e `paymentCheck` (uma conferência "Já paguei" por token a cada
+20 s). Cabeçalhos: `noindex` e `referrer` pelo `metadata`, e `Cache-Control: no-store` e `Referrer-Policy: no-referrer` pela regra
+`/pagar/:token*` do `next.config.ts`, que vence a regra geral.
+
+Trava: `billing` (por loja), sempre sozinha (ver "Travas"). Tarefas do agendador: `billing` e `billing_daily` (ver "Fila de e-mails e
+agendador interno").
+
 ## Travas
 
 Concorrência no mesmo registro é serializada por travas de transação do Postgres, sempre pela **função única**
 `$lockKey(escopo, id)` do `tenantDb` (`pg_advisory_xact_lock` sobre `conta:escopo:id`; só dentro de `$transaction`). O domínio de
 plataforma, que usa o cliente cru, tem `lockKeyRaw` (`db/tenant.ts`) com a mesma chave. Escopos permitidos: `professional`,
-`customer`, `membership`, `business_owners`, `catalog`, `loyalty`, `banners`, `store`, `order`. As exceções são a trava global dos
+`customer`, `membership`, `business_owners`, `catalog`, `loyalty`, `banners`, `store`, `order`, `billing`. As exceções são a trava global dos
 admins da plataforma (`travarAdmins` em `domain/platform/admins.ts`, `pg_advisory_xact_lock` sobre `platform_admins`) e o portão
 diário da cobrança (`pg_try_advisory_xact_lock` sobre `platform:billing_daily`, em `domain/platform/billing/scheduler.ts`), que não
 pertencem a nenhuma conta e por isso não cabe em `conta:escopo:id`. Para nunca esperar em círculo (deadlock 40P01), a ordem é:
@@ -165,7 +191,7 @@ pertencem a nenhuma conta e por isso não cabe em `conta:escopo:id`. Para nunca 
   A reavaliação de encaixes (`scheduling/squeeze-in.ts`) roda sob as mesmas travas de profissional (nenhuma trava nova). A
   restrição `appointments_no_overlap` vale só entre agendamentos normais; o encaixe (`is_squeeze_in`) fica de fora.
 - Remover profissional (`removerProfissional`, `access-core.ts`): acesso primeiro (`business_owners`, vínculos), depois `professional`.
-- Escopos sozinhos, sem combinar com outros: `catalog`, `loyalty`, `banners`, `customer` (resgate, ajuste, endereço) e `membership`. `store` também trava sozinho em produtos e categorias.
+- Escopos sozinhos, sem combinar com outros: `catalog`, `loyalty`, `banners`, `customer` (resgate, ajuste, endereço) e `membership`. `store` também trava sozinho em produtos e categorias. `billing` (cobrança de uma loja) trava sozinho e só pelo domínio de plataforma (`lockKeyRaw(tx, businessId, 'billing', businessId)`): ativar, cancelar, aplicar pagamento do Asaas, ação sobre um mês, mudar o status da loja e arquivar.
 - Loja: criar pedido trava `store` e reserva o estoque; cancelar, vencer e estornar travam `order` e devolvem. As linhas de
   produto são sempre travadas em ordem de id. Nunca `store` e `order` juntos.
 
@@ -181,7 +207,7 @@ linhas com `FOR UPDATE SKIP LOCKED` por 2 minutos (`claim.ts`), decide, renderiz
 instâncias. Cada execução é gravada em `scheduler_runs` e aparece em `/sistema`. Tarefas: `notifications` (a cada minuto),
 `store` (varredura de pedidos vencidos e conferência no Mercado Pago), `calendar` (envio ao Google Agenda, a cada minuto),
 `billing` (cobrança: a cada 5 min reprocessa eventos pendentes do Asaas e a cada 30 min confere a saúde do webhook, reativando o interrompido; teto de 45 s por rodada, com flag própria que não segura os avisos), `billing_daily` (conciliação diária a partir de 04:30 de São Paulo: eventos pendentes, reservas `CREATING` com mais de 15 min resolvidas pelo `externalReference`, até 300 meses em aberto comparados com o Asaas, meses e valor das assinaturas, ajuste de dia útil e cancelamentos `CANCEL_FAILED`; a linha do dia é gravada pelo portão e só bloqueia nova execução quando terminou com sucesso ou está em andamento há menos de 2 h, então falha ou interrupção é refeita no mesmo dia; reserva de loja arquivada achada no Asaas é apagada lá, não ativada; nada é cobrado nem criado no Asaas), `cleanup` (sessões, códigos e limites vencidos, a cada hora) e `retention` (diária: avisos terminados com mais de 90 dias e
-auditoria com mais de 2 anos; `src/server/db/retention.ts`, em lotes). `npm run worker:once` roda uma rodada de avisos e termina.
+auditoria com mais de 2 anos e eventos de cobrança já processados com mais de 90 dias; `src/server/db/retention.ts`, em lotes). `npm run worker:once` roda uma rodada de avisos e termina.
 
 ### Google Agenda (só enviar)
 

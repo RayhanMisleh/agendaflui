@@ -16,6 +16,24 @@ Só o que está aberto hoje. Tirar daqui o que for resolvido.
 - Sem avisos por e-mail de pedido, pagamento e resgate; sem estorno automático; boleto fora do checkout.
 - Sem rotação da chave de cifra dos segredos de integração (derivada do `APP_SECRET`).
 
+## Cobrança (Asaas): precisa da conta sandbox real do dono
+
+Nada disso foi rodado contra o Asaas de verdade (só o `FakeAsaas`). Roteiro de aceite, no sandbox:
+
+- Conectar em Sistema → Asaas (chave de sandbox): conta e chave PIX conferidas, webhook registrado e situação "ativo".
+- Ativar a mensalidade de uma loja de teste (CPF/CNPJ válido) e ver o primeiro mês e a página `/pagar/<token>`.
+- Pagar um mês por PIX e outro por boleto no sandbox: o webhook chega e o mês fica pago na hora, sem esperar o agendador.
+- Fluxo de atraso: mês vencido, multa e juros, fila "Para cobrar hoje" e "Avaliar suspensão".
+- Estorno: sequência de status e eventos, e como o mês aparece.
+- Recebimento em dinheiro e desfazer; pagar em dinheiro e chegar `PAYMENT_OVERDUE` atrasado.
+- Cancelar a mensalidade e arquivar a loja (os meses pendentes somem ou ficam no Asaas?).
+- Formato de `expirationDate` do PIX (`pix-expiry.ts` assume `AAAA-MM-DD HH:mm:ss` em Brasília) e de `SUBSCRIPTION_*` e do `id` do evento.
+- `DELETE /payments/{id}` (GET com `deleted: true`, evento `PAYMENT_DELETED`) e `PUT /payments/{id}` em mês gerado por assinatura e em mês vencido.
+- Boleto com chave PIX devolve `pixQrCode`, inclusive vencido.
+- Com quantos dias de antecedência o Asaas gera o mês seguinte da assinatura (esperado: cerca de 40 dias; conferir a geração e o "a pagar" em até 10 dias).
+- CNPJ alfanumérico está bloqueado para cobrança até confirmar que o Asaas o aceita.
+- Antes da produção: "Limpar dados de teste" e conectar com a chave de produção (`docs/PUBLICACAO.md`).
+
 ## Conferir no navegador (nenhum agente abre navegador; só há testes e `npm run smoke`)
 
 - Telas a 360–375 px, foco nos diálogos, movimento reduzido, cor de loja muito clara.
@@ -23,6 +41,7 @@ Só o que está aberto hoje. Tirar daqui o que for resolvido.
 - Cadastro pela loja até o quiz do pet; agendar, remarcar, cancelar fora do prazo; `.ics` no celular.
 - Loja até o Mercado Pago de teste; excluir a conta na loja (com senha e só com Google).
 - `/painel/comecar` completo; envio de logo, foto da equipe e imagens; CSV de relatórios.
+- Cobrança: página `/pagar/<token>` no celular (QR, copiar PIX e linha digitável, abrir o boleto, "Já paguei"); botão WhatsApp e "Copiar mensagem" da fila; as telas Sistema → Asaas e Cobrança (abas, tabelas e a faixa de aviso) em tela estreita.
 
 ## Produto (decisões a revisar)
 

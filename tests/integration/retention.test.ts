@@ -28,8 +28,8 @@ async function aviso(businessId: string, customerId: string, status: 'PENDING' |
 }
 
 describe('prazos', () => {
-  test('ficam num lugar só: 90 dias de avisos e 2 anos de auditoria', () => {
-    expect(RETENTION_DAYS).toEqual({ notifications: 90, audit: 730 })
+  test('ficam num lugar só: 90 dias de avisos, 2 anos de auditoria e 90 dias de eventos de cobrança', () => {
+    expect(RETENTION_DAYS).toEqual({ notifications: 90, audit: 730, billingEvents: 90 })
   })
 })
 
@@ -61,6 +61,21 @@ describe('runRetention', () => {
     expect(velho.id).not.toBe(novo.id)
   })
 
+  test('apaga eventos de cobrança processados com mais de 90 dias e nunca os não processados', async () => {
+    const evento = (eventId: string, idadeEmDias: number, processado: boolean) =>
+      prisma.billingEvent.create({
+        data: { eventId, type: 'PAYMENT_RECEIVED', payload: {}, receivedAt: diasAtras(idadeEmDias), processedAt: processado ? diasAtras(idadeEmDias) : null },
+      })
+    await evento('evt_velho', 91, true)
+    await evento('evt_recente', 89, true)
+    await evento('evt_pendente_velho', 200, false)
+
+    const r = await runRetention(NOW)
+
+    expect(r.eventosCobranca).toBe(1)
+    expect((await prisma.billingEvent.findMany()).map((e) => e.eventId).sort()).toEqual(['evt_pendente_velho', 'evt_recente'])
+  })
+
   test('apaga em lotes pequenos até acabar e conta tudo', async () => {
     const b = await makeBusiness()
     const c = await makeCustomer(b.id)
@@ -81,7 +96,7 @@ describe('runRetention', () => {
   })
 
   test('sem nada para apagar devolve zeros', async () => {
-    expect(await runRetention(NOW)).toEqual({ avisos: 0, auditoria: 0 })
+    expect(await runRetention(NOW)).toEqual({ avisos: 0, auditoria: 0, eventosCobranca: 0 })
   })
 })
 

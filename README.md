@@ -69,6 +69,16 @@ Publicação em produção (imagem Docker, Coolify): `docs/PUBLICACAO.md`.
 - O seed dá à Navalha de Ouro todos os módulos (produtos, prêmios, banners e pedidos, com
   credenciais `TEST-…` falsas e cifradas) e à Patas & Cia prêmios e um banner.
 
+## Cobrança das mensalidades (modo fake)
+
+Com `INTEGRATIONS_MODE=fake` (padrão fora de produção) o Asaas é falso e nada sai da máquina:
+
+1. Em `dev.localhost:3000`, Sistema → Asaas: conecte com qualquer chave.
+2. Abra uma conta, aba Cobrança, e ative a mensalidade (valor, forma e primeiro vencimento).
+3. Abra o link `/pagar/<token>` que a aba mostra, no `app.localhost:3000`, para ver a página de pagamento.
+
+Detalhes em `docs/PRODUTO.md` e `docs/PUBLICACAO.md` (conta real do Asaas).
+
 ## Ambiente
 
 - Em desenvolvimento, os e-mails caem em `.local/mail`.

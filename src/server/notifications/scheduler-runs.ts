@@ -28,6 +28,7 @@ const LABELS: Readonly<Record<string, string>> = {
   sessoes: 'sessões',
   avisos: 'avisos',
   auditoria: 'auditoria',
+  eventosCobranca: 'eventos de cobrança',
   reprocessados: 'reprocessados',
   conferidos: 'conferidos',
   importados: 'importados',

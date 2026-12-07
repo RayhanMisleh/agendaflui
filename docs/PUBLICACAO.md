@@ -57,8 +57,8 @@ rode `prisma migrate resolve --rolled-back <nome-da-migração>` e suba de novo.
 
 ## Retenção
 
-O agendador roda uma vez por dia, em lotes pequenos, a limpeza de avisos terminados com mais de 90 dias
-e auditoria com mais de 2 anos (prazos em `src/server/db/retention.ts`). A execução aparece em /sistema como "Retenção de dados".
+O agendador roda uma vez por dia, em lotes pequenos, a limpeza de avisos terminados com mais de 90 dias,
+auditoria com mais de 2 anos e eventos do webhook do Asaas já processados com mais de 90 dias (prazos em `src/server/db/retention.ts`). A execução aparece em /sistema como "Retenção de dados".
 
 ## Saúde
 
@@ -141,3 +141,23 @@ Antes de ligar a Loja para uma conta real, com as credenciais de teste do Mercad
 3. Em cada um, confira no log que o aviso deu 200 (não 401) e que o pedido ficou pago na hora, sem esperar a varredura.
 
 Se o aviso der 401, a assinatura que o Mercado Pago manda não bate com a conferida pelo código: não abra a loja até resolver.
+
+## Cobrança (Asaas)
+
+A plataforma cobra a mensalidade das lojas pela conta do dono no Asaas. Não há variável de ambiente: tudo é configurado no painel dev.
+
+1. No Asaas, gere uma chave de API (Integrações). O sandbox (`api-sandbox.asaas.com`) e a produção (`api.asaas.com`) têm contas e chaves separadas. O Asaas exige `User-Agent` nas chamadas; o app envia `AgendaFlui/0.1.0`.
+2. No painel dev, Sistema → Asaas: escolha o ambiente, cole a chave e conecte. A tela guarda a chave cifrada e mostra só os 4 últimos caracteres. Conferimos a conta e a chave PIX dela.
+3. Ao conectar, o webhook `https://<APP_HOST>/webhooks/asaas` é registrado sozinho no Asaas, com um token gerado pelo app (nada a copiar). A tela mostra o endereço e a situação do webhook; se ele for interrompido, o agendador tenta reativá-lo e o painel dev mostra uma faixa de aviso.
+4. Defina os padrões (valor, forma, multa, juros, régua) na mesma tela e ative a mensalidade de cada loja na aba Cobrança dela.
+5. O agendador precisa estar ligado (`WORKER_ENABLED=true` em ao menos uma instância): ele reprocessa eventos e faz a conciliação diária.
+
+### Do sandbox para a produção
+
+Comece sempre no sandbox. Antes de trocar para produção:
+
+1. Cancele ou arquive as mensalidades de teste e desconecte o Asaas (com mensalidade aberta não dá para desconectar).
+2. Em Sistema → Asaas, use "Limpar dados de teste" (só aparece no sandbox). Ele apaga cobranças, mensalidades, avisos e eventos guardados aqui e não muda nada no Asaas.
+3. Conecte de novo com a chave de produção.
+
+O ambiente e a conta ficam travados enquanto existirem customers ou assinaturas gravados (`billing_env_locked`): os ids do Asaas valem só na conta e no ambiente que os criaram, e misturá-los faria o app tratar cobranças de teste como reais, ou procurar na produção ids que só existem no sandbox. Só é possível trocar a chave por outra da mesma conta e do mesmo ambiente.
