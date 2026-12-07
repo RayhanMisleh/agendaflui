@@ -240,6 +240,23 @@ async function markReservationActive(tx: Tx, reservationId: string, asaasSubscri
   return r.count === 1
 }
 
+/**
+ * Rotina diária: a reserva `CREATING` de uma loja arquivada cujo `DELETE` no Asaas falhou vira `CANCEL_FAILED` com o id achado, e
+ * `retryFailedCancellations` termina o cancelamento. `false`: a reserva já foi resolvida por outro caminho.
+ */
+export async function failReservationCancel(sub: BillingSubscription, asaasSubscriptionId: string): Promise<boolean> {
+  return prisma.$transaction(async (tx) => {
+    await lockKeyRaw(tx, sub.businessId, 'billing', sub.businessId)
+    const r = await tx.billingSubscription.updateMany({
+      where: { id: sub.id, status: 'CREATING' },
+      data: { status: 'CANCEL_FAILED', asaasSubscriptionId, version: { increment: 1 } },
+    })
+    if (r.count !== 1) return false
+    await auditCancel(tx, { actor: null }, sub, 'billing.subscription_cancel_failed')
+    return true
+  })
+}
+
 /** Leva os meses da assinatura pelo caminho único de `sync.ts` (com o ajuste de dia útil) e preenche PIX e linha digitável. */
 export async function importSubscriptionMonths(creds: AsaasCreds, subscriptionId: string, asaasSubscriptionId: string): Promise<void> {
   for (const p of await integrations().asaas.listSubscriptionPayments(creds, asaasSubscriptionId)) {

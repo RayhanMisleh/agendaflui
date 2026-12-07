@@ -146,7 +146,7 @@ secreta da URL identifica a conta e o estado do pagamento vem sempre da consulta
 Concorrência no mesmo registro é serializada por travas de transação do Postgres, sempre pela **função única**
 `$lockKey(escopo, id)` do `tenantDb` (`pg_advisory_xact_lock` sobre `conta:escopo:id`; só dentro de `$transaction`). O domínio de
 plataforma, que usa o cliente cru, tem `lockKeyRaw` (`db/tenant.ts`) com a mesma chave. Escopos permitidos: `professional`,
-`customer`, `membership`, `business_owners`, `catalog`, `loyalty`, `banners`, `store`, `order`. A única exceção é a trava global dos
+`customer`, `membership`, `business_owners`, `catalog`, `loyalty`, `banners`, `store`, `order`. As exceções são a trava global dos
 admins da plataforma (`travarAdmins` em `domain/platform/admins.ts`, `pg_advisory_xact_lock` sobre `platform_admins`) e o portão
 diário da cobrança (`pg_try_advisory_xact_lock` sobre `platform:billing_daily`, em `domain/platform/billing/scheduler.ts`), que não
 pertencem a nenhuma conta e por isso não cabe em `conta:escopo:id`. Para nunca esperar em círculo (deadlock 40P01), a ordem é:
@@ -173,7 +173,7 @@ linhas com `FOR UPDATE SKIP LOCKED` por 2 minutos (`claim.ts`), decide, renderiz
 `scheduler.ts` sobe com o servidor (`src/instrumentation.ts`; desliga com `WORKER_ENABLED=false`) e roda em qualquer número de
 instâncias. Cada execução é gravada em `scheduler_runs` e aparece em `/sistema`. Tarefas: `notifications` (a cada minuto),
 `store` (varredura de pedidos vencidos e conferência no Mercado Pago), `calendar` (envio ao Google Agenda, a cada minuto),
-`billing` (cobrança: a cada 5 min reprocessa eventos pendentes do Asaas e a cada 30 min confere a saúde do webhook, reativando o interrompido; teto de 45 s por rodada, com flag própria que não segura os avisos), `billing_daily` (conciliação diária a partir de 04:30 de São Paulo: eventos pendentes, reservas `CREATING` com mais de 15 min resolvidas pelo `externalReference`, até 300 meses em aberto comparados com o Asaas, meses e valor das assinaturas, ajuste de dia útil e cancelamentos `CANCEL_FAILED`; a linha do dia é gravada pelo portão; nada é cobrado nem criado no Asaas), `cleanup` (sessões, códigos e limites vencidos, a cada hora) e `retention` (diária: avisos terminados com mais de 90 dias e
+`billing` (cobrança: a cada 5 min reprocessa eventos pendentes do Asaas e a cada 30 min confere a saúde do webhook, reativando o interrompido; teto de 45 s por rodada, com flag própria que não segura os avisos), `billing_daily` (conciliação diária a partir de 04:30 de São Paulo: eventos pendentes, reservas `CREATING` com mais de 15 min resolvidas pelo `externalReference`, até 300 meses em aberto comparados com o Asaas, meses e valor das assinaturas, ajuste de dia útil e cancelamentos `CANCEL_FAILED`; a linha do dia é gravada pelo portão e só bloqueia nova execução quando terminou com sucesso ou está em andamento há menos de 2 h, então falha ou interrupção é refeita no mesmo dia; reserva de loja arquivada achada no Asaas é apagada lá, não ativada; nada é cobrado nem criado no Asaas), `cleanup` (sessões, códigos e limites vencidos, a cada hora) e `retention` (diária: avisos terminados com mais de 90 dias e
 auditoria com mais de 2 anos; `src/server/db/retention.ts`, em lotes). `npm run worker:once` roda uma rodada de avisos e termina.
 
 ### Google Agenda (só enviar)

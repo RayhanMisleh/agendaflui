@@ -7,8 +7,8 @@ import { adjustDueDate, dbDateToLocal, localDayRange, minuteOfDay, todayIn } fro
 import { readAsaasCreds } from '../asaas-secrets'
 import { processEvent, processPendingEvents, recordSyntheticEvent } from './events'
 import { OPEN_STATUSES, localStatusFromAsaas } from './status'
-import { dropReservation, importSubscriptionMonths, recoverReservation, retryFailedCancellations } from './subscriptions'
-import { ensureBusinessDay } from './sync'
+import { dropReservation, failReservationCancel, importSubscriptionMonths, recoverReservation, retryFailedCancellations } from './subscriptions'
+import { ensureBusinessDay, type Clock } from './sync'
 
 /*
  * Rotinas do agendador: `billingRound` (toda rodada, com portões de 5 e 30 min em memória) e `billingDaily` (uma vez por dia,
@@ -26,6 +26,10 @@ const ROUND_BATCH = 25
 const DAILY_START_MINUTE = 4 * 60 + 30
 const DAILY_PAYMENT_LIMIT = 300
 const RESERVATION_MIN_AGE_MS = 15 * 60_000
+/** Linha `billing_daily` sem fim e mais velha que isto é uma execução interrompida: não bloqueia a do dia. */
+const DAILY_STALE_MS = 2 * 60 * 60_000
+
+const systemClock: Clock = () => new Date()
 
 export type BillingRoundState = { lastReprocess: number; lastHealth: number }
 export type BillingRoundResult = { reprocessados: number; pendentes: number; webhook: number }
@@ -106,14 +110,20 @@ export async function billingRound(now: Date, state: BillingRoundState, o: { bud
 
 /**
  * Portão persistente: só uma instância roda por dia. Dentro de uma transação, tenta a trava de plataforma e confere se já há
- * linha `billing_daily` com o dia de hoje (São Paulo); a linha do dia é gravada ali mesmo, antes de soltar a trava.
+ * linha `billing_daily` do dia (São Paulo) que bloqueia: terminada com sucesso, ou em andamento há menos de 2 h. Linha com falha
+ * (`ok = false`) ou interrompida (sem fim, mais velha que 2 h) não bloqueia, e a rotina roda de novo no mesmo dia. A linha do
+ * dia é gravada ali mesmo, antes de soltar a trava.
  */
 async function openDailyGate(now: Date): Promise<string | null> {
   const { start, end } = localDayRange(todayIn(TIME_ZONE, now), TIME_ZONE)
   return prisma.$transaction(async (tx) => {
     const [gate] = await tx.$queryRaw<{ locked: boolean }[]>`select pg_try_advisory_xact_lock(hashtextextended('platform:billing_daily', 0)) as locked`
     if (gate?.locked !== true) return null
-    const today = await tx.schedulerRun.findFirst({ where: { kind: 'billing_daily', startedAt: { gte: start, lt: end } }, select: { id: true } })
+    const stale = new Date(now.getTime() - DAILY_STALE_MS)
+    const today = await tx.schedulerRun.findFirst({
+      where: { kind: 'billing_daily', ok: true, startedAt: { gte: start, lt: end }, OR: [{ finishedAt: { not: null } }, { startedAt: { gte: stale } }] },
+      select: { id: true },
+    })
     if (today !== null) return null
     const row = await tx.schedulerRun.create({ data: { kind: 'billing_daily', startedAt: now, ok: true, summary: '' }, select: { id: true } })
     return row.id
@@ -124,7 +134,7 @@ type Tally = BillingDailyResult
 
 /** Grava um evento sintético e o passa pelo processador único. `true`: o estado local mudou. */
 async function applySynthetic(i: { type: string; paymentId?: string; subscriptionId?: string }): Promise<boolean> {
-  const id = await prisma.$transaction((tx) => recordSyntheticEvent(tx, i, new Date()))
+  const id = await prisma.$transaction((tx) => recordSyntheticEvent(tx, i, systemClock()))
   return (await processEvent(id)) === 'applied'
 }
 
@@ -136,6 +146,20 @@ async function resolveReservations(creds: AsaasCreds, now: Date, tally: Tally): 
       const found = await integrations().asaas.findSubscriptionByReference(creds, row.id)
       if (found === null || found.deleted || found.status !== 'ACTIVE') {
         await dropReservation(row.id)
+        tally.reservas++
+        continue
+      }
+      const business = await prisma.business.findUnique({ where: { id: row.businessId }, select: { status: true } })
+      if (business?.status === 'ARCHIVED') {
+        // Loja arquivada depois da reserva: a mensalidade não pode nascer. Apaga no Asaas (os meses em aberto vão junto).
+        try {
+          await integrations().asaas.deleteSubscription(creds, found.id)
+          await dropReservation(row.id)
+        } catch (err) {
+          if (!(err instanceof IntegrationError) || err.code === 'revoked') throw err
+          // O `DELETE` falhou: a linha guarda o id do Asaas como `CANCEL_FAILED` e `retryFailedCancellations` termina o serviço.
+          await failReservationCancel(row, found.id)
+        }
         tally.reservas++
         continue
       }
@@ -166,15 +190,17 @@ async function reconcilePayments(creds: AsaasCreds, today: string, tally: Tally)
     try {
       let remote = await integrations().asaas.getPayment(creds, row.asaasPaymentId)
       tally.conferidos++
+      let adjusted = false
       // Mês em aberto, ainda por vencer, em dia não útil: repete o ajuste (o PUT anterior pode ter falhado).
       if (!remote.deleted && remote.status === 'PENDING' && remote.dueDate >= today) {
         const wanted = adjustDueDate(remote.dueDate)
         if (wanted.adjusted && (await ensureBusinessDay(row.asaasPaymentId, { creds }))) {
           remote = { ...remote, dueDate: wanted.date }
-          tally.ajustados++
+          adjusted = true
         }
       }
-      if (differs(row, remote) && (await applySynthetic({ type: 'PAYMENT_UPDATED', paymentId: row.asaasPaymentId }))) tally.ajustados++
+      if (differs(row, remote) && (await applySynthetic({ type: 'PAYMENT_UPDATED', paymentId: row.asaasPaymentId }))) adjusted = true
+      if (adjusted) tally.ajustados++
     } catch (err) {
       warn('billing_daily_payment_failed', err)
       if (err instanceof IntegrationError && err.code === 'revoked') return
@@ -233,9 +259,9 @@ export async function billingDaily(now: Date): Promise<BillingDailyResult | null
       tally.cancelamentos = await retryFailedCancellations(now)
     }
   } catch (err) {
-    await prisma.schedulerRun.update({ where: { id: rowId }, data: { finishedAt: new Date(), ok: false, summary: failureSummary(err) } }).catch(() => undefined)
+    await prisma.schedulerRun.update({ where: { id: rowId }, data: { finishedAt: systemClock(), ok: false, summary: failureSummary(err) } }).catch(() => undefined)
     throw err
   }
-  await prisma.schedulerRun.update({ where: { id: rowId }, data: { finishedAt: new Date(), ok: true, summary: summarize(tally).slice(0, 200) } })
+  await prisma.schedulerRun.update({ where: { id: rowId }, data: { finishedAt: systemClock(), ok: true, summary: summarize(tally).slice(0, 200) } })
   return tally
 }

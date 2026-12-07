@@ -51,6 +51,19 @@ describe('billingDaily: portão', () => {
     expect(await linhasDiarias()).toHaveLength(2)
   })
 
+  test('linha do dia com falha não bloqueia: a próxima chamada roda', async () => {
+    await prisma.schedulerRun.create({ data: { kind: 'billing_daily', startedAt: min(OK, -30), finishedAt: min(OK, -29), ok: false, summary: 'erro' } })
+    expect(await billingDaily(OK)).not.toBeNull()
+    expect(await linhasDiarias()).toHaveLength(2)
+  })
+
+  test('execução em andamento há 30 min bloqueia; há 3 h (interrompida) não', async () => {
+    const linha = await prisma.schedulerRun.create({ data: { kind: 'billing_daily', startedAt: min(OK, -30), ok: true, summary: '' } })
+    expect(await billingDaily(OK)).toBeNull()
+    await prisma.schedulerRun.update({ where: { id: linha.id }, data: { startedAt: min(OK, -180) } })
+    expect(await billingDaily(OK)).not.toBeNull()
+  })
+
   test('duas chamadas ao mesmo tempo: só uma devolve resultado', async () => {
     const r = await Promise.all([billingDaily(OK), billingDaily(OK)])
     expect(r.filter((x) => x !== null)).toHaveLength(1)
@@ -92,6 +105,12 @@ describe('billingDaily: conciliação', () => {
     await billingDaily(OK)
     expect(c.fake.payments.get(c.asaasPaymentId)?.dueDate).toBe('2026-12-14')
     expect((await pagamento()).dueDate.toISOString().slice(0, 10)).toBe('2026-12-14')
+  })
+
+  test('o mesmo mês ajustado e divergente conta uma vez em ajustados', async () => {
+    c.fake.setPayment(c.asaasPaymentId, { dueDate: '2026-12-12' })
+    const r = await billingDaily(OK)
+    expect(r?.ajustados).toBe(1)
   })
 
   test('CANCEL_FAILED com o Asaas ok vira CANCELED', async () => {
@@ -165,6 +184,37 @@ describe('billingDaily: reservas esquecidas', () => {
     expect(chamadas('findSubscriptionByReference')).toBe(0)
   })
 
+  test('loja arquivada depois da reserva: a assinatura achada no Asaas é apagada e a reserva some', async () => {
+    const cena = await comReserva(20)
+    await prisma.business.update({ where: { id: cena.business.id }, data: { status: 'ARCHIVED' } })
+    const r = await billingDaily(OK)
+    expect(r?.reservas).toBe(1)
+    expect(chamadas('deleteSubscription')).toBe(1)
+    expect(cena.fake.subscriptions.get(cena.asaasSubscriptionId)?.deleted).toBe(true)
+    expect(await prisma.billingSubscription.count({ where: { businessId: cena.business.id } })).toBe(0)
+  })
+
+  test('loja arquivada e o DELETE falha: CANCEL_FAILED com o id do Asaas', async () => {
+    const cena = await comReserva(20)
+    await prisma.business.update({ where: { id: cena.business.id }, data: { status: 'ARCHIVED' } })
+    // A segunda falha é a nova tentativa da própria rotina (cancelamentos), no fim do mesmo dia.
+    cena.fake.failNext('deleteSubscription', new IntegrationError('unavailable', 'fora do ar'))
+    cena.fake.failNext('deleteSubscription', new IntegrationError('unavailable', 'fora do ar'))
+    const r = await billingDaily(OK)
+    expect(r?.cancelamentos).toBe(0)
+    expect(await prisma.billingSubscription.findUniqueOrThrow({ where: { id: cena.subscriptionId } })).toMatchObject({ status: 'CANCEL_FAILED', asaasSubscriptionId: cena.asaasSubscriptionId })
+    // No dia seguinte a rotina termina o cancelamento.
+    expect((await billingDaily(min(OK, 24 * 60)))?.cancelamentos).toBe(1)
+    expect((await prisma.billingSubscription.findUniqueOrThrow({ where: { id: cena.subscriptionId } })).status).toBe('CANCELED')
+  })
+
+  test('loja suspensa depois da reserva: vira ACTIVE como sempre', async () => {
+    const cena = await comReserva(20)
+    await prisma.business.update({ where: { id: cena.business.id }, data: { status: 'SUSPENDED' } })
+    await billingDaily(OK)
+    expect((await prisma.billingSubscription.findUniqueOrThrow({ where: { id: cena.subscriptionId } })).status).toBe('ACTIVE')
+  })
+
   test('erro na consulta: a reserva fica para o dia seguinte', async () => {
     const cena = await comReserva(20)
     cena.fake.failNext('findSubscriptionByReference', new IntegrationError('unavailable', 'fora do ar'))
@@ -198,6 +248,14 @@ describe('billingRound', () => {
     expect((await settings()).webhookStatus).toBe('ACTIVE')
   })
 
+  test('webhook que o Asaas não tem mais: ERROR com webhook_missing', async () => {
+    await prisma.billingSettings.update({ where: { id: 1 }, data: { webhookId: 'hook_inexistente' } })
+    const r = await billingRound(OK, newBillingRoundState())
+    expect(r.webhook).toBe(1)
+    expect(await settings()).toMatchObject({ webhookStatus: 'ERROR', webhookError: 'webhook_missing' })
+    expect(chamadas('reactivateWebhook')).toBe(0)
+  })
+
   test('chave recusada na verificação: ERROR', async () => {
     await ligarWebhook()
     c.fake.failNext('getWebhook', new IntegrationError('revoked', 'chave'))
@@ -224,6 +282,20 @@ describe('billingRound', () => {
     const gets = chamadas('getPayment')
     await billingRound(min(OK, 1), state)
     expect(chamadas('getPayment')).toBe(gets)
+  })
+
+  test('o teto de tempo interrompe o lote: o evento seguinte fica para a próxima rodada', async () => {
+    c.fake.setPayment(c.asaasPaymentId, { status: 'RECEIVED', paidDate: '2026-12-07', netValueCents: 9800 })
+    const velho = new Date(Date.now() - 10 * 60_000)
+    await storeWebhookEvent({ id: 'evt_a', event: 'PAYMENT_RECEIVED', payment: { id: c.asaasPaymentId } }, velho)
+    await storeWebhookEvent({ id: 'evt_b', event: 'PAYMENT_RECEIVED', payment: { id: c.asaasPaymentId } }, new Date(velho.getTime() + 1000))
+    // Só o reprocessamento está no portão; o relógio da rodada passa do teto depois do primeiro evento.
+    const state = { lastReprocess: Number.NEGATIVE_INFINITY, lastHealth: OK.getTime() }
+    let leituras = 0
+    const r = await billingRound(OK, state, { budgetMs: 50, elapsedMs: () => (leituras++ === 0 ? 0 : 100) })
+    expect(r.reprocessados).toBe(1)
+    const eventos = await prisma.billingEvent.findMany({ orderBy: { receivedAt: 'asc' } })
+    expect(eventos.map((e) => e.processedAt !== null)).toEqual([true, false])
   })
 
   test('sem integração conectada: zeros e nenhuma chamada ao Asaas', async () => {
