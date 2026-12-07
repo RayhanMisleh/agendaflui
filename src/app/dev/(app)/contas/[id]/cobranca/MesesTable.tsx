@@ -9,7 +9,7 @@ import { formatMoneyInput } from '@/ui/money'
 import { estadoInicial } from '../forms'
 import type { AcaoConta } from '../forms'
 import { FolhaForm, useAvisando } from './Folha'
-import { STATUS_DO_MES } from './rotulos'
+import { STATUS_DO_MES, pagoEmRotulo } from './rotulos'
 import { etapasDoMes, GerarMensagem } from './GerarMensagem'
 import type { ContextoMensagem } from './GerarMensagem'
 
@@ -138,7 +138,7 @@ export function MesesTable({ payments, acoes, ctx }: { payments: BusinessBilling
         </>
       ),
     },
-    { key: 'pago', header: 'Pago em', nowrap: true, cell: (p) => (p.paidAt === null ? 'Em aberto' : formatDate(p.paidAt, FUSO)) },
+    { key: 'pago', header: 'Pago em', nowrap: true, cell: (p) => pagoEmRotulo(p.status, p.paidAt, (d) => formatDate(d, FUSO)) },
     {
       key: 'acoes',
       header: 'Ações',

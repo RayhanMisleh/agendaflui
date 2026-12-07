@@ -12,9 +12,11 @@ import {
   setRemindersPaused,
 } from '@/server/domain/platform/billing/subscriptions'
 import { IntegrationError, setIntegrationsForTests, type AsaasGateway } from '@/server/integrations'
+import { disconnectAsaas } from '@/server/domain/platform/billing/settings'
+import { applySubscription } from '@/server/domain/platform/billing/sync'
 import { dbDateToLocal } from '@/server/time'
 import { resetDb } from '../setup/db'
-import { cenaCobranca, conectarAsaasFalso } from '../setup/billing'
+import { CREDS, cenaCobranca, conectarAsaasFalso } from '../setup/billing'
 import { domainError } from '../setup/expect'
 import { makeBusiness, makeMembership, makePlatformAdmin, makeUser } from '../setup/factories'
 import type { FakeAsaas } from '@/server/integrations/fakes'
@@ -36,6 +38,14 @@ const entrada = (o: Partial<Parameters<typeof activateSubscription>[2]> = {}) =>
   businessVersion: 1,
   ...o,
 })
+/** Asaas que NÃO leva os meses em aberto junto com a assinatura apagada (a dúvida da spec, 11.3). */
+function semCascata(f: FakeAsaas): void {
+  f.deleteSubscription = async (_c, id) => {
+    f.calls.push({ op: 'deleteSubscription', args: { id } })
+    const sub = f.subscriptions.get(id)
+    if (sub !== undefined) f.subscriptions.set(id, { ...sub, deleted: true, status: 'INACTIVE' })
+  }
+}
 const chamadas = (op: string) => fake.calls.filter((c) => c.op === op)
 const subs = (businessId: string) => prisma.billingSubscription.findMany({ where: { businessId } })
 
@@ -77,6 +87,24 @@ describe('ativar', () => {
     expect(meses[0]?.pixPayload).not.toBeNull()
     const log = await prisma.auditLog.findFirstOrThrow({ where: { businessId: b.id, action: 'billing.subscription_created' } })
     expect(log.metadata).toEqual({ valueCents: 9900, firstDueDate: '2026-12-10', method: 'PIX' })
+  })
+
+  test('desconectar entre a leitura da chave e a reserva: a ativação é recusada e nada vai ao Asaas', async () => {
+    const b = await makeBusiness({ document: CPF })
+    const original = prisma.business.findUnique.bind(prisma.business) as (a: unknown) => Promise<unknown>
+    const espiao = vi.spyOn(prisma.business, 'findUnique').mockImplementationOnce(((a: unknown) =>
+      disconnectAsaas(admin, 1, NOW).then(() => original(a))) as never)
+    const e = await domainError(activateSubscription(admin, b.id, entrada(), NOW))
+    espiao.mockRestore()
+    expect(e.reason).toBe('billing_not_connected')
+    expect(await subs(b.id)).toHaveLength(0)
+    expect(chamadas('createSubscription')).toHaveLength(0)
+  })
+
+  test('desconectar com uma reserva CREATING é recusado', async () => {
+    const b = await makeBusiness({ document: CPF })
+    await prisma.billingSubscription.create({ data: { businessId: b.id, status: 'CREATING', valueCents: 9900, firstDueDate: new Date('2026-12-10T00:00:00Z'), method: 'PIX', createdById: adminId } })
+    expect((await domainError(disconnectAsaas(admin, 1, NOW))).reason).toBe('billing_env_locked')
   })
 
   test('boleto vai ao Asaas como BOLETO e o dono dá e-mail e telefone', async () => {
@@ -301,6 +329,28 @@ describe('ativar', () => {
       expect(await subs(b.id)).toHaveLength(0)
     })
 
+    test('compensa também o primeiro mês que o Asaas gerou, se não for levado junto com a assinatura', async () => {
+      const b = await makeBusiness({ document: CPF })
+      semCascata(fake)
+      falharDepoisDoPost()
+      await domainError(activateSubscription(admin, b.id, entrada(), NOW))
+      expect(chamadas('deletePayment')).toHaveLength(1)
+      expect([...fake.payments.values()].every((p) => p.deleted)).toBe(true)
+    })
+
+    test('o mês que não pôde ser apagado deixa a linha CANCEL_FAILED, e a conciliação o apaga', async () => {
+      const b = await makeBusiness({ document: CPF })
+      semCascata(fake)
+      falharDepoisDoPost()
+      fake.failNext('deletePayment', new IntegrationError('unavailable', 'fora do ar'))
+      await domainError(activateSubscription(admin, b.id, entrada(), NOW))
+      const [linha] = await subs(b.id)
+      expect(linha?.status).toBe('CANCEL_FAILED')
+      expect([...fake.payments.values()].some((p) => !p.deleted)).toBe(true)
+      expect(await retryFailedCancellations(NOW)).toBe(1)
+      expect([...fake.payments.values()].every((p) => p.deleted)).toBe(true)
+    })
+
     test('se o DELETE também falha, a linha fica CANCEL_FAILED com o id do Asaas e a conciliação a encerra', async () => {
       const b = await makeBusiness({ document: CPF })
       falharDepoisDoPost()
@@ -445,16 +495,46 @@ describe('cancelar', () => {
     expect(log.actorType).toBe('SYSTEM')
   })
 
-  test('cancelamento cuja linha mudou depois do Asaas: sem erro para o admin e sem auditoria duplicada', async () => {
+  test('o webhook SUBSCRIPTION_DELETED chega antes da gravação: a linha já CANCELED ainda cancela os meses e grava a auditoria', async () => {
     const c = await cenaCobranca()
     const sub = await prisma.billingSubscription.findUniqueOrThrow({ where: { id: c.subscriptionId } })
-    const orig = c.fake.deleteSubscription.bind(c.fake)
-    c.fake.deleteSubscription = async (...a) => {
-      await prisma.billingSubscription.update({ where: { id: sub.id }, data: { status: 'CANCELED' } })
+    const orig = c.fake.deletePayment.bind(c.fake)
+    c.fake.deletePayment = async (...a) => {
+      await applySubscription(c.asaasSubscriptionId, { creds: CREDS, eventType: 'SUBSCRIPTION_DELETED' })
       return orig(...a)
     }
     await expect(cancelSubscription(admin, sub.id, { version: sub.version }, NOW)).resolves.toEqual({ status: 'CANCELED' })
-    expect(await prisma.auditLog.count({ where: { action: { in: ['billing.subscription_canceled', 'billing.subscription_cancel_failed'] } } })).toBe(0)
+    expect((await prisma.billingSubscription.findUniqueOrThrow({ where: { id: sub.id } })).status).toBe('CANCELED')
+    expect((await prisma.billingPayment.findUniqueOrThrow({ where: { id: c.paymentId } })).status).toBe('CANCELED')
+    expect(await prisma.auditLog.count({ where: { action: 'billing.subscription_canceled' } })).toBe(1)
+  })
+
+  test('o webhook chega antes e um mês falha: vira CANCEL_FAILED (com auditoria) e a conciliação termina', async () => {
+    const c = await cenaCobranca()
+    const sub = await prisma.billingSubscription.findUniqueOrThrow({ where: { id: c.subscriptionId } })
+    const orig = c.fake.deletePayment.bind(c.fake)
+    c.fake.deletePayment = async () => {
+      await applySubscription(c.asaasSubscriptionId, { creds: CREDS, eventType: 'SUBSCRIPTION_DELETED' })
+      throw new IntegrationError('unavailable', 'fora do ar')
+    }
+    await expect(cancelSubscription(admin, sub.id, { version: sub.version }, NOW)).resolves.toEqual({ status: 'CANCEL_FAILED' })
+    expect((await prisma.billingSubscription.findUniqueOrThrow({ where: { id: sub.id } })).status).toBe('CANCEL_FAILED')
+    expect(await prisma.auditLog.count({ where: { action: 'billing.subscription_cancel_failed' } })).toBe(1)
+    c.fake.deletePayment = orig
+    expect(await retryFailedCancellations(NOW)).toBe(1)
+    expect((await prisma.billingPayment.findUniqueOrThrow({ where: { id: c.paymentId } })).status).toBe('CANCELED')
+  })
+
+  test('o webhook chega depois de um mês falhar: CANCEL_FAILED continua e a conciliação o encerra', async () => {
+    const c = await cenaCobranca()
+    const sub = await prisma.billingSubscription.findUniqueOrThrow({ where: { id: c.subscriptionId } })
+    c.fake.failNext('deletePayment', new IntegrationError('unavailable', 'fora do ar'))
+    expect(await cancelSubscription(admin, sub.id, { version: sub.version }, NOW)).toEqual({ status: 'CANCEL_FAILED' })
+    await applySubscription(c.asaasSubscriptionId, { creds: CREDS, eventType: 'SUBSCRIPTION_DELETED' })
+    expect((await prisma.billingSubscription.findUniqueOrThrow({ where: { id: sub.id } })).status).toBe('CANCEL_FAILED')
+    expect(await retryFailedCancellations(NOW)).toBe(1)
+    expect((await prisma.billingSubscription.findUniqueOrThrow({ where: { id: sub.id } })).status).toBe('CANCELED')
+    expect((await prisma.billingPayment.findUniqueOrThrow({ where: { id: c.paymentId } })).status).toBe('CANCELED')
   })
 
   test('admin desativado entre o Asaas e a gravação: o cancelamento volta sem erro', async () => {

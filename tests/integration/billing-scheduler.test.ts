@@ -194,6 +194,20 @@ describe('billingDaily: reservas esquecidas', () => {
     expect(await prisma.billingSubscription.count({ where: { businessId: cena.business.id } })).toBe(0)
   })
 
+  test('loja arquivada depois da reserva: o primeiro mês que o Asaas não levou junto também é apagado', async () => {
+    const cena = await comReserva(20)
+    cena.fake.deleteSubscription = async (_c, id) => {
+      cena.fake.calls.push({ op: 'deleteSubscription', args: { id } })
+      const sub = cena.fake.subscriptions.get(id)
+      if (sub !== undefined) cena.fake.subscriptions.set(id, { ...sub, deleted: true, status: 'INACTIVE' })
+    }
+    await prisma.business.update({ where: { id: cena.business.id }, data: { status: 'ARCHIVED' } })
+    await billingDaily(OK)
+    expect(chamadas('deletePayment')).toBe(1)
+    expect([...cena.fake.payments.values()].every((p) => p.deleted)).toBe(true)
+    expect(await prisma.billingSubscription.count({ where: { businessId: cena.business.id } })).toBe(0)
+  })
+
   test('loja arquivada e o DELETE falha: CANCEL_FAILED com o id do Asaas', async () => {
     const cena = await comReserva(20)
     await prisma.business.update({ where: { id: cena.business.id }, data: { status: 'ARCHIVED' } })
@@ -261,6 +275,22 @@ describe('billingRound', () => {
     c.fake.failNext('getWebhook', new IntegrationError('revoked', 'chave'))
     await billingRound(OK, newBillingRoundState())
     expect(await settings()).toMatchObject({ webhookStatus: 'ERROR', webhookError: 'revoked' })
+  })
+
+  test.each([
+    ['webhook que sumiu', null],
+    ['chave recusada', 'revoked'],
+  ] as const)('desconectar durante a verificação (%s) não é desfeito pelo resultado dela', async (_nome, falha) => {
+    await ligarWebhook()
+    const orig = c.fake.getWebhook.bind(c.fake)
+    c.fake.getWebhook = async (...a) => {
+      await prisma.billingSettings.update({ where: { id: 1 }, data: { webhookStatus: 'DISCONNECTED', apiKeyEnc: null, webhookId: null, webhookTokenHash: null } })
+      if (falha === 'revoked') throw new IntegrationError('revoked', 'chave')
+      await orig(...a)
+      return null
+    }
+    await billingRound(OK, newBillingRoundState())
+    expect(await settings()).toMatchObject({ webhookStatus: 'DISCONNECTED', webhookError: null, webhookId: null })
   })
 
   test('Asaas fora do ar na verificação: o status não muda', async () => {

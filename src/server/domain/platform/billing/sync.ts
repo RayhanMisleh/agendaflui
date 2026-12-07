@@ -195,7 +195,9 @@ export async function applySubscription(asaasSubscriptionId: string, o: Opts): P
     const current = await tx.billingSubscription.findUnique({ where: { id: sub.id } })
     if (current === null) return 'unknown'
     if (remote.deleted || remote.status !== 'ACTIVE') {
-      if (current.status !== 'CANCELED') {
+      // Só `ACTIVE` vira `CANCELED` aqui: `CANCEL_FAILED` (cancelamento nosso com mês por apagar) e `CREATING` seguem com o
+      // caminho que os resolve, e o aviso de exclusão que o nosso próprio cancelamento provoca não pode desfazê-los.
+      if (current.status === 'ACTIVE') {
         await tx.billingSubscription.update({ where: { id: sub.id }, data: { status: 'CANCELED', canceledAt: t0, version: { increment: 1 } } })
       }
       return 'applied'

@@ -75,3 +75,12 @@ export function daysOverdue(dueDate: string, today: string): number {
 export function payableBucket(dueDate: string, today: string, windowDays: number): 'payable' | 'upcoming' {
   return daysBetween(today, dueDate) <= windowDays ? 'payable' : 'upcoming'
 }
+
+/**
+ * Até quantos dias à frente um mês em aberto pode ser pago pelo link: a janela ou, se for maior, a etapa "antes" ligada (a
+ * régua nunca manda um link que abra "em dia"). A fila de avisos e a página pública usam este mesmo horizonte.
+ */
+export function payableHorizonDays(windowDays: number, steps: readonly { step: string; enabled: boolean; days: number | null }[]): number {
+  const before = steps.find((x) => x.step === 'BEFORE' && x.enabled)
+  return Math.max(windowDays, before?.days ?? 0)
+}

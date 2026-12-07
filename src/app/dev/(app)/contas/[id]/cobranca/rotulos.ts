@@ -1,4 +1,5 @@
 import type { BillingPaymentStatus } from '@/server/db/generated/client'
+import { OPEN_STATUSES } from '@/server/domain/platform/billing/status'
 import type { BadgeTone } from '@/ui/components'
 
 /** O selo de cada situação do mês, nas telas de cobrança. */
@@ -18,3 +19,9 @@ export const STATUS_DO_MES: Record<BillingPaymentStatus, { tone: BadgeTone; labe
 
 /** As formas de pagamento, como o dono do produto as lê. */
 export const FORMA_DO_MES = { PIX: 'Pix', BOLETO: 'Boleto', PIX_BOLETO: 'Boleto com Pix' } as const
+
+/** A coluna "Pago em": a data do pagamento; "Em aberto" só para o mês ainda a receber; "—" para cancelado, estornado e afins. */
+export function pagoEmRotulo(status: BillingPaymentStatus, paidAt: Date | null, formatar: (d: Date) => string): string {
+  if (paidAt !== null) return formatar(paidAt)
+  return OPEN_STATUSES.includes(status) ? 'Em aberto' : '—'
+}

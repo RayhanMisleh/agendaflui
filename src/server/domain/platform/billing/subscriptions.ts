@@ -11,6 +11,7 @@ import { integrations, IntegrationError, type AsaasCreds, type AsaasSubscription
 import { adjustDueDate, dbDateToLocal, dueDateAdjustedNotice, isLocalDate, localToDbDate, todayIn } from '@/server/time'
 import { readAsaasCreds } from '../asaas-secrets'
 import { documentoValido, normalizarDocumento, updateBusinessData } from '../businesses'
+import { credsOrThrow } from './creds'
 import { processEvent, recordSyntheticEvent } from './events'
 import { parsePixExpiry } from './pix-expiry'
 import { applyPayment } from './sync'
@@ -31,9 +32,9 @@ const MAX_VALUE_CENTS = 100_000_000
 
 export type ActivateInput = { valueCents: number; firstDueDate: string; method: BillingMethod; document?: string | null; businessVersion: number }
 
+const MSG_NAO_CONECTADO = 'O Asaas não está conectado.'
 const MSG_VALIDACAO = 'Confira os campos informados e tente de novo.'
 const MSG_GATEWAY = 'Não foi possível falar com o Asaas agora. Tente de novo em instantes.'
-const MSG_NAO_CONECTADO = 'O Asaas não está conectado.'
 const MSG_JA_ATIVA = 'Esta conta já tem uma mensalidade ativa ou sendo criada.'
 const MSG_DOCUMENTO = 'Informe um CPF ou CNPJ válido.'
 const MSG_JA_ATIVA_PENDENTE = 'Esta conta tem uma mensalidade com cancelamento pendente no Asaas. Espere a rotina diária concluir o cancelamento.'
@@ -76,12 +77,6 @@ function mayHaveBeenCreated(err: unknown): boolean {
   return err instanceof IntegrationError && (err.code === 'timeout' || err.code === 'unavailable' || err.code === 'invalid_response')
 }
 
-export async function credsOrThrow(): Promise<AsaasCreds> {
-  const creds = await readAsaasCreds()
-  if (creds === null) throw new DomainError('conflict', MSG_NAO_CONECTADO, { reason: 'billing_not_connected' })
-  return creds
-}
-
 function asaasType(method: BillingMethod): 'PIX' | 'BOLETO' {
   return method === 'PIX' ? 'PIX' : 'BOLETO'
 }
@@ -118,6 +113,12 @@ async function reserve(actor: PlatformAdminActor, business: Business, i: { value
     return await prisma.$transaction(async (tx) => {
       await requireActiveAdmin(tx, actor)
       await lockKeyRaw(tx, business.id, 'billing', business.id)
+      // A linha das configurações é travada aqui e no "Desconectar": a reserva e a desconexão não passam juntas. Quem chega depois
+      // vê o resultado da outra (desconectado: recusa; reserva `CREATING` gravada: o "Desconectar" recusa).
+      const [conn] = await tx.$queryRaw<{ api_key_enc: string | null; webhook_status: string }[]>`select api_key_enc, webhook_status::text as webhook_status from billing_settings where id = 1 for update`
+      if (conn === undefined || conn.api_key_enc === null || conn.webhook_status === 'DISCONNECTED') {
+        throw new DomainError('conflict', MSG_NAO_CONECTADO, { reason: 'billing_not_connected' })
+      }
       const current = await tx.business.findUnique({ where: { id: business.id }, select: { status: true } })
       if (current?.status !== 'ACTIVE') throw invalidState('Só uma conta ativa pode ter mensalidade.')
       const open = await tx.billingSubscription.findFirst({ where: { businessId: business.id, status: { in: ['CREATING', 'ACTIVE', 'CANCEL_FAILED'] } }, select: { status: true } })
@@ -202,10 +203,30 @@ async function createInAsaas(creds: AsaasCreds, reservation: BillingSubscription
   }
 }
 
-/** Desfaz no Asaas uma assinatura que não foi gravada; se o Asaas não confirmar, a linha fica `CANCEL_FAILED` para a conciliação. */
+/**
+ * Apaga no Asaas os meses em aberto (`PENDING`/`OVERDUE`, ainda não excluídos) de uma assinatura, os que o próprio Asaas lista
+ * mais os ids locais dados: não se sabe se o `DELETE` da assinatura leva os meses junto. Assinatura que o Asaas já não
+ * encontra não tem o que listar. Falha do Asaas sobe como `IntegrationError`.
+ */
+export async function deleteOpenMonthsInAsaas(creds: AsaasCreds, asaasSubscriptionId: string, localPaymentIds: readonly string[] = []): Promise<void> {
+  const asaas = integrations().asaas
+  const ids = new Set(localPaymentIds)
+  try {
+    for (const p of await asaas.listSubscriptionPayments(creds, asaasSubscriptionId)) {
+      if (!p.deleted && (p.status === 'PENDING' || p.status === 'OVERDUE')) ids.add(p.id)
+    }
+  } catch (err) {
+    if (!(err instanceof IntegrationError) || err.code !== 'rejected') throw err
+    console.warn(JSON.stringify({ level: 'warn', event: 'billing_open_months_list_rejected' }))
+  }
+  for (const id of ids) await asaas.deletePayment(creds, id)
+}
+
+/** Desfaz no Asaas uma assinatura que não foi gravada, com o primeiro mês que ela gerou; se o Asaas não confirmar, a linha fica `CANCEL_FAILED` para a conciliação. */
 async function compensate(creds: AsaasCreds, reservationId: string, asaasSubscriptionId: string): Promise<void> {
   try {
     await integrations().asaas.deleteSubscription(creds, asaasSubscriptionId)
+    await deleteOpenMonthsInAsaas(creds, asaasSubscriptionId)
     await dropReservation(reservationId)
   } catch (err) {
     console.error(JSON.stringify({ level: 'error', event: 'billing_activation_compensation_failed', error: err instanceof Error ? err.name : 'unknown' }))
@@ -443,7 +464,7 @@ export async function changeSubscriptionValue(
 type CloseStage = 'done' | 'subscription_failed' | 'months_failed'
 
 /**
- * `DELETE` da assinatura e de cada mês em aberto no Asaas; "já excluído" conta como feito. Diz onde parou: se a própria
+ * `DELETE` da assinatura e de cada mês em aberto no Asaas (os locais e os que o Asaas lista); "já excluído" conta como feito. Diz onde parou: se a própria
  * assinatura não foi apagada, nada mudou no Asaas; se só algum mês falhou, a assinatura já não existe lá.
  */
 async function closeInAsaas(creds: AsaasCreds, sub: BillingSubscription): Promise<CloseStage> {
@@ -456,7 +477,7 @@ async function closeInAsaas(creds: AsaasCreds, sub: BillingSubscription): Promis
   }
   try {
     const open = await prisma.billingPayment.findMany({ where: { subscriptionId: sub.id, status: { in: [...OPEN_STATUSES] } }, select: { asaasPaymentId: true } })
-    for (const p of open) await integrations().asaas.deletePayment(creds, p.asaasPaymentId)
+    await deleteOpenMonthsInAsaas(creds, sub.asaasSubscriptionId, open.map((p) => p.asaasPaymentId))
     return 'done'
   } catch (err) {
     if (!(err instanceof IntegrationError)) throw err
@@ -472,16 +493,21 @@ async function auditCancel(tx: Tx, who: Author, sub: BillingSubscription, action
   await tx.auditLog.create({ data: { ...entry, actorType: 'SYSTEM', actorId: null, actorName: 'Sistema', onBehalf: false, metadata: {} } })
 }
 
-/** Grava o resultado do cancelamento sob a trava da loja (o admin foi conferido antes da chamada ao Asaas): `CANCELED` (com os meses em aberto) ou `CANCEL_FAILED`. */
+/**
+ * Grava o resultado do cancelamento sob a trava da loja (o admin foi conferido antes da chamada ao Asaas): `CANCELED` (com os
+ * meses em aberto) ou `CANCEL_FAILED`. A linha pode já estar `CANCELED` se o aviso de exclusão do Asaas chegou antes: vale
+ * igual (meses cancelados e auditoria gravados; sem sucesso, volta a `CANCEL_FAILED` para a conciliação terminar).
+ */
 async function recordCancel(who: Author, sub: BillingSubscription, ok: boolean, now: Date): Promise<'CANCELED' | 'CANCEL_FAILED'> {
   const status = ok ? 'CANCELED' : 'CANCEL_FAILED'
   await prisma.$transaction(async (tx) => {
     await lockKeyRaw(tx, sub.businessId, 'billing', sub.businessId)
-    const r = await tx.billingSubscription.updateMany({
-      where: { id: sub.id, status: { in: ['ACTIVE', 'CANCEL_FAILED'] } },
-      data: { status, ...(ok ? { canceledAt: now } : {}), version: { increment: 1 } },
+    const current = await tx.billingSubscription.findUnique({ where: { id: sub.id }, select: { status: true, canceledAt: true } })
+    if (current === null || (current.status !== 'ACTIVE' && current.status !== 'CANCEL_FAILED' && current.status !== 'CANCELED')) throw conflito()
+    await tx.billingSubscription.update({
+      where: { id: sub.id },
+      data: { status, canceledAt: ok ? (current.canceledAt ?? now) : null, version: { increment: 1 } },
     })
-    if (r.count !== 1) throw conflito()
     if (ok) {
       await tx.billingPayment.updateMany({ where: { subscriptionId: sub.id, status: { in: [...OPEN_STATUSES] } }, data: { status: 'CANCELED', version: { increment: 1 } } })
     }

@@ -296,15 +296,42 @@ export async function replaceAsaasKey(actor: PlatformAdminActor, input: { apiKey
   const creds: AsaasCreds = { apiKey: i.apiKey, environment: antes.environment }
   const conta = await consultarConta(creds)
   conferirConta(antes, true, antes.environment, conta)
-  return gravar(actor, v, async (atual) => {
-    if (atual === null || atual.webhookStatus === 'DISCONNECTED') throw naoConectado()
-    conferirConta(atual, true, antes.environment, conta)
-    return {
-      data: { apiKeyEnc: sealSecret(i.apiKey, ASAAS_KEY_AAD), apiKeyLast4: lastFour(i.apiKey), pixKeyOk: conta.pixKeyOk, verifiedAt: now },
-      action: 'billing.asaas_key_replaced',
-      fields: ['apiKey'],
+  // Com o webhook em erro ou interrompido (chave revogada, por exemplo), a chave nova pede a conferência dele: reativa o que existe
+  // ou registra um novo. Falha aqui não impede a troca: o aviso fica como está e a verificação periódica tenta de novo.
+  let novo: { id: string; authToken: string } | null = null
+  let webhookOk = false
+  if (antes.webhookStatus !== 'ACTIVE') {
+    try {
+      const existente = antes.webhookId === null ? null : await integrations().asaas.getWebhook(creds, antes.webhookId)
+      if (existente === null || antes.webhookId === null) novo = await registrarWebhook(creds, await emailDoAdmin(actor))
+      else if (existente.interrupted || !existente.enabled) await integrations().asaas.reactivateWebhook(creds, antes.webhookId)
+      webhookOk = true
+    } catch (err) {
+      console.warn(JSON.stringify({ level: 'warn', event: 'billing_key_replace_webhook_check_failed', error: err instanceof Error ? err.name : 'unknown' }))
     }
-  })
+  }
+  const criado = novo
+  try {
+    return await gravar(actor, v, async (atual) => {
+      if (atual === null || atual.webhookStatus === 'DISCONNECTED') throw naoConectado()
+      conferirConta(atual, true, antes.environment, conta)
+      return {
+        data: {
+          apiKeyEnc: sealSecret(i.apiKey, ASAAS_KEY_AAD),
+          apiKeyLast4: lastFour(i.apiKey),
+          pixKeyOk: conta.pixKeyOk,
+          verifiedAt: now,
+          ...(webhookOk ? { webhookStatus: 'ACTIVE' as const, webhookError: null } : {}),
+          ...(criado === null ? {} : { webhookId: criado.id, webhookTokenHash: hashWebhookToken(criado.authToken) }),
+        },
+        action: 'billing.asaas_key_replaced',
+        fields: webhookOk ? ['apiKey', 'webhookStatus'] : ['apiKey'],
+      }
+    })
+  } catch (err) {
+    if (criado !== null) await desfazerWebhook(creds, criado.id)
+    throw err
+  }
 }
 
 /** Reativa o webhook no Asaas; se ele não existe mais, registra um novo (com `authToken` novo). */
@@ -357,6 +384,8 @@ export async function disconnectAsaas(actor: PlatformAdminActor, version: number
   let webhookId: string | null = null
   const view = await gravar(actor, v, async (atual, tx) => {
     if (atual === null || atual.webhookStatus === 'DISCONNECTED') throw naoConectado()
+    // Trava a linha das configurações (a reserva de uma ativação faz o mesmo): uma ativação em curso é vista ou espera a desconexão.
+    await tx.$queryRaw`select id from billing_settings where id = 1 for update`
     if (await temAssinaturaAberta(tx)) throw travado()
     webhookId = atual.webhookId
     return {

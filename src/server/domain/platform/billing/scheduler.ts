@@ -7,7 +7,7 @@ import { adjustDueDate, dbDateToLocal, localDayRange, minuteOfDay, todayIn } fro
 import { readAsaasCreds } from '../asaas-secrets'
 import { processEvent, processPendingEvents, recordSyntheticEvent } from './events'
 import { OPEN_STATUSES, localStatusFromAsaas } from './status'
-import { dropReservation, failReservationCancel, importSubscriptionMonths, recoverReservation, retryFailedCancellations } from './subscriptions'
+import { deleteOpenMonthsInAsaas, dropReservation, failReservationCancel, importSubscriptionMonths, recoverReservation, retryFailedCancellations } from './subscriptions'
 import { ensureBusinessDay, type Clock } from './sync'
 
 /*
@@ -51,6 +51,11 @@ function warn(event: string, err: unknown): void {
   console.warn(JSON.stringify({ level: 'warn', event, error: err instanceof Error ? err.name : 'unknown' }))
 }
 
+/** Grava a situação do webhook só se a configuração ainda é a que a verificação leu (um "Desconectar" ou nova conexão no meio vence). */
+async function writeWebhookStatus(webhookId: string, data: { webhookStatus: 'ACTIVE' | 'INTERRUPTED' | 'ERROR'; webhookError: string | null }): Promise<void> {
+  await prisma.billingSettings.updateMany({ where: { id: 1, webhookId, webhookStatus: { not: 'DISCONNECTED' } }, data })
+}
+
 /** Saúde do webhook: reativa o interrompido e mantém `webhookStatus`. Devolve 1 se algo mudou ou foi reativado. */
 async function checkWebhookHealth(creds: AsaasCreds): Promise<number> {
   const settings = await prisma.billingSettings.findUnique({ where: { id: 1 }, select: { webhookId: true, webhookStatus: true } })
@@ -59,20 +64,20 @@ async function checkWebhookHealth(creds: AsaasCreds): Promise<number> {
   try {
     const hook = await asaas.getWebhook(creds, settings.webhookId)
     if (hook === null) {
-      await prisma.billingSettings.update({ where: { id: 1 }, data: { webhookStatus: 'ERROR', webhookError: 'webhook_missing' } })
+      await writeWebhookStatus(settings.webhookId, { webhookStatus: 'ERROR', webhookError: 'webhook_missing' })
       return settings.webhookStatus === 'ERROR' ? 0 : 1
     }
     if (hook.interrupted || !hook.enabled) {
       await asaas.reactivateWebhook(creds, settings.webhookId)
-      await prisma.billingSettings.update({ where: { id: 1 }, data: { webhookStatus: 'INTERRUPTED', webhookError: null } })
+      await writeWebhookStatus(settings.webhookId, { webhookStatus: 'INTERRUPTED', webhookError: null })
       return 1
     }
     if (settings.webhookStatus === 'ACTIVE') return 0
-    await prisma.billingSettings.update({ where: { id: 1 }, data: { webhookStatus: 'ACTIVE', webhookError: null } })
+    await writeWebhookStatus(settings.webhookId, { webhookStatus: 'ACTIVE', webhookError: null })
     return 1
   } catch (err) {
     if (err instanceof IntegrationError && err.code === 'revoked') {
-      await prisma.billingSettings.update({ where: { id: 1 }, data: { webhookStatus: 'ERROR', webhookError: 'revoked' } })
+      await writeWebhookStatus(settings.webhookId, { webhookStatus: 'ERROR', webhookError: 'revoked' })
       return settings.webhookStatus === 'ERROR' ? 0 : 1
     }
     // Asaas fora do ar: o estado fica como está e a próxima verificação tenta de novo.
@@ -151,9 +156,10 @@ async function resolveReservations(creds: AsaasCreds, now: Date, tally: Tally): 
       }
       const business = await prisma.business.findUnique({ where: { id: row.businessId }, select: { status: true } })
       if (business?.status === 'ARCHIVED') {
-        // Loja arquivada depois da reserva: a mensalidade não pode nascer. Apaga no Asaas (os meses em aberto vão junto).
+        // Loja arquivada depois da reserva: a mensalidade não pode nascer. Apaga no Asaas, com o primeiro mês que ela gerou.
         try {
           await integrations().asaas.deleteSubscription(creds, found.id)
+          await deleteOpenMonthsInAsaas(creds, found.id)
           await dropReservation(row.id)
         } catch (err) {
           if (!(err instanceof IntegrationError) || err.code === 'revoked') throw err

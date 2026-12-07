@@ -52,8 +52,9 @@ export default async function CobrancaPage({ params }: { params: Promise<{ id: s
     link: dados.publicUrl,
     today: hoje,
     steps: config.reminderSteps.map((s) => ({ step: s.step, enabled: s.enabled, days: s.days, text: s.text })),
-    fineBp: config.fineBp,
-    interestMonthBp: config.interestMonthBp,
+    // A multa e os juros da mensalidade da loja (os que o Asaas cobra); sem mensalidade, os padrões.
+    fineBp: dados.subscription?.fineBp ?? config.fineBp,
+    interestMonthBp: dados.subscription?.interestMonthBp ?? config.interestMonthBp,
   }
   const acoesMes = {
     alterar: alterarMes.bind(null, conta.id),

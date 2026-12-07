@@ -150,21 +150,21 @@ repetidos até 4 vezes em 5xx ou falha de rede. Mensagem de erro nunca traz text
 
 **Chave e segredos.** A chave de API é gravada só pelo admin (`billing/settings.ts`), cifrada com AAD `platform:asaas:api_key`; a
 tela vê só os 4 últimos caracteres. Texto puro só pelo leitor restrito `domain/platform/asaas-secrets.ts`, que só
-`src/server/domain/platform/billing/**` importa (ESLint e `tests/unit/asaas-secrets-imports.test.ts`). O `authToken` do webhook é
+`src/server/domain/platform/billing/**` importa, e também por `billing/creds.ts` (`credsOrThrow`), com a mesma regra (ESLint e `tests/unit/asaas-secrets-imports.test.ts`). O `authToken` do webhook é
 gerado por nós; fica só o hash, conferido em tempo constante por `checkWebhookToken`. A conta é identificada pelo `walletId`, não
-pelo nome. Com assinatura aberta (`CREATING`, `ACTIVE` ou `CANCEL_FAILED`) não se desconecta; com customers ou assinaturas gravados
-o ambiente e a conta não mudam (`billing_env_locked`). "Limpar dados de teste" só existe no sandbox.
+pelo nome. Com assinatura aberta (`CREATING`, `ACTIVE` ou `CANCEL_FAILED`) não se desconecta (a reserva de uma ativação e o "Desconectar" travam a linha das configurações, então não passam juntos); trocar a chave com o webhook em erro ou interrompido confere o webhook de novo (reativa ou registra outro) e limpa o aviso; com customers ou assinaturas gravados
+o ambiente e a conta não mudam (`billing_env_locked`). "Limpar dados de teste" só existe no sandbox e conectado; para ir à produção, limpa-se antes de desconectar.
 
 **Webhook** (`POST /webhooks/asaas`). Confere o cabeçalho `asaas-access-token`, recusa corpo acima de 1 MB (413), grava o evento em
 `billing_events` (idempotente por `eventId`) e responde 200 sem corpo; o processamento roda em `after()`. Acima do teto por IP
 (`webhookAsaasIp`; sem IP não há limite) o evento também é gravado e a resposta é 200 (nunca 429 com token válido), mas só o
 agendador o processa. O processador único (`billing/events.ts` e `sync.ts`) lê o estado do pagamento na API do Asaas (o relógio `t0`
 vem logo antes de cada consulta), trava `billing` da loja e descarta a leitura mais antiga que `stateFetchedAt`. Evento de uma
-assinatura ainda `CREATING` fica pendente e entra quando a ativação termina. Falha de rede deixa o evento pendente (até 8
+assinatura ainda `CREATING` fica pendente e entra quando a ativação termina. `SUBSCRIPTION_DELETED`/`INACTIVATED` só leva `ACTIVE` a `CANCELED`: `CANCEL_FAILED` (nosso cancelamento com mês por apagar) segue para a conciliação, e a gravação do cancelamento aceita a linha que o aviso já pôs em `CANCELED`. Compensação de ativação, reserva de loja arquivada e nova tentativa de cancelamento apagam também os meses em aberto que o Asaas lista para a assinatura. A verificação de saúde do webhook grava só se a configuração ainda é a que ela leu. Falha de rede deixa o evento pendente (até 8
 tentativas). Eventos processados saem após 90 dias (`retention`); os não processados nunca saem.
 
 **Página pública** `/pagar/<token>` (`billing/public-page.ts`; rota em `src/app/app/pagar/[token]/`). É o único ponto que fala com o
-Asaas a pedido de quem não tem sessão. Token que não casa `[0-9a-f]{32}` responde `indisponivel` sem consultar o banco; token
+Asaas a pedido de quem não tem sessão. O mês leva o nome do vencimento original e é pagável até o maior entre a janela e a etapa "antes" ligada (o mesmo horizonte da fila de avisos). Token que não casa `[0-9a-f]{32}` responde `indisponivel` sem consultar o banco; token
 desconhecido, loja arquivada e loja sem assinatura `ACTIVE` dão a mesma resposta. Busca PIX e linha digitável só dos que faltam (o
 PIX guardado vale até `pixExpiresAt`) e nunca expõe e-mail, telefone, documento nem texto do provedor. O QR sai do pacote `qrcode`
 como imagem de dados. Limites: `paymentPage` por token e por IP e `paymentCheck` (uma conferência "Já paguei" por token a cada

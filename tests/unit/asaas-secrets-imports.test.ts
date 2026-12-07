@@ -5,12 +5,14 @@ import { describe, expect, test } from 'vitest'
 const RAIZ = process.cwd()
 const SRC = join(RAIZ, 'src')
 const ARQUIVO_DOS_SEGREDOS = 'src/server/domain/platform/asaas-secrets.ts'
+/** O módulo que devolve a chave em texto para as ações da cobrança (`credsOrThrow`): mesma regra do leitor. */
+const ARQUIVO_DAS_CREDENCIAIS = 'src/server/domain/platform/billing/creds.ts'
 /** Só o domínio da cobrança lê a chave do Asaas em texto. A mesma lista vive no ESLint (`semSegredosAsaas`). */
 const PASTAS_LIBERADAS = ['src/server/domain/platform/billing/']
 /** Texto entre aspas cujo caminho termina em `/asaas-secrets`, com ou sem extensão (`.js`, `.ts`, `.mjs`...). */
-const REFERENCIA = /['"`][^'"`\n]*\/asaas-secrets(?:\.[cm]?[jt]sx?)?['"`]/
+const REFERENCIA = /['"`][^'"`\n]*\/(?:asaas-secrets|billing\/creds)(?:\.[cm]?[jt]sx?)?['"`]/
 /** Reexportação do leitor (`export * from`, `export { x } from`, `export type { x } from`): vale para qualquer pasta. */
-const REEXPORTACAO = /\bexport\s+(?:type\s+)?(?:\*(?:\s+as\s+\w+)?|\{[^}]*\})\s*from\s*['"`][^'"`\n]*asaas-secrets(?:\.[cm]?[jt]sx?)?['"`]/
+const REEXPORTACAO = /\bexport\s+(?:type\s+)?(?:\*(?:\s+as\s+\w+)?|\{[^}]*\})\s*from\s*['"`][^'"`\n]*(?:asaas-secrets|billing\/creds)(?:\.[cm]?[jt]sx?)?['"`]/
 
 function arquivos(pasta: string): string[] {
   return (readdirSync(pasta, { recursive: true, encoding: 'utf8' }) as string[])
@@ -26,6 +28,7 @@ function importadores(): string[] {
 describe('quem pode importar o leitor da chave do Asaas', () => {
   test('o leitor existe onde o teste espera', () => {
     expect(arquivos(SRC)).toContain(ARQUIVO_DOS_SEGREDOS)
+    expect(arquivos(SRC)).toContain(ARQUIVO_DAS_CREDENCIAIS)
   })
 
   test('a varredura reconhece import estático, dinâmico, relativo, com extensão e reexportação', () => {
@@ -33,6 +36,8 @@ describe('quem pode importar o leitor da chave do Asaas', () => {
       "import { x } from '@/server/domain/platform/asaas-secrets'",
       "const m = await import('../asaas-secrets')",
       'const m = require("./asaas-secrets")',
+      "import { credsOrThrow } from '@/server/domain/platform/billing/creds'",
+      "const m = await import('../billing/creds.ts')",
       "import { x } from './asaas-secrets.ts'",
     ]) {
       expect(REFERENCIA.test(amostra), amostra).toBe(true)
@@ -40,6 +45,7 @@ describe('quem pode importar o leitor da chave do Asaas', () => {
     for (const amostra of [
       "export { readAsaasCreds } from './asaas-secrets'",
       "export * from './asaas-secrets.js'",
+      "export { credsOrThrow } from './billing/creds'",
       "export type { X } from './asaas-secrets'",
       "export {\n  a,\n  b,\n} from './asaas-secrets'",
     ]) {

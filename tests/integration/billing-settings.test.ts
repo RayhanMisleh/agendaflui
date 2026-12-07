@@ -194,6 +194,32 @@ describe('configuração do Asaas no dev', () => {
     expect(auditoria).not.toContain(CHAVE_2)
   })
 
+  test('replaceAsaasKey com o webhook em ERRO (chave revogada): confere o webhook e volta a ACTIVE', async () => {
+    await connectAsaas(admin, { environment: 'SANDBOX', apiKey: CHAVE }, 0, NOW)
+    await prisma.billingSettings.update({ where: { id: 1 }, data: { webhookStatus: 'ERROR', webhookError: 'revoked' } })
+    const v = await replaceAsaasKey(admin, { apiKey: CHAVE_2 }, 1, NOW)
+    expect(v.webhookStatus).toBe('ACTIVE')
+    expect(await prisma.billingSettings.findUniqueOrThrow({ where: { id: 1 } })).toMatchObject({ webhookStatus: 'ACTIVE', webhookError: null })
+  })
+
+  test('replaceAsaasKey com o webhook interrompido ou apagado: reativa ou registra um novo', async () => {
+    await connectAsaas(admin, { environment: 'SANDBOX', apiKey: CHAVE }, 0, NOW)
+    const { webhookId } = await prisma.billingSettings.findUniqueOrThrow({ where: { id: 1 } })
+    await prisma.billingSettings.update({ where: { id: 1 }, data: { webhookStatus: 'INTERRUPTED' } })
+    fake.webhooks.set(webhookId!, { ...fake.webhooks.get(webhookId!)!, interrupted: true, enabled: false })
+    await replaceAsaasKey(admin, { apiKey: CHAVE_2 }, 1, NOW)
+    expect(fake.webhooks.get(webhookId!)).toMatchObject({ interrupted: false, enabled: true })
+    expect((await prisma.billingSettings.findUniqueOrThrow({ where: { id: 1 } })).webhookStatus).toBe('ACTIVE')
+
+    await prisma.billingSettings.update({ where: { id: 1 }, data: { webhookStatus: 'ERROR', webhookError: 'webhook_missing' } })
+    fake.webhooks.delete(webhookId!)
+    await replaceAsaasKey(admin, { apiKey: CHAVE }, 2, NOW)
+    const depois = await prisma.billingSettings.findUniqueOrThrow({ where: { id: 1 } })
+    expect(depois).toMatchObject({ webhookStatus: 'ACTIVE', webhookError: null })
+    expect(depois.webhookId).not.toBe(webhookId)
+    expect(fake.webhooks.has(depois.webhookId!)).toBe(true)
+  })
+
   test('a trava de conta usa o id da conta, não o nome: mesmo nome com outro id é recusado', async () => {
     await connectAsaas(admin, { environment: 'SANDBOX', apiKey: CHAVE }, 0, NOW)
     expect((await prisma.billingSettings.findUniqueOrThrow({ where: { id: 1 } })).asaasAccountId).toBe('wallet_fake_1')
@@ -326,5 +352,18 @@ describe('configuração do Asaas no dev', () => {
     const e = await domainError(clearSandboxData(admin, { confirm: 'sandbox' }, 2, NOW))
     expect(e.reason).toBe('billing_invalid_state')
     expect(await prisma.billingEvent.count()).toBe(1)
+  })
+
+  test('do sandbox para a produção: limpar os dados conectado, desconectar e conectar com a chave de produção', async () => {
+    await connectAsaas(admin, { environment: 'SANDBOX', apiKey: CHAVE }, 0, NOW)
+    const b = await makeBusiness()
+    await prisma.billingCustomer.create({ data: { businessId: b.id, environment: 'SANDBOX', asaasCustomerId: 'cus_1', document: '12345678909', publicToken: 'tok1' } })
+    await prisma.billingSubscription.create({ data: { businessId: b.id, status: 'CANCELED', valueCents: 9900, firstDueDate: new Date('2026-12-10'), method: 'PIX' } })
+    // Com dados de teste gravados, a produção está travada.
+    expect((await domainError(connectAsaas(admin, { environment: 'PRODUCTION', apiKey: CHAVE_2 }, (await getBillingSettings(admin)).version, NOW))).reason).toBe('billing_env_locked')
+    await clearSandboxData(admin, { confirm: 'sandbox' }, (await getBillingSettings(admin)).version, NOW)
+    await disconnectAsaas(admin, (await getBillingSettings(admin)).version, NOW)
+    const v = await connectAsaas(admin, { environment: 'PRODUCTION', apiKey: CHAVE_2 }, (await getBillingSettings(admin)).version, NOW)
+    expect(v).toMatchObject({ connected: true, environment: 'PRODUCTION' })
   })
 })

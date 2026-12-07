@@ -83,6 +83,19 @@ describe('estados e indisponível', () => {
     expect(p.others).toEqual([])
   })
 
+  test('o mês leva o nome do vencimento original, o mesmo do painel e da mensagem', async () => {
+    await prisma.billingPayment.update({ where: { id: c.paymentId }, data: { originalDueDate: localToDbDate('2026-11-28'), dueDate: localToDbDate('2026-12-08') } })
+    expect(pagar(await resolvePublicPage(token, NOW)).main.month).toBe('nov/2026')
+  })
+
+  test('o mês que a régua oferece com a etapa "antes" é pagável mesmo fora da janela', async () => {
+    await prisma.billingSettings.update({ where: { id: 1 }, data: { payableWindowDays: 2 } })
+    // Vence em 3 dias e a etapa "antes" padrão olha 3 dias: o link da mensagem tem de abrir o mês.
+    expect(pagar(await resolvePublicPage(token, NOW)).main.paymentId).toBe(c.paymentId)
+    await prisma.billingPayment.update({ where: { id: c.paymentId }, data: { dueDate: localToDbDate('2026-12-11') } })
+    expect((await resolvePublicPage(token, NOW)).state).toBe('em_dia')
+  })
+
   test('vencido há 3 dias com multa configurada', async () => {
     await prisma.billingSubscription.update({ where: { id: c.subscriptionId }, data: { fineBp: 200, interestMonthBp: 100 } })
     await prisma.billingPayment.update({ where: { id: c.paymentId }, data: { dueDate: localToDbDate('2026-12-04'), status: 'OVERDUE' } })

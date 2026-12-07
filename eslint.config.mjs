@@ -77,8 +77,8 @@ const semSegredosGoogle = {
 
 /** A chave do Asaas em texto só vale no domínio da cobrança (`src/server/domain/platform/billing`). */
 const semSegredosAsaas = {
-  group: ['**/asaas-secrets', '**/asaas-secrets.*'],
-  message: 'A chave do Asaas em texto só vale em src/server/domain/platform/billing (o teste tests/unit/asaas-secrets-imports.test.ts confere o mesmo).',
+  group: ['**/asaas-secrets', '**/asaas-secrets.*', '**/billing/creds', '**/billing/creds.*'],
+  message: 'A chave do Asaas em texto (asaas-secrets e billing/creds) só vale em src/server/domain/platform/billing (o teste tests/unit/asaas-secrets-imports.test.ts confere o mesmo).',
 }
 
 const semTokenDaAgenda = {

@@ -53,7 +53,7 @@ function mes(o: Partial<BusinessBillingPayment> = {}): BusinessBillingPayment {
 function dados(o: Partial<BusinessBilling> = {}): BusinessBilling {
   return {
     settingsConnected: true,
-    subscription: { id: 's1', status: 'ACTIVE', valueCents: 9900, dueDay: 10, method: 'PIX', remindersPaused: false, version: 1 },
+    subscription: { id: 's1', status: 'ACTIVE', valueCents: 9900, dueDay: 10, method: 'PIX', fineBp: 200, interestMonthBp: 100, remindersPaused: false, version: 1 },
     publicUrl: 'https://app.exemplo.test/pagar/abc',
     situation: { kind: 'due_soon', days: 3 },
     payments: [mes()],
@@ -138,7 +138,7 @@ describe('com mensalidade', () => {
   test('CANCEL_FAILED mostra o alerta e esconde as ações da mensalidade', () => {
     comToast(
       <MensalidadeAtiva
-        dados={dados({ alertCancelFailed: true, subscription: { id: 's1', status: 'CANCEL_FAILED', valueCents: 9900, dueDay: 10, method: 'PIX', remindersPaused: false, version: 2 } })}
+        dados={dados({ alertCancelFailed: true, subscription: { id: 's1', status: 'CANCEL_FAILED', valueCents: 9900, dueDay: 10, method: 'PIX', fineBp: 200, interestMonthBp: 100, remindersPaused: false, version: 2 } })}
         ctx={ctx}
         acoes={acoesMensalidade}
       />,
@@ -155,7 +155,7 @@ describe('com mensalidade', () => {
   })
 
   test('avisos pausados oferecem "Retomar avisos"', () => {
-    comToast(<MensalidadeAtiva dados={dados({ subscription: { id: 's1', status: 'ACTIVE', valueCents: 9900, dueDay: 10, method: 'PIX', remindersPaused: true, version: 2 } })} ctx={ctx} acoes={acoesMensalidade} />)
+    comToast(<MensalidadeAtiva dados={dados({ subscription: { id: 's1', status: 'ACTIVE', valueCents: 9900, dueDay: 10, method: 'PIX', fineBp: 200, interestMonthBp: 100, remindersPaused: true, version: 2 } })} ctx={ctx} acoes={acoesMensalidade} />)
     expect(screen.getByRole('button', { name: 'Retomar avisos' })).toBeInTheDocument()
     expect(screen.getByText('Avisos pausados')).toBeInTheDocument()
   })

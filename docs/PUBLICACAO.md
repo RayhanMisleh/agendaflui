@@ -156,8 +156,9 @@ A plataforma cobra a mensalidade das lojas pela conta do dono no Asaas. Não há
 
 Comece sempre no sandbox. Antes de trocar para produção:
 
-1. Cancele ou arquive as mensalidades de teste e desconecte o Asaas (com mensalidade aberta não dá para desconectar).
-2. Em Sistema → Asaas, use "Limpar dados de teste" (só aparece no sandbox). Ele apaga cobranças, mensalidades, avisos e eventos guardados aqui e não muda nada no Asaas.
-3. Conecte de novo com a chave de produção.
+1. Cancele ou arquive as mensalidades de teste (com mensalidade aberta não dá para desconectar).
+2. Ainda conectado ao sandbox, em Sistema → Asaas, use "Limpar dados de teste" (só aparece conectado ao sandbox). Ele apaga cobranças, mensalidades, avisos e eventos guardados aqui e não muda nada no Asaas.
+3. Desconecte o Asaas.
+4. Conecte de novo com a chave de produção.
 
 O ambiente e a conta ficam travados enquanto existirem customers ou assinaturas gravados (`billing_env_locked`): os ids do Asaas valem só na conta e no ambiente que os criaram, e misturá-los faria o app tratar cobranças de teste como reais, ou procurar na produção ids que só existem no sandbox. Só é possível trocar a chave por outra da mesma conta e do mesmo ambiente.

@@ -7,8 +7,8 @@ import { addMinutes, dbDateToLocal, todayIn } from '@/server/time'
 import { readAsaasCreds } from '../asaas-secrets'
 import { fineInterestText } from './messages'
 import { parsePixExpiry } from './pix-expiry'
-import { daysOverdue, OPEN_STATUSES, PAID_STATUSES, payableBucket } from './status'
-import { applyPayment } from './sync'
+import { daysOverdue, OPEN_STATUSES, PAID_STATUSES, payableBucket, payableHorizonDays } from './status'
+import { applyPayment, reminderSteps } from './sync'
 
 /*
  * Página pública de pagamento (spec 8): `/pagar/<token>`, sem sessão. O token (32 hex) é a única credencial; token malformado,
@@ -95,7 +95,7 @@ function summary(row: BillingPayment, sub: BillingSubscription, today: string): 
   const due = dbDateToLocal(row.dueDate)
   return {
     paymentId: row.id,
-    month: monthLabel(due),
+    month: monthLabel(dbDateToLocal(row.originalDueDate)),
     valueCents: row.valueCents,
     dueDate: due,
     daysOverdue: daysOverdue(due, today),
@@ -212,7 +212,7 @@ async function load(token: string, now: Date): Promise<Loaded | null> {
       where: { subscriptionId: sub.id, status: { in: [...PAID_STATUSES] }, paidAt: { gte: addMinutes(now, -PAID_LOOKBACK_DAYS * 24 * 60) } },
       orderBy: [{ paidAt: 'desc' }, { id: 'asc' }],
     }),
-    prisma.billingSettings.findUnique({ where: { id: 1 }, select: { payableWindowDays: true } }),
+    prisma.billingSettings.findUnique({ where: { id: 1 }, select: { payableWindowDays: true, reminderSteps: true } }),
   ])
   return {
     businessName: customer.business.name,
@@ -220,7 +220,7 @@ async function load(token: string, now: Date): Promise<Loaded | null> {
     sub,
     open,
     recentPaid: paid,
-    windowDays: settings?.payableWindowDays ?? DEFAULT_WINDOW_DAYS,
+    windowDays: payableHorizonDays(settings?.payableWindowDays ?? DEFAULT_WINDOW_DAYS, reminderSteps(settings?.reminderSteps)),
   }
 }
 

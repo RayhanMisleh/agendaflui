@@ -17,7 +17,7 @@ import { addDays, addMinutes, daysBetween, dbDateToLocal, isLocalDate, localMont
 import { fineInterestText, renderMessage, whatsappUrl } from './messages'
 import { allowedPaymentActions, type PaymentAction } from './payment-actions'
 import { dueReminder, upcomingReminders } from './reminders'
-import { daysOverdue, effectiveStatus, OPEN_STATUSES, PAID_STATUSES, payableBucket } from './status'
+import { daysOverdue, effectiveStatus, OPEN_STATUSES, PAID_STATUSES, payableBucket, payableHorizonDays } from './status'
 import { reminderSteps } from './sync'
 
 /*
@@ -239,7 +239,8 @@ function listWhere(f: PaymentFilter, today: string, windowDays: number): Prisma.
     else if (f.status === 'PENDING') and.push({ status: 'PENDING', dueDate: { gte: db(today) } })
     else and.push({ status: f.status })
   }
-  if (f.method !== undefined) and.push({ billingType: f.method })
+  // A forma é a da mensalidade: o mês só guarda PIX ou BOLETO, e `PIX_BOLETO` não existe no pagamento.
+  if (f.method !== undefined) and.push({ subscription: { method: f.method } })
   const from = dateFilter(f.dueFrom, 'dueFrom')
   const to = dateFilter(f.dueTo, 'dueTo')
   if (from !== undefined) and.push({ dueDate: { gte: db(from) } })
@@ -318,8 +319,7 @@ export async function reminderQueue(actor: PlatformAdminActor, now: Date): Promi
   const today = todayIn(TZ, now)
   const { windowDays, steps } = await settingsOf()
   // Carrega até onde a janela ou a etapa "antes" (a que olha mais longe) alcança; "a pagar" na lista segue só a janela.
-  const before = steps.find((x) => x.step === 'BEFORE' && x.enabled)
-  const horizon = db(addDays(today, Math.max(windowDays, before?.days ?? 0)))
+  const horizon = db(addDays(today, payableHorizonDays(windowDays, steps)))
   const subscriptions = await prisma.billingSubscription.findMany({
     where: { status: 'ACTIVE', remindersPaused: false, business: NOT_ARCHIVED },
     select: {
@@ -503,6 +503,9 @@ export type BusinessBilling = {
     valueCents: number
     dueDay: number
     method: BillingMethod
+    /** Multa e juros da própria mensalidade (os que o Asaas cobra), em pontos-base. */
+    fineBp: number
+    interestMonthBp: number
     remindersPaused: boolean
     version: number
   } | null
@@ -619,7 +622,7 @@ export async function businessBilling(actor: PlatformAdminActor, businessId: str
   const [settings, cfg, subscriptions, payments, audits] = await Promise.all([
     prisma.billingSettings.findUnique({ where: { id: 1 }, select: { apiKeyEnc: true, defaultValueCents: true, defaultDueDay: true, defaultMethod: true } }),
     settingsOf(),
-    prisma.billingSubscription.findMany({ where: { businessId }, orderBy: { createdAt: 'desc' }, select: { id: true, asaasSubscriptionId: true, status: true, valueCents: true, firstDueDate: true, method: true, remindersPaused: true, version: true } }),
+    prisma.billingSubscription.findMany({ where: { businessId }, orderBy: { createdAt: 'desc' }, select: { id: true, asaasSubscriptionId: true, status: true, valueCents: true, firstDueDate: true, method: true, fineBp: true, interestMonthBp: true, remindersPaused: true, version: true } }),
     prisma.billingPayment.findMany({
       where: { businessId },
       orderBy: [{ dueDate: 'desc' }, { id: 'desc' }],
@@ -671,7 +674,7 @@ export async function businessBilling(actor: PlatformAdminActor, businessId: str
   const owner = business.memberships[0]?.user
   return {
     settingsConnected: settings?.apiKeyEnc != null,
-    subscription: current === null ? null : { id: current.id, status: current.status, valueCents: current.valueCents, dueDay: Number(dbDateToLocal(current.firstDueDate).slice(8, 10)), method: current.method, remindersPaused: current.remindersPaused, version: current.version },
+    subscription: current === null ? null : { id: current.id, status: current.status, valueCents: current.valueCents, dueDay: Number(dbDateToLocal(current.firstDueDate).slice(8, 10)), method: current.method, fineBp: current.fineBp, interestMonthBp: current.interestMonthBp, remindersPaused: current.remindersPaused, version: current.version },
     publicUrl: current !== null && business.billingCustomer !== null ? areaLink('app', `/pagar/${business.billingCustomer.publicToken}`) : null,
     situation,
     payments: rows,

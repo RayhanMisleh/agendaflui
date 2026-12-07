@@ -274,6 +274,16 @@ describe('listPayments', () => {
     expect(ove.rows.map((x) => x.businessName)).toEqual(['Vencida'])
   })
 
+  test('filtro de forma lê a forma da mensalidade (Boleto com Pix grava o mês como BOLETO)', async () => {
+    const comBoletoPix = await loja('Boleto Pix', { meses: [{ due: '2027-03-20' }] })
+    await prisma.billingSubscription.updateMany({ where: { businessId: comBoletoPix.id }, data: { method: 'PIX_BOLETO' } })
+    await prisma.billingPayment.updateMany({ where: { businessId: comBoletoPix.id }, data: { billingType: 'BOLETO' } })
+    const names = async (f: Parameters<typeof listPayments>[1]) => (await listPayments(admin, f, null, NOW)).rows.map((x) => x.businessName).sort()
+    expect(await names({ tab: 'all', method: 'PIX_BOLETO' })).toEqual(['Boleto Pix'])
+    expect(await names({ tab: 'all', method: 'BOLETO' })).toEqual([])
+    expect(await names({ tab: 'all', method: 'PIX' })).toEqual([])
+  })
+
   test('filtros: busca, forma, intervalo, kpi e aba paga; arquivada nunca aparece', async () => {
     await cena()
     await loja('Paga', { owner: { name: 'Carlos Dias', phone: null }, meses: [{ due: '2027-03-05', status: 'RECEIVED', paidAt: new Date('2027-03-05T15:00:00Z') }] })
@@ -328,9 +338,10 @@ describe('businessBilling', () => {
     await prisma.business.update({ where: { id: c.venceLogo.id }, data: { document: '12345678909' } })
     await prisma.billingSettings.update({ where: { id: 1 }, data: { apiKeyEnc: 'x', defaultValueCents: 9900, defaultDueDay: 10, defaultMethod: 'PIX' } })
     await prisma.auditLog.create({ data: { businessId: c.venceLogo.id, actorType: 'PLATFORM_ADMIN', actorName: 'Rayhan', action: 'billing.reminder_sent', metadata: { step: 'BEFORE' } } })
+    await prisma.billingSubscription.updateMany({ where: { businessId: c.venceLogo.id }, data: { fineBp: 200, interestMonthBp: 100 } })
     const b = await businessBilling(admin, c.venceLogo.id, NOW)
     expect(b.settingsConnected).toBe(true)
-    expect(b.subscription).toMatchObject({ status: 'ACTIVE', valueCents: 9900, dueDay: 10, method: 'PIX', remindersPaused: false })
+    expect(b.subscription).toMatchObject({ status: 'ACTIVE', valueCents: 9900, dueDay: 10, method: 'PIX', fineBp: 200, interestMonthBp: 100, remindersPaused: false })
     expect(b.publicUrl).toContain('/pagar/token')
     expect(b.situation).toEqual({ kind: 'due_soon', days: 2 })
     expect(b.payments).toHaveLength(1)
