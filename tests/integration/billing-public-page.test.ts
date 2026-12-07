@@ -149,6 +149,30 @@ describe('PIX e boleto', () => {
     expect(main).toMatchObject({ unavailable: true, valueCents: 9900, dueDate: '2026-12-10', identificationField: null })
   })
 
+  test('PIX guardado sem validade conhecida é buscado de novo', async () => {
+    await prisma.billingPayment.update({ where: { id: c.paymentId }, data: { pixPayload: 'antigo', pixExpiresAt: null } })
+    const { main } = pagar(await resolvePublicPage(token, NOW))
+    expect(chamadas('getPix')).toHaveLength(1)
+    expect(main.pixPayload).toContain('fake')
+    expect((await mes()).pixExpiresAt).not.toBeNull()
+  })
+
+  test('sem código disponível (null): não pergunta ao Asaas de novo a cada leitura', async () => {
+    await prisma.billingSubscription.update({ where: { id: c.subscriptionId }, data: { method: 'PIX' } })
+    await prisma.billingPayment.update({ where: { id: c.paymentId }, data: { billingType: 'BOLETO' } })
+    c.fake.setPayment(c.asaasPaymentId, { billingType: 'BOLETO' })
+    c.fake.account.pixKeyOk = false
+    const a = pagar(await resolvePublicPage(token, NOW)).main
+    await resolvePublicPage(token, NOW)
+    expect(chamadas('getPix')).toHaveLength(1)
+    expect(a.hasPix).toBe(true)
+    expect(a.pixPayload).toBeNull()
+    expect(a.unavailable).toBe(false)
+    const depois = new Date(NOW.getTime() + 6 * 60_000)
+    await resolvePublicPage(token, depois)
+    expect(chamadas('getPix')).toHaveLength(2)
+  })
+
   test('PIX fora do ar: indisponível, sem código, e não grava nada', async () => {
     c.fake.failNext('getPix', 'no_response')
     const { main } = pagar(await resolvePublicPage(token, NOW))
@@ -203,6 +227,30 @@ describe('visualização, conferência e privacidade', () => {
     c.fake.failNext('getPayment', new IntegrationError('unavailable', 'fora do ar'))
     expect((await checkPublicPayment(token, NOW)).state).toBe('pagar')
     expect(await checkPublicPayment('lixo', NOW)).toEqual(INDISPONIVEL)
+  })
+
+  test('checkPublicPayment com o mês adiantado em foco: o Asaas recebeu, a página vira pago', async () => {
+    await prisma.billingPayment.update({ where: { id: c.paymentId }, data: { dueDate: localToDbDate('2026-12-30') } })
+    expect(pagar(await resolvePublicPage(token, NOW, { paymentId: c.paymentId })).main.paymentId).toBe(c.paymentId)
+    c.fake.setPayment(c.asaasPaymentId, { status: 'RECEIVED', paidDate: '2026-12-07' })
+    const p = await checkPublicPayment(token, NOW, { paymentId: c.paymentId })
+    expect(p).toEqual({ state: 'pago', businessName: c.business.name, valueCents: 9900, paidDay: '2026-12-07' })
+  })
+
+  test('checkPublicPayment com o mês em foco ainda pendente mantém o foco', async () => {
+    await prisma.billingPayment.update({ where: { id: c.paymentId }, data: { dueDate: localToDbDate('2026-12-30') } })
+    const p = await checkPublicPayment(token, NOW, { paymentId: c.paymentId })
+    expect(pagar(p).main.paymentId).toBe(c.paymentId)
+    expect(chamadas('getPayment')).toHaveLength(1)
+  })
+
+  test('checkPublicPayment ignora mês de outra loja ou malformado', async () => {
+    await prisma.billingPayment.update({ where: { id: c.paymentId }, data: { dueDate: localToDbDate('2026-12-30') } })
+    const outra = await cenaOutraLoja()
+    const antes = await mes(outra.paymentId)
+    for (const id of [outra.paymentId, 'lixo']) expect((await checkPublicPayment(token, NOW, { paymentId: id })).state).toBe('em_dia')
+    expect(c.fake.calls.filter((x) => JSON.stringify(x).includes('pay_outra'))).toEqual([])
+    expect(await mes(outra.paymentId)).toEqual(antes)
   })
 
   test('a página não traz e-mail, telefone nem documento', async () => {

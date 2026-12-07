@@ -152,7 +152,7 @@ export function fakeAsaas(opts: { today?: string } = {}): FakeAsaas {
       run('getPix', { id }, () => {
         const p = payment(id)
         if (!account.pixKeyOk && p.billingType === 'BOLETO') return null
-        return { payload: `00020126fake${id}`, expiresAt: null }
+        return { payload: `00020126fake${id}`, expiresAt: '2099-12-31 23:59:59' }
       }),
     getIdentificationField: (_c, id) => run('getIdentificationField', { id }, () => (payment(id).billingType === 'PIX' ? null : `00190.00009 01234.567890 12345.678901 1 00000000000000`)),
     receiveInCash: (_c, id, i) =>

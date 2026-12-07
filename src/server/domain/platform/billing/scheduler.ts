@@ -165,7 +165,7 @@ async function resolveReservations(creds: AsaasCreds, now: Date, tally: Tally): 
       }
       if (!(await recoverReservation(row, found.id))) continue
       tally.reservas++
-      await importSubscriptionMonths(creds, row.id, found.id)
+      await importSubscriptionMonths(creds, row.id, found.id, now)
     } catch (err) {
       // Erro na consulta (ou nos meses, que entram depois pela conciliação): a reserva espera o dia seguinte.
       warn('billing_reservation_resolve_failed', err)

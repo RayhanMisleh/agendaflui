@@ -12,6 +12,7 @@ import { adjustDueDate, dbDateToLocal, dueDateAdjustedNotice, isLocalDate, local
 import { readAsaasCreds } from '../asaas-secrets'
 import { documentoValido, normalizarDocumento, updateBusinessData } from '../businesses'
 import { processEvent, recordSyntheticEvent } from './events'
+import { parsePixExpiry } from './pix-expiry'
 import { applyPayment } from './sync'
 import { OPEN_STATUSES } from './status'
 
@@ -216,7 +217,7 @@ async function compensate(creds: AsaasCreds, reservationId: string, asaasSubscri
 }
 
 /** Melhor esforço: PIX copia e cola e linha digitável dos meses recém-gravados. */
-async function fillPaymentCodes(creds: AsaasCreds, subscriptionId: string): Promise<void> {
+async function fillPaymentCodes(creds: AsaasCreds, subscriptionId: string, now: Date): Promise<void> {
   const rows = await prisma.billingPayment.findMany({ where: { subscriptionId, status: { in: [...OPEN_STATUSES] } }, select: { id: true, asaasPaymentId: true, billingType: true } })
   for (const row of rows) {
     try {
@@ -224,7 +225,10 @@ async function fillPaymentCodes(creds: AsaasCreds, subscriptionId: string): Prom
         integrations().asaas.getPix(creds, row.asaasPaymentId),
         row.billingType === 'BOLETO' ? integrations().asaas.getIdentificationField(creds, row.asaasPaymentId) : Promise.resolve(null),
       ])
-      await prisma.billingPayment.update({ where: { id: row.id }, data: { pixPayload: pix?.payload ?? null, identificationField: field } })
+      await prisma.billingPayment.update({
+        where: { id: row.id },
+        data: { pixPayload: pix?.payload ?? null, pixExpiresAt: pix === null ? null : parsePixExpiry(pix.expiresAt, now), identificationField: field },
+      })
     } catch (err) {
       console.warn(JSON.stringify({ level: 'warn', event: 'billing_payment_codes_failed', error: err instanceof Error ? err.name : 'unknown' }))
     }
@@ -258,11 +262,11 @@ export async function failReservationCancel(sub: BillingSubscription, asaasSubsc
 }
 
 /** Leva os meses da assinatura pelo caminho único de `sync.ts` (com o ajuste de dia útil) e preenche PIX e linha digitável. */
-export async function importSubscriptionMonths(creds: AsaasCreds, subscriptionId: string, asaasSubscriptionId: string): Promise<void> {
+export async function importSubscriptionMonths(creds: AsaasCreds, subscriptionId: string, asaasSubscriptionId: string, now: Date): Promise<void> {
   for (const p of await integrations().asaas.listSubscriptionPayments(creds, asaasSubscriptionId)) {
     await applyPayment(p.id, { creds, eventType: 'ACTIVATION' })
   }
-  await fillPaymentCodes(creds, subscriptionId)
+  await fillPaymentCodes(creds, subscriptionId, now)
 }
 
 /**
@@ -359,7 +363,7 @@ export async function activateSubscription(
   }
 
   try {
-    await importSubscriptionMonths(creds, reservation.id, remote.id)
+    await importSubscriptionMonths(creds, reservation.id, remote.id, now)
   } catch (err) {
     // A assinatura já existe e está ativa: o que faltar entra pelo webhook e pela conciliação.
     console.warn(JSON.stringify({ level: 'warn', event: 'billing_activation_sync_failed', error: err instanceof Error ? err.name : 'unknown' }))

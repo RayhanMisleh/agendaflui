@@ -93,7 +93,7 @@ describe('estado pagar', () => {
     expect(screen.getByText('Tente de novo em instantes.')).toBeTruthy()
     expect(screen.queryByTestId('pix-codigo')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
-    await waitFor(() => expect(acoes.recarregar).toHaveBeenCalledWith(TOKEN))
+    await waitFor(() => expect(acoes.recarregar).toHaveBeenCalledWith(TOKEN, 'p1'))
   })
 
   test('lista os outros meses em aberto', () => {
@@ -120,6 +120,32 @@ describe('conferência', () => {
     expect(screen.getByText(/07\/12\/2026/)).toBeTruthy()
   })
 
+  test('"Já paguei" e "Tentar de novo" levam o mês em destaque; ao voltar para a aba também', async () => {
+    acoes.recarregar.mockResolvedValue({ limited: false, page: pagar(mes({ paymentId: 'p7' })) })
+    acoes.jaPaguei.mockResolvedValue({ limited: false, page: pagar(mes({ paymentId: 'p7' })) })
+    render(<PaginaPagamento token={TOKEN} inicial={pagar(mes({ paymentId: 'p7', unavailable: true, pixPayload: null, pixQrSvg: null }))} />)
+    fireEvent.click(screen.getByRole('button', { name: /Pagar com PIX/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+    await waitFor(() => expect(acoes.recarregar).toHaveBeenCalledWith(TOKEN, 'p7'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Já paguei' }))
+    await waitFor(() => expect(acoes.jaPaguei).toHaveBeenCalledWith(TOKEN, 'p7'))
+  })
+
+  test('pagou o mês em destaque e o próximo assume: avisa o recebimento, não "ainda não vimos"', async () => {
+    acoes.jaPaguei.mockResolvedValue({ limited: false, page: pagar(mes({ paymentId: 'p2', month: 'jan/2027', dueDate: '2027-01-10' })) })
+    render(<PaginaPagamento token={TOKEN} inicial={pagar(mes(), [mes({ paymentId: 'p2', month: 'jan/2027', dueDate: '2027-01-10' })])} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Já paguei' }))
+    await waitFor(() => expect(screen.getByText('Recebemos o pagamento de dez/2026.')).toBeTruthy())
+    expect(screen.queryByText(/Ainda não vimos/)).toBeNull()
+    expect(screen.getByText('Mensalidade de jan/2027')).toBeTruthy()
+  })
+
+  test('PIX desejado sem código (sem erro): mostra o aviso e "Tentar de novo"', () => {
+    render(<PaginaPagamento token={TOKEN} inicial={pagar(mes({ pixPayload: null, pixQrSvg: null }))} />)
+    expect(screen.getByText('Não conseguimos gerar o código agora.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeTruthy()
+  })
+
   test('"Já paguei" sem pagamento ainda avisa; no limite pede para aguardar', async () => {
     render(<PaginaPagamento token={TOKEN} inicial={pagar(mes())} />)
     fireEvent.click(screen.getByRole('button', { name: 'Já paguei' }))
@@ -127,6 +153,31 @@ describe('conferência', () => {
     acoes.jaPaguei.mockResolvedValue({ limited: true })
     fireEvent.click(screen.getByRole('button', { name: 'Já paguei' }))
     await waitFor(() => expect(screen.getByText(/Aguarde alguns segundos/)).toBeTruthy())
+  })
+
+  test('conferência automática ao voltar: limitada não mostra nada; recente (< 20 s) nem chama', async () => {
+    vi.useFakeTimers()
+    try {
+      acoes.jaPaguei.mockResolvedValue({ limited: true })
+      render(<PaginaPagamento token={TOKEN} inicial={pagar(mes())} />)
+      await act(async () => {
+        visibilidade('visible')
+      })
+      expect(acoes.jaPaguei).toHaveBeenCalledWith(TOKEN, 'p1')
+      expect(screen.queryByText(/Aguarde/)).toBeNull()
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_000)
+        visibilidade('visible')
+      })
+      expect(acoes.jaPaguei).toHaveBeenCalledTimes(1)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(20_000)
+        visibilidade('visible')
+      })
+      expect(acoes.jaPaguei).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   test('ao voltar para a aba confere uma vez; ficar escondida não confere; sem consulta de tempos em tempos', async () => {

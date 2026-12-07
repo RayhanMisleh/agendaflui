@@ -36,7 +36,7 @@ function Metodos({ token, p, onRetry, retrying }: { token: string; p: PublicPaym
   }
   const tentar = (
     <div role="status" className="af-pagar__retry">
-      <p>Tente de novo em instantes.</p>
+      <p>{p.unavailable ? 'Tente de novo em instantes.' : 'Não conseguimos gerar o código agora.'}</p>
       <Button size="sm" onClick={onRetry} loading={retrying}>
         Tentar de novo
       </Button>
@@ -46,7 +46,9 @@ function Metodos({ token, p, onRetry, retrying }: { token: string; p: PublicPaym
     <div className="af-pagar__methods">
       {p.hasPix ? (
         <section aria-label="PIX" className="af-pagar__method">
-          {pix ? (
+          {p.pixPayload === null && !p.unavailable ? (
+            tentar
+          ) : pix ? (
             p.pixPayload !== null && p.pixQrSvg !== null ? (
               <>
                 {/* eslint-disable-next-line @next/next/no-img-element -- o QR é um SVG de dados gerado agora */}
@@ -77,7 +79,9 @@ function Metodos({ token, p, onRetry, retrying }: { token: string; p: PublicPaym
       ) : null}
       {p.hasBoleto ? (
         <section aria-label="Boleto" className="af-pagar__method">
-          {boleto ? (
+          {p.identificationField === null && p.bankSlipUrl === null && !p.unavailable ? (
+            tentar
+          ) : boleto ? (
             <>
               {p.identificationField !== null ? (
                 <>
@@ -121,25 +125,43 @@ export function PaginaPagamento({ token, inicial }: Props) {
   const [pendente, iniciar] = useTransition()
   const ocupado = useRef(false)
 
-  const receber = useCallback((r: Resposta, quando: 'botao' | 'silencioso'): void => {
+  const principal = useRef<{ id: string; mes: string } | null>(null)
+  const ultimaConferencia = useRef(0)
+  const emDestaque = page?.state === 'pagar' ? page.main : null
+  const destaqueId = emDestaque?.paymentId
+  const destaqueMes = emDestaque?.month
+  useEffect(() => {
+    principal.current = destaqueId === undefined || destaqueMes === undefined ? null : { id: destaqueId, mes: destaqueMes }
+  }, [destaqueId, destaqueMes])
+
+  /** `antes`: o mês em destaque quando a conferência saiu; se ele sumiu e outro assumiu, o pagamento dele foi recebido. */
+  const receber = useCallback((r: Resposta, quando: 'botao' | 'silencioso', antes: { id: string; mes: string } | null = null): void => {
     if (r.limited) {
       if (quando === 'botao') setAviso('Aguarde alguns segundos e tente de novo.')
       return
     }
     setPage(r.page)
-    if (quando === 'botao') setAviso(r.page.state === 'pagar' ? 'Ainda não vimos o pagamento. Pode levar alguns minutos para aparecer.' : null)
-    else setAviso(null)
+    if (quando !== 'botao') {
+      setAviso(null)
+      return
+    }
+    if (r.page.state !== 'pagar') return setAviso(null)
+    const trocou = antes !== null && r.page.main.paymentId !== antes.id && !r.page.others.some((o) => o.paymentId === antes.id)
+    setAviso(trocou ? `Recebemos o pagamento de ${antes.mes}.` : 'Ainda não vimos o pagamento. Pode levar alguns minutos para aparecer.')
   }, [])
 
-  // Voltou para a aba (por exemplo, do app do banco): confere uma vez. Nunca de tempos em tempos.
+  // Voltou para a aba (por exemplo, do app do banco): confere uma vez, no máximo a cada 20 s. Nunca de tempos em tempos.
   const estado = page?.state
   useEffect(() => {
     if (estado !== 'pagar') return
     const aoVoltar = (): void => {
-      if (document.visibilityState !== 'visible' || ocupado.current) return
+      const atual = principal.current
+      if (document.visibilityState !== 'visible' || ocupado.current || atual === null) return
+      if (Date.now() - ultimaConferencia.current < 20_000) return
       ocupado.current = true
-      void jaPaguei(token)
-        .then((r) => receber(r, 'silencioso'))
+      ultimaConferencia.current = Date.now()
+      void jaPaguei(token, atual.id)
+        .then((r) => receber(r, 'silencioso', atual))
         .finally(() => {
           ocupado.current = false
         })
@@ -212,9 +234,14 @@ export function PaginaPagamento({ token, inicial }: Props) {
         </p>
         <Vencimento p={main} />
         {main.fineInterestText !== '' ? <p className="af-pagar__fine">{main.fineInterestText}</p> : null}
-        <Metodos key={main.paymentId} token={token} p={main} retrying={pendente} onRetry={() => iniciar(async () => receber(await recarregar(token), 'silencioso'))} />
+        <Metodos key={main.paymentId} token={token} p={main} retrying={pendente} onRetry={() => iniciar(async () => receber(await recarregar(token, main.paymentId), 'silencioso'))} />
         <div className="af-pagar__paid">
-          <Button variant="ghost" loading={pendente} onClick={() => iniciar(async () => receber(await jaPaguei(token), 'botao'))}>
+          <Button variant="ghost" loading={pendente} onClick={() =>
+              iniciar(async () => {
+                ultimaConferencia.current = Date.now()
+                receber(await jaPaguei(token, main.paymentId), 'botao', { id: main.paymentId, mes: main.month })
+              })
+            }>
             Já paguei
           </Button>
           {aviso !== null ? (

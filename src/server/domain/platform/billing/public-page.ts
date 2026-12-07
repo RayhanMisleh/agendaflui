@@ -3,9 +3,10 @@ import QRCode from 'qrcode'
 import { prisma } from '@/server/db/client'
 import type { BillingMethod, BillingPayment, BillingSubscription } from '@/server/db/generated/client'
 import { integrations, IntegrationError, type AsaasCreds } from '@/server/integrations'
-import { dbDateToLocal, toInstant, todayIn } from '@/server/time'
+import { addMinutes, dbDateToLocal, todayIn } from '@/server/time'
 import { readAsaasCreds } from '../asaas-secrets'
 import { fineInterestText } from './messages'
+import { parsePixExpiry } from './pix-expiry'
 import { daysOverdue, OPEN_STATUSES, PAID_STATUSES, payableBucket } from './status'
 import { applyPayment } from './sync'
 
@@ -62,16 +63,28 @@ function firstName(name: string | null | undefined): string | null {
   return first === undefined || first === '' ? null : first
 }
 
-/** `expirationDate` do Asaas (`2026-12-20 23:59:59`, horário de Brasília) → instante; ilegível vale "já expirou". */
-function parseExpiry(text: string | null, now: Date): Date | null {
-  if (text === null) return null
-  const m = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/.exec(text)
-  if (m === null) return now
-  try {
-    return toInstant(m[1] as string, m[2] as string, TZ)
-  } catch {
-    return now
+/**
+ * Resposta "sem código" (nulo, sem erro) do Asaas por mês, guardada só neste processo por 5 minutos para não perguntar de novo a
+ * cada leitura. Melhor esforço: reinício ou outra instância perguntam de novo, o que é inofensivo.
+ */
+const NO_CODE_MINUTES = 5
+const NO_CODE_MAX = 2000
+const noCode = new Map<string, number>()
+
+function noCodeFresh(key: string, now: Date): boolean {
+  const until = noCode.get(key)
+  if (until === undefined) return false
+  if (until > now.getTime()) return true
+  noCode.delete(key)
+  return false
+}
+
+function noCodeMark(key: string, now: Date): void {
+  if (noCode.size >= NO_CODE_MAX) {
+    for (const [k, until] of noCode) if (until <= now.getTime()) noCode.delete(k)
+    if (noCode.size >= NO_CODE_MAX) return
   }
+  noCode.set(key, addMinutes(now, NO_CODE_MINUTES).getTime())
 }
 
 const wantsPix = (m: BillingMethod): boolean => m === 'PIX' || m === 'PIX_BOLETO'
@@ -107,19 +120,21 @@ async function detailed(row: BillingPayment, sub: BillingSubscription, today: st
   let pixExpiresAt = row.pixExpiresAt
   let field = row.identificationField
 
-  const pixValid = pixPayload !== null && (pixExpiresAt === null || pixExpiresAt > now)
+  const pixValid = pixPayload !== null && pixExpiresAt !== null && pixExpiresAt > now
   let pixAsked = false
+  const pixKey = `pix:${row.id}`
   if (pix && !pixValid) {
     pixPayload = null
     if (creds === null) unavailable = true
-    else {
+    else if (!noCodeFresh(pixKey, now)) {
       try {
         const got = await integrations().asaas.getPix(creds, row.asaasPaymentId)
         pixAsked = true
         if (got !== null) {
           pixPayload = got.payload
-          pixExpiresAt = parseExpiry(got.expiresAt, now)
-        }
+          pixExpiresAt = parsePixExpiry(got.expiresAt, now)
+          noCode.delete(pixKey)
+        } else noCodeMark(pixKey, now)
       } catch (err) {
         if (!(err instanceof IntegrationError)) throw err
         unavailable = true
@@ -127,12 +142,15 @@ async function detailed(row: BillingPayment, sub: BillingSubscription, today: st
     }
   }
   let fieldAsked = false
+  const fieldKey = `field:${row.id}`
   if (boleto && field === null) {
     if (creds === null) unavailable = true
-    else {
+    else if (!noCodeFresh(fieldKey, now)) {
       try {
         field = await integrations().asaas.getIdentificationField(creds, row.asaasPaymentId)
         fieldAsked = true
+        if (field === null) noCodeMark(fieldKey, now)
+        else noCode.delete(fieldKey)
       } catch (err) {
         if (!(err instanceof IntegrationError)) throw err
         unavailable = true
@@ -146,10 +164,13 @@ async function detailed(row: BillingPayment, sub: BillingSubscription, today: st
       data: { pixPayload, pixExpiresAt, identificationField: field },
     })
   }
+  // Um método sem código só some quando o outro está pronto (conta sem chave PIX: só o boleto); senão a tela pede para tentar de novo.
+  const pixReady = pix && pixPayload !== null
+  const boletoReady = boleto && (field !== null || row.bankSlipUrl !== null)
   return {
     ...base,
-    hasPix: pix && (pixPayload !== null || unavailable),
-    hasBoleto: boleto && (field !== null || row.bankSlipUrl !== null || unavailable),
+    hasPix: pix && (pixReady || unavailable || !boletoReady),
+    hasBoleto: boleto && (boletoReady || unavailable || !pixReady),
     pixPayload,
     pixQrSvg: pixPayload === null ? null : await QRCode.toString(pixPayload, { type: 'svg', margin: 1 }),
     identificationField: field,
@@ -188,7 +209,7 @@ async function load(token: string, now: Date): Promise<Loaded | null> {
   const [open, paid, settings] = await Promise.all([
     prisma.billingPayment.findMany({ where: { subscriptionId: sub.id, status: { in: [...OPEN_STATUSES] } }, orderBy: [{ dueDate: 'asc' }, { id: 'asc' }] }),
     prisma.billingPayment.findFirst({
-      where: { subscriptionId: sub.id, status: { in: [...PAID_STATUSES] }, paidAt: { gte: new Date(now.getTime() - PAID_LOOKBACK_DAYS * 86_400_000) } },
+      where: { subscriptionId: sub.id, status: { in: [...PAID_STATUSES] }, paidAt: { gte: addMinutes(now, -PAID_LOOKBACK_DAYS * 24 * 60) } },
       orderBy: [{ paidAt: 'desc' }, { id: 'asc' }],
     }),
     prisma.billingSettings.findUnique({ where: { id: 1 }, select: { payableWindowDays: true } }),
@@ -248,9 +269,13 @@ export async function recordPublicView(token: string, paymentId: string, now: Da
   })
 }
 
-/** "Já paguei": lê o mês em destaque no Asaas, aplica e devolve a página atualizada. Falha do Asaas mantém a página como está. */
-export async function checkPublicPayment(token: string, now: Date): Promise<PublicPage> {
-  const page = await resolvePublicPage(token, now)
+/**
+ * "Já paguei": lê o mês em destaque no Asaas, aplica e devolve a página atualizada. `focus.paymentId` é o mês que a tela mostra
+ * (pode ser o adiantado): só vale se for um mês em aberto deste token (`resolvePublicPage` confere); o foco continua enquanto
+ * o mês seguir em aberto. Falha do Asaas mantém a página como está.
+ */
+export async function checkPublicPayment(token: string, now: Date, focus: { paymentId?: string } = {}): Promise<PublicPage> {
+  const page = await resolvePublicPage(token, now, focus)
   if (page.state !== 'pagar') return page
   const row = await prisma.billingPayment.findUnique({ where: { id: page.main.paymentId }, select: { asaasPaymentId: true } })
   const creds = await readAsaasCreds()
@@ -261,5 +286,5 @@ export async function checkPublicPayment(token: string, now: Date): Promise<Publ
     if (!(err instanceof IntegrationError)) throw err
     return page
   }
-  return resolvePublicPage(token, now)
+  return resolvePublicPage(token, now, focus)
 }
