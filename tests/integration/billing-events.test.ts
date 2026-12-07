@@ -72,6 +72,21 @@ describe('pagamentos', () => {
     expect(ev.processedAt).not.toBeNull()
   })
 
+  test('paidAt é o dia do pagamento no Asaas (início do dia em São Paulo); outra data numa leitura nova corrige; sem data usa a leitura', async () => {
+    c.fake.setPayment(c.asaasPaymentId, { status: 'RECEIVED', paidDate: '2026-12-05', netValueCents: 9800 })
+    await processEvent(await evento('PAYMENT_RECEIVED', pagamento()), em(NOW))
+    expect((await linha()).paidAt).toEqual(new Date('2026-12-05T03:00:00Z'))
+    c.fake.setPayment(c.asaasPaymentId, { status: 'RECEIVED', paidDate: '2026-12-06' })
+    await processEvent(await evento('PAYMENT_UPDATED', pagamento()), em(new Date('2026-12-07T15:00:00Z')))
+    expect((await linha()).paidAt).toEqual(new Date('2026-12-06T03:00:00Z'))
+    c.fake.setPayment(c.asaasPaymentId, { status: 'OVERDUE', paidDate: null })
+    await processEvent(await evento('PAYMENT_OVERDUE', pagamento()), em(new Date('2026-12-07T16:00:00Z')))
+    expect((await linha()).paidAt).toBeNull()
+    c.fake.setPayment(c.asaasPaymentId, { status: 'RECEIVED', paidDate: null })
+    await processEvent(await evento('PAYMENT_RECEIVED', pagamento()), em(new Date('2026-12-07T17:00:00Z')))
+    expect((await linha()).paidAt).toEqual(new Date('2026-12-07T17:00:00Z'))
+  })
+
   test('o corpo do evento é ignorado: vale a consulta ao Asaas', async () => {
     const id = await evento('PAYMENT_RECEIVED', { payment: { id: c.asaasPaymentId, status: 'RECEIVED', value: 1 } })
     await processEvent(id, em(NOW))

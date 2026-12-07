@@ -34,6 +34,7 @@ const DEFAULT_WINDOW_DAYS = 10
 const DEFAULT_REVIEW_DAYS = 10
 const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
 const UUID = z.uuid()
+const NO_LINK = '(link indisponível)'
 
 const NOT_ARCHIVED = { status: { not: 'ARCHIVED' } } satisfies Prisma.BusinessWhereInput
 const OWNER_SELECT = {
@@ -315,7 +316,9 @@ export async function reminderQueue(actor: PlatformAdminActor, now: Date): Promi
   assertPlatformAdmin(actor)
   const today = todayIn(TZ, now)
   const { windowDays, steps } = await settingsOf()
-  const horizon = db(addDays(today, windowDays))
+  // Carrega até onde a janela ou a etapa "antes" (a que olha mais longe) alcança; "a pagar" na lista segue só a janela.
+  const before = steps.find((x) => x.step === 'BEFORE' && x.enabled)
+  const horizon = db(addDays(today, Math.max(windowDays, before?.days ?? 0)))
   const subscriptions = await prisma.billingSubscription.findMany({
     where: { status: 'ACTIVE', remindersPaused: false, business: NOT_ARCHIVED },
     select: {
@@ -351,7 +354,6 @@ export async function reminderQueue(actor: PlatformAdminActor, now: Date): Promi
       })
       if (due === null) continue
       const token = sub.business.billingCustomer?.publicToken
-      if (token === undefined) break
       const owner = sub.business.memberships[0]?.user
       const nome = firstName(owner?.name) ?? sub.business.name
       const text = steps.find((s) => s.step === due.step)?.text ?? ''
@@ -362,13 +364,13 @@ export async function reminderQueue(actor: PlatformAdminActor, now: Date): Promi
         valor: formatBrl(p.valueCents),
         vencimento: brDate(dueDate),
         mes: monthLabel(dbDateToLocal(p.originalDueDate)),
-        link: areaLink('app', `/pagar/${token}`),
+        link: token === undefined ? NO_LINK : areaLink('app', `/pagar/${token}`),
         dias_atraso: String(late),
         multa_juros: fineInterestText(sub.fineBp, sub.interestMonthBp),
         valor_pago: formatBrl(p.valueCents),
       })
-      const phone = owner?.phone ?? sub.business.phone
-      const url = whatsappUrl(phone, message)
+      const phone = owner?.phone?.trim() ? owner.phone : sub.business.phone
+      const url = token === undefined ? null : whatsappUrl(phone, message)
       rows.push({
         paymentId: p.id,
         businessId: sub.business.id,
@@ -376,7 +378,14 @@ export async function reminderQueue(actor: PlatformAdminActor, now: Date): Promi
         ownerFirstName: nome,
         phone,
         whatsappUrl: url,
-        whatsappDisabledReason: url !== null ? null : phone === null || phone.trim() === '' ? 'Esta conta não tem telefone cadastrado.' : 'O telefone cadastrado parece inválido.',
+        whatsappDisabledReason:
+          url !== null
+            ? null
+            : token === undefined
+              ? 'Esta conta ainda não tem link de pagamento.'
+              : phone === null || phone.trim() === ''
+                ? 'Esta conta não tem telefone cadastrado.'
+                : 'O telefone cadastrado parece inválido.',
         month: monthLabel(dbDateToLocal(p.originalDueDate)),
         valueCents: p.valueCents,
         dueDate,
@@ -526,6 +535,45 @@ const AUDIT_LABELS: Record<string, string> = {
   'billing.reminder_skipped': 'Aviso pulado',
 }
 
+const EVENT_LABELS: Record<string, string> = {
+  PAYMENT_CREATED: 'cobrança criada',
+  PAYMENT_UPDATED: 'pagamento atualizado',
+  PAYMENT_CONFIRMED: 'pagamento confirmado',
+  PAYMENT_RECEIVED: 'pagamento recebido',
+  PAYMENT_OVERDUE: 'pagamento vencido',
+  PAYMENT_DELETED: 'cobrança excluída',
+  PAYMENT_RESTORED: 'cobrança restaurada',
+  PAYMENT_REFUNDED: 'pagamento estornado',
+  PAYMENT_PARTIALLY_REFUNDED: 'pagamento estornado em parte',
+  PAYMENT_REFUND_IN_PROGRESS: 'estorno em andamento',
+  PAYMENT_REFUND_DENIED: 'estorno negado',
+  PAYMENT_RECEIVED_IN_CASH_UNDONE: 'recebimento em dinheiro desfeito',
+  PAYMENT_BANK_SLIP_VIEWED: 'boleto visualizado',
+  PAYMENT_CHECKOUT_VIEWED: 'fatura visualizada',
+  PAYMENT_CHARGEBACK_REQUESTED: 'chargeback solicitado',
+  PAYMENT_CHARGEBACK_DISPUTE: 'chargeback em disputa',
+  PAYMENT_AWAITING_CHARGEBACK_REVERSAL: 'aguardando reversão de chargeback',
+  PAYMENT_AWAITING_RISK_ANALYSIS: 'em análise de risco',
+  PAYMENT_APPROVED_BY_RISK_ANALYSIS: 'aprovado na análise de risco',
+  PAYMENT_REPROVED_BY_RISK_ANALYSIS: 'reprovado na análise de risco',
+  SUBSCRIPTION_CREATED: 'assinatura criada',
+  SUBSCRIPTION_UPDATED: 'assinatura atualizada',
+  SUBSCRIPTION_INACTIVATED: 'assinatura inativada',
+  SUBSCRIPTION_DELETED: 'assinatura excluída',
+}
+
+const EVENTS_LIMIT = 50
+
+/** Eventos do Asaas (inclusive os sintéticos) cujo corpo cita um mês ou a assinatura da loja; `billing_events` não tem vínculo com a loja. */
+async function asaasEvents(paymentIds: string[], subscriptionIds: string[]): Promise<{ at: Date; label: string }[]> {
+  if (paymentIds.length === 0 && subscriptionIds.length === 0) return []
+  const rows = await prisma.$queryRaw<{ type: string; received_at: Date }[]>`
+    SELECT type, received_at FROM billing_events
+    WHERE payload->'payment'->>'id' = ANY(${paymentIds}::text[]) OR payload->'subscription'->>'id' = ANY(${subscriptionIds}::text[])
+    ORDER BY received_at DESC LIMIT ${EVENTS_LIMIT}`
+  return rows.map((r) => ({ at: r.received_at, label: `Asaas: ${EVENT_LABELS[r.type] ?? r.type}` }))
+}
+
 function stepOf(metadata: Prisma.JsonValue): BillingReminderStep | null {
   if (typeof metadata !== 'object' || metadata === null || Array.isArray(metadata)) return null
   const step = metadata.step
@@ -552,7 +600,7 @@ export async function businessBilling(actor: PlatformAdminActor, businessId: str
   const [settings, cfg, subscriptions, payments, audits] = await Promise.all([
     prisma.billingSettings.findUnique({ where: { id: 1 }, select: { apiKeyEnc: true, defaultValueCents: true, defaultDueDay: true, defaultMethod: true } }),
     settingsOf(),
-    prisma.billingSubscription.findMany({ where: { businessId }, orderBy: { createdAt: 'desc' }, select: { id: true, status: true, valueCents: true, firstDueDate: true, method: true, remindersPaused: true, version: true } }),
+    prisma.billingSubscription.findMany({ where: { businessId }, orderBy: { createdAt: 'desc' }, select: { id: true, asaasSubscriptionId: true, status: true, valueCents: true, firstDueDate: true, method: true, remindersPaused: true, version: true } }),
     prisma.billingPayment.findMany({
       where: { businessId },
       orderBy: [{ dueDate: 'desc' }, { id: 'desc' }],
@@ -562,7 +610,6 @@ export async function businessBilling(actor: PlatformAdminActor, businessId: str
     prisma.auditLog.findMany({ where: { businessId, action: { startsWith: 'billing.' } }, orderBy: { createdAt: 'desc' }, take: 50, select: { action: true, actorName: true, metadata: true, createdAt: true } }),
   ])
   const current = subscriptions.find((s) => s.status !== 'CANCELED') ?? null
-  const hasActive = subscriptions.some((s) => s.status === 'ACTIVE')
   const rows: BusinessBillingPayment[] = payments.map((p) => {
     const sent = p.reminders.filter((r) => r.status === 'SENT').sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0]
     const base = toRow({ ...p, reminders: sent === undefined ? [] : [{ step: sent.step, createdAt: sent.createdAt }] }, today)
@@ -574,7 +621,16 @@ export async function businessBilling(actor: PlatformAdminActor, businessId: str
       upcoming: OPEN_STATUSES.includes(p.status) && payableBucket(base.dueDate, today, cfg.windowDays) === 'upcoming',
     }
   })
-  const situation = situationOf(rows.map((r) => ({ dueDate: r.dueDate, status: r.status })), hasActive, today, cfg.windowDays)
+  // A lista é cortada em 120 linhas; situação e "pagou suspensa" vêm de consultas próprias.
+  const [situations, overdueCount, events] = await Promise.all([
+    billingSituations(actor, [businessId], now),
+    prisma.billingPayment.count({ where: openWhere({ businessId, dueDate: { lt: db(today) } }) }),
+    asaasEvents(
+      (await prisma.billingPayment.findMany({ where: { businessId }, select: { asaasPaymentId: true } })).map((p) => p.asaasPaymentId),
+      subscriptions.flatMap((x) => (x.asaasSubscriptionId === null ? [] : [x.asaasSubscriptionId])),
+    ),
+  ])
+  const situation = situations[businessId] ?? { kind: 'none', days: null }
   // Próximos avisos: as etapas que ainda virão para o mês a pagar mais antigo.
   const payable = payments.filter((p) => OPEN_STATUSES.includes(p.status) && payableBucket(dbDateToLocal(p.dueDate), today, cfg.windowDays) === 'payable').sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime())[0]
   const upcoming =
@@ -587,6 +643,7 @@ export async function businessBilling(actor: PlatformAdminActor, businessId: str
       const label = `${AUDIT_LABELS[a.action] ?? 'Ação na cobrança'}${step === null ? '' : ` (${STEP_LABELS[step]})`} por ${a.actorName}`
       return { at: a.createdAt, label }
     }),
+    ...events,
     ...payments.map((p) => ({ at: p.createdAt, label: `Mês de ${monthLabel(dbDateToLocal(p.originalDueDate))} gerado` })),
     ...payments.flatMap((p) => (p.paidAt !== null && PAID_STATUSES.includes(p.status) ? [{ at: p.paidAt, label: `Mês de ${monthLabel(dbDateToLocal(p.originalDueDate))} pago (${formatBrl(p.valueCents)})` }] : [])),
   ]
@@ -601,7 +658,7 @@ export async function businessBilling(actor: PlatformAdminActor, businessId: str
     payments: rows,
     upcomingReminders: upcoming,
     timeline,
-    paidWhileSuspended: business.status === 'SUSPENDED' && subscriptions.length > 0 && !rows.some((r) => OPEN_STATUSES.includes(r.status) && r.dueDate < today),
+    paidWhileSuspended: business.status === 'SUSPENDED' && subscriptions.length > 0 && overdueCount === 0,
     alertCancelFailed: subscriptions.some((s) => s.status === 'CANCEL_FAILED'),
     owner: owner === undefined ? null : { name: owner.name, email: owner.email, phone: owner.phone },
     document: business.document ?? business.billingCustomer?.document ?? null,

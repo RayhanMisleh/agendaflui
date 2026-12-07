@@ -14,6 +14,7 @@ import {
   reminderQueue,
   suspensionReview,
 } from '@/server/domain/platform/billing/queries'
+import { DEFAULT_REMINDER_STEPS } from '@/server/domain/platform/billing/reminders'
 import { localToDbDate } from '@/server/time'
 import { resetDb } from '../setup/db'
 import { domainError } from '../setup/expect'
@@ -31,7 +32,7 @@ type Mes = { due: string; status?: BillingPaymentStatus; value?: number; created
 
 async function loja(
   nome: string,
-  o: { status?: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED'; owner?: { name: string; phone: string | null } | null; phone?: string | null; paused?: boolean; sub?: 'ACTIVE' | 'CANCELED' | null; value?: number; meses?: Mes[] } = {},
+  o: { status?: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED'; owner?: { name: string; phone: string | null } | null; phone?: string | null; paused?: boolean; sub?: 'ACTIVE' | 'CANCELED' | 'CANCEL_FAILED' | null; value?: number; meses?: Mes[] } = {},
 ): Promise<Business> {
   const business = await makeBusiness({ name: nome, searchName: nome.toLowerCase(), status: o.status ?? 'ACTIVE', phone: o.phone ?? null })
   if (o.owner) {
@@ -185,6 +186,37 @@ describe('reminderQueue', () => {
   })
 })
 
+describe('reminderQueue: horizonte, link e telefone', () => {
+  test('etapa BEFORE maior que a janela: o mês a 14 dias entra na fila com BEFORE', async () => {
+    await prisma.billingSettings.create({
+      data: { id: 1, payableWindowDays: 10, reminderSteps: DEFAULT_REMINDER_STEPS.map((x) => (x.step === 'BEFORE' ? { ...x, days: 15 } : x)) },
+    })
+    await loja('Longe', { meses: [{ due: '2027-03-29' }] })
+    const q = await reminderQueue(admin, NOW)
+    expect(q.map((r) => [r.businessName, r.step])).toEqual([['Longe', 'BEFORE']])
+    expect((await listPayments(admin, { tab: 'payable' }, null, NOW)).rows).toEqual([])
+  })
+
+  test('sem link de pagamento a loja continua na fila, sem WhatsApp e com o motivo', async () => {
+    await prisma.billingSettings.create({ data: { id: 1 } })
+    const l = await loja('Sem Link', { phone: '5511933330000', meses: [{ due: '2027-03-17' }] })
+    await prisma.billingCustomer.delete({ where: { businessId: l.id } })
+    const r = (await reminderQueue(admin, NOW))[0]
+    expect(r?.businessName).toBe('Sem Link')
+    expect(r?.message).toContain('(link indisponível)')
+    expect(r?.whatsappUrl).toBeNull()
+    expect(r?.whatsappDisabledReason).toMatch(/link/i)
+  })
+
+  test('telefone do dono vazio ou só espaços cai no telefone da loja', async () => {
+    await prisma.billingSettings.create({ data: { id: 1 } })
+    await loja('Dono Vazio', { owner: { name: 'Caio Dias', phone: '  ' }, phone: '5511944440000', meses: [{ due: '2027-03-17' }] })
+    const r = (await reminderQueue(admin, NOW))[0]
+    expect(r?.phone).toBe('5511944440000')
+    expect(r?.whatsappUrl).toContain('wa.me/5511944440000')
+  })
+})
+
 describe('suspensionReview', () => {
   test('traz a vencida há 12+ dias e a loja suspensa sem vencido', async () => {
     const c = await cena()
@@ -257,6 +289,14 @@ describe('listPayments', () => {
     expect((await domainError(listPayments(admin, { tab: 'all', dueFrom: '2027-99-01' }, null, NOW))).code).toBe('validation')
   })
 
+  test('kpi overdue traz só o vencido; kpi next7 só o que vence em até 7 dias', async () => {
+    await cena()
+    const ven = await listPayments(admin, { tab: 'all', kpi: 'overdue' }, null, NOW)
+    expect(ven.rows.map((r) => r.businessName)).toEqual(['Vencida'])
+    const prox = await listPayments(admin, { tab: 'all', kpi: 'next7' }, null, NOW)
+    expect(prox.rows.map((r) => r.businessName)).toEqual(['Vence Logo'])
+  })
+
   test('linha traz mês, dono e o último aviso marcado', async () => {
     const c = await cena()
     const p = await prisma.billingPayment.findFirstOrThrow({ where: { businessId: c.venceLogo.id } })
@@ -319,6 +359,53 @@ describe('businessBilling', () => {
     expect(by('2027-04-10')).toMatchObject({ upcoming: true, actions: ['edit', 'cash', 'cancel'] })
     expect(b.paidWhileSuspended).toBe(true)
     expect(b.upcomingReminders).toEqual([])
+  })
+
+  test('linha do tempo traz eventos do Asaas da loja (pelo mês e pela assinatura), com rótulo; de outra loja, não', async () => {
+    await prisma.billingSettings.create({ data: { id: 1 } })
+    const a = await loja('Loja A', { meses: [{ due: '2027-03-17' }] })
+    const b = await loja('Loja B', { meses: [{ due: '2027-03-17' }] })
+    const pa = await prisma.billingPayment.findFirstOrThrow({ where: { businessId: a.id } })
+    const pb = await prisma.billingPayment.findFirstOrThrow({ where: { businessId: b.id } })
+    await prisma.billingSubscription.updateMany({ where: { businessId: a.id }, data: { asaasSubscriptionId: 'sub_a' } })
+    const ev = (eventId: string, type: string, payload: object, receivedAt: string, source: 'WEBHOOK' | 'SYNTHETIC' = 'WEBHOOK') =>
+      prisma.billingEvent.create({ data: { eventId, type, payload, receivedAt: new Date(receivedAt), source } })
+    await ev('e1', 'PAYMENT_RECEIVED', { event: 'PAYMENT_RECEIVED', payment: { id: pa.asaasPaymentId } }, '2027-03-14T10:00:00Z')
+    await ev('e2', 'PAYMENT_OVERDUE', { event: 'PAYMENT_OVERDUE', payment: { id: pb.asaasPaymentId } }, '2027-03-14T11:00:00Z')
+    await ev('e3', 'SUBSCRIPTION_UPDATED', { event: 'SUBSCRIPTION_UPDATED', subscription: { id: 'sub_a' } }, '2027-03-14T12:00:00Z')
+    await ev('synthetic:1', 'PAYMENT_UPDATED', { event: 'PAYMENT_UPDATED', payment: { id: pa.asaasPaymentId } }, '2027-03-14T13:00:00Z', 'SYNTHETIC')
+    await ev('e5', 'PAYMENT_XYZ', { event: 'PAYMENT_XYZ', payment: { id: pa.asaasPaymentId } }, '2027-03-14T14:00:00Z')
+    const labels = (await businessBilling(admin, a.id, NOW)).timeline.map((t) => t.label)
+    expect(labels).toContain('Asaas: pagamento recebido')
+    expect(labels).toContain('Asaas: assinatura atualizada')
+    expect(labels).toContain('Asaas: pagamento atualizado')
+    expect(labels).toContain('Asaas: PAYMENT_XYZ')
+    expect(labels).not.toContain('Asaas: pagamento vencido')
+  })
+
+  test('situação e "pagou suspensa" vêm do banco, mesmo com mais de 120 meses', async () => {
+    await prisma.billingSettings.create({ data: { id: 1 } })
+    const l = await loja('Histórica', { status: 'SUSPENDED', meses: [] })
+    const sub = await prisma.billingSubscription.findFirstOrThrow({ where: { businessId: l.id } })
+    const meses = Array.from({ length: 124 }, (_, i) => {
+      const d = new Date(Date.UTC(2016, 11 + i, 10))
+      const due = d.toISOString().slice(0, 10)
+      return { businessId: l.id, subscriptionId: sub.id, asaasPaymentId: `hist_${i}`, dueDate: localToDbDate(due), originalDueDate: localToDbDate(due), valueCents: 1000, status: (i === 0 ? 'OVERDUE' : 'RECEIVED') as BillingPaymentStatus, billingType: 'PIX' as const }
+    })
+    await prisma.billingPayment.createMany({ data: meses })
+    const b = await businessBilling(admin, l.id, NOW)
+    expect(b.payments).toHaveLength(120)
+    expect(b.situation.kind).toBe('overdue')
+    expect(b.paidWhileSuspended).toBe(false)
+  })
+
+  test('loja arquivada ainda abre a aba; falha ao cancelar acende o alerta', async () => {
+    await prisma.billingSettings.create({ data: { id: 1 } })
+    const l = await loja('Velha', { status: 'ARCHIVED', sub: 'CANCEL_FAILED', meses: [{ due: '2027-02-03' }] })
+    const b = await businessBilling(admin, l.id, NOW)
+    expect(b.alertCancelFailed).toBe(true)
+    expect(b.payments).toHaveLength(1)
+    expect(b.situation.kind).toBe('overdue')
   })
 
   test('sem mensalidade e conta inexistente', async () => {

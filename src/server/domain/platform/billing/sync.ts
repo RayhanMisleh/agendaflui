@@ -3,7 +3,7 @@ import { prisma } from '@/server/db/client'
 import type { BillingMethod, BillingPayment, BillingSubscription, Prisma } from '@/server/db/generated/client'
 import { lockKeyRaw } from '@/server/db/tenant'
 import { integrations, IntegrationError, type AsaasCreds, type AsaasPayment, type AsaasSubscription } from '@/server/integrations'
-import { adjustDueDate, dbDateToLocal, localToDbDate, todayIn } from '@/server/time'
+import { adjustDueDate, dbDateToLocal, isLocalDate, localToDbDate, toInstant, todayIn } from '@/server/time'
 import { DEFAULT_REMINDER_STEPS, beforeCreationSteps, reminderStepsSchema, type ReminderStepConfig } from './reminders'
 import { isPaid, localStatusFromAsaas } from './status'
 
@@ -67,12 +67,22 @@ export async function ensureBusinessDay(paymentId: string, o: { creds: AsaasCred
   return ok
 }
 
+/**
+ * Instante do pagamento: o dia que o Asaas informa (`paidDate`), no início do dia em São Paulo, para o mês do "Recebido" ser o do
+ * pagamento e não o da leitura. Sem data, mantém o que já havia ou usa a leitura (`t0`). Mês que não está pago não tem `paidAt`.
+ */
+function paidAtOf(paid: boolean, paidDate: string | null, current: Date | null, t0: Date): Date | null {
+  if (!paid) return null
+  if (paidDate !== null && isLocalDate(paidDate)) return toInstant(paidDate, '00:00', PLATFORM_TIME_ZONE)
+  return current ?? t0
+}
+
 /** Grava a leitura inteira numa linha existente (já sob a trava). */
 async function updateRow(tx: Tx, row: BillingPayment, p: AsaasPayment, t0: Date): Promise<'applied' | 'stale'> {
   if (row.stateFetchedAt !== null && row.stateFetchedAt > t0) return 'stale'
   const status = localStatusFromAsaas({ status: p.status, deleted: p.deleted, valueCents: p.valueCents, refundedCents: p.refundedCents }) ?? row.status
   const changed = p.valueCents !== row.valueCents || p.dueDate !== dbDateToLocal(row.dueDate)
-  const paidAt = isPaid(status) ? (row.paidAt ?? t0) : null
+  const paidAt = paidAtOf(isPaid(status), p.paidDate, row.paidAt, t0)
   await tx.billingPayment.update({
     where: { id: row.id },
     data: {
@@ -108,7 +118,7 @@ async function createRow(tx: Tx, sub: BillingSubscription, p: AsaasPayment, o: {
       billingType: methodOf(p.billingType) ?? (sub.method === 'PIX' ? 'PIX' : 'BOLETO'),
       invoiceUrl: p.invoiceUrl,
       bankSlipUrl: p.bankSlipUrl,
-      paidAt: isPaid(status) ? o.t0 : null,
+      paidAt: paidAtOf(isPaid(status), p.paidDate, null, o.t0),
       stateFetchedAt: o.t0,
     },
   })

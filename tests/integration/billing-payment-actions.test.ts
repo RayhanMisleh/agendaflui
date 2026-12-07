@@ -9,6 +9,7 @@ import {
   undoPaymentInCash,
   updatePaymentDueOrValue,
 } from '@/server/domain/platform/billing/payment-actions'
+import { billingKpis } from '@/server/domain/platform/billing/queries'
 import { IntegrationError, setIntegrationsForTests, type AsaasGateway } from '@/server/integrations'
 import { dbDateToLocal } from '@/server/time'
 import { resetDb } from '../setup/db'
@@ -51,6 +52,14 @@ describe('receber em dinheiro e desfazer', () => {
     expect(log.metadata).toEqual({ paymentDate: '2026-12-07', valueCents: 9900 })
     const ev = await prisma.billingEvent.findFirstOrThrow({ where: { source: 'SYNTHETIC' } })
     expect(ev.processedAt).not.toBeNull()
+  })
+
+  test('recebido em dinheiro com data do mês anterior conta no mês do pagamento, não no do processamento', async () => {
+    const depois = new Date('2027-02-02T15:00:00Z')
+    await receivePaymentInCash(admin, c.paymentId, { paymentDate: '2027-01-31', valueCents: 9900, ...(await v()) }, depois)
+    expect((await mes()).paidAt).toEqual(new Date('2027-01-31T03:00:00Z'))
+    expect((await billingKpis(admin, new Date('2027-01-31T20:00:00Z'))).receivedMonthCents).toBe(9900)
+    expect((await billingKpis(admin, depois)).receivedMonthCents).toBe(0)
   })
 
   test('data futura é recusada no campo e nada chega ao Asaas', async () => {
