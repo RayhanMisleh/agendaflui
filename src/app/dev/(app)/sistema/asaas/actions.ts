@@ -108,13 +108,16 @@ function percentualEmBp(texto: string, campo: string, mensagem: string): number 
   return Math.round(Number(t.replace(',', '.')) * 100)
 }
 
-const numero = (texto: string | undefined): number => (texto === undefined || texto.trim() === '' ? Number.NaN : Number(texto))
+/** Só inteiro decimal simples: "1e1", "0x10" e "1.5" viram NaN e o domínio recusa. */
+const numero = (texto: string | undefined): number => {
+  const t = (texto ?? '').trim()
+  return /^\d{1,9}$/.test(t) ? Number(t) : Number.NaN
+}
 
 const CAMPOS_PADROES = { defaultValueCents: 'value', defaultDueDay: 'dueDay', defaultMethod: 'method', fineBp: 'fine', interestMonthBp: 'interest', suspensionReviewDays: 'reviewDays', payableWindowDays: 'payableDays' }
 
 export const salvarPadroes = porAsaas({
-  nomes: ['value', 'dueDay', 'method', 'fine', 'interest', 'reviewDays', 'payableDays'],
-  caixas: ['asaasNotifies'],
+  nomes: ['value', 'dueDay', 'method', 'fine', 'interest', 'reviewDays', 'payableDays', 'asaasNotifies'],
   mapa: CAMPOS_PADROES,
   run: (admin, v) => {
     const valor = (v.value ?? '').trim()

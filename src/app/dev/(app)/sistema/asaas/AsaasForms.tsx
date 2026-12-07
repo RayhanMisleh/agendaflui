@@ -1,5 +1,5 @@
 'use client'
-import { useActionState, useState } from 'react'
+import { useActionState, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { BillingSettingsView } from '@/server/domain/platform/billing/settings'
 import { fineInterestText, MESSAGE_VARIABLES, renderMessage, validateTemplate } from '@/server/domain/platform/billing/messages'
@@ -83,6 +83,7 @@ function Desconectada({ dados, acoes }: { dados: AsaasDados; acoes: AcoesAsaas }
   const [ultimo, setUltimo] = useState<'teste' | 'conexao'>('conexao')
   const [ambiente, setAmbiente] = useState<string>(dados.environment)
   const [chave, setChave] = useState('')
+  const [obsoleto, setObsoleto] = useState(false)
   const atual = ultimo === 'teste' ? teste : conexao
   const pix = teste.values.testPix
   return (
@@ -100,21 +101,30 @@ function Desconectada({ dados, acoes }: { dados: AsaasDados; acoes: AcoesAsaas }
         <input type="hidden" name="version" value={dados.version} />
         {atual.ok ? null : <FormErrors message={atual.message} fields={atual.fields} labels={ROTULOS} />}
         <Field label="Ambiente" hint="Os dados de teste e os de produção não se misturam." error={atual.fields.environment}>
-          <Select name="environment" value={ambiente} onChange={(e) => setAmbiente(e.target.value)}>
+          <Select name="environment" value={ambiente} onChange={(e) => {
+              setAmbiente(e.target.value)
+              setObsoleto(true)
+            }}>
             <option value="SANDBOX">{AMBIENTE_TEXTO.SANDBOX}</option>
             <option value="PRODUCTION">{AMBIENTE_TEXTO.PRODUCTION}</option>
           </Select>
         </Field>
         <Field label="Chave de API" error={atual.fields.apiKey}>
-          <Input type="password" name="apiKey" value={chave} onChange={(e) => setChave(e.target.value)} autoComplete="new-password" autoCapitalize="none" spellCheck={false} />
+          <Input type="password" name="apiKey" value={chave} onChange={(e) => {
+              setChave(e.target.value)
+              setObsoleto(true)
+            }} autoComplete="new-password" autoCapitalize="none" spellCheck={false} />
         </Field>
-        {ultimo === 'teste' && teste.ok ? (
+        {ultimo === 'teste' && teste.ok && !obsoleto ? (
           <p role="status" className="af-acctform__ok">
             Conta: {teste.values.testAccount}. {textoPix(pix === 'ok' ? true : pix === 'no' ? false : null)}.
           </p>
         ) : null}
         <div className="af-acctform__foot">
-          <Button type="submit" variant="secondary" formAction={testar} loading={testando} onClick={() => setUltimo('teste')}>
+          <Button type="submit" variant="secondary" formAction={testar} loading={testando} onClick={() => {
+              setUltimo('teste')
+              setObsoleto(false)
+            }}>
             Testar conexão
           </Button>
           <Button type="submit" variant="primary" loading={conectando} onClick={() => setUltimo('conexao')}>
@@ -130,6 +140,25 @@ function Conectada({ dados, acoes }: { dados: AsaasDados; acoes: AcoesAsaas }) {
   const [trocando, setTrocando] = useState(false)
   const [desligando, setDesligando] = useState(false)
   const [limpando, setLimpando] = useState(false)
+  const [novaChave, setNovaChave] = useState('')
+  const { trocar, limpar } = acoes
+  // Dá certo: a folha de confirmação fecha (a página revalida) e a chave digitada sai da tela.
+  const limparEFechar = useMemo<AcaoConta>(
+    () => async (prev, fd) => {
+      const r = await limpar(prev, fd)
+      if (r.ok) setLimpando(false)
+      return r
+    },
+    [limpar],
+  )
+  const trocarELimpar = useMemo<AcaoConta>(
+    () => async (prev, fd) => {
+      const r = await trocar(prev, fd)
+      if (r.ok) setNovaChave('')
+      return r
+    },
+    [trocar],
+  )
   const versao = String(dados.version)
   const webhook = WEBHOOK[dados.webhookStatus]
   return (
@@ -148,10 +177,6 @@ function Conectada({ dados, acoes }: { dados: AsaasDados; acoes: AcoesAsaas }) {
         <div>
           <dt className="af-integration__help">Ambiente</dt>
           <dd>{AMBIENTE_TEXTO[dados.environment]}</dd>
-        </div>
-        <div>
-          <dt className="af-integration__help">Chave de API</dt>
-          <dd>…{dados.apiKeyLast4 ?? '----'}</dd>
         </div>
         <div>
           <dt className="af-integration__help">Chave PIX</dt>
@@ -180,14 +205,17 @@ function Conectada({ dados, acoes }: { dados: AsaasDados; acoes: AcoesAsaas }) {
         <p className="af-integration__help">Já existem cobranças gravadas: só dá para trocar a chave por outra da mesma conta e do mesmo ambiente.</p>
       ) : null}
       {trocando ? (
-        <Simples action={acoes.trocar} version={dados.version} rotulo="Salvar a nova chave" variante="primary">
+        <Simples action={trocarELimpar} version={dados.version} rotulo="Salvar a nova chave" variante="primary">
           <Field label="Nova chave de API" hint="Precisa ser da mesma conta e do mesmo ambiente.">
-            <Input type="password" name="apiKey" autoComplete="new-password" autoCapitalize="none" spellCheck={false} defaultValue="" />
+            <Input type="password" name="apiKey" autoComplete="new-password" autoCapitalize="none" spellCheck={false} value={novaChave} onChange={(e) => setNovaChave(e.target.value)} />
           </Field>
         </Simples>
       ) : null}
       <div className="af-acctform__foot">
-        <Button variant="secondary" size="sm" onClick={() => setTrocando((v) => !v)}>
+        <Button variant="secondary" size="sm" onClick={() => {
+            setTrocando((v) => !v)
+            setNovaChave('')
+          }}>
           {trocando ? 'Cancelar a troca' : 'Trocar chave'}
         </Button>
         <Button variant="danger" size="sm" onClick={() => setDesligando(true)}>
@@ -214,7 +242,7 @@ function Conectada({ dados, acoes }: { dados: AsaasDados; acoes: AcoesAsaas }) {
         onClose={() => setLimpando(false)}
         title="Limpar dados de teste"
         description="Apaga as cobranças, mensalidades, avisos e eventos guardados aqui. Não muda nada no Asaas. Não dá para desfazer."
-        action={acoes.limpar}
+        action={limparEFechar}
         initialState={estadoInicial({ version: versao })}
         confirmLabel="Limpar dados de teste"
         targetName="sandbox"
@@ -282,7 +310,7 @@ function Padroes({ dados, acao }: { dados: AsaasDados; acao: AcaoConta }) {
         <Field label={'Janela de "a pagar" (dias)'} hint="Quantos dias antes do vencimento o mês aparece como a pagar." error={state.fields.payableDays}>
           <Input name="payableDays" type="number" min={0} max={31} defaultValue={v('payableDays')} />
         </Field>
-        <input type="hidden" name="asaasNotifies" value={avisa ? 'on' : ''} />
+        {avisa ? <input type="hidden" name="asaasNotifies" value="on" /> : null}
         <Switch checked={avisa} onCheckedChange={setAvisa} label="O Asaas também avisa o cliente (e-mail e SMS do Asaas)" />
         <div className="af-acctform__foot">
           <Button type="submit" variant="primary" loading={pending}>
@@ -353,7 +381,7 @@ function Regua({ dados, acao }: { dados: AsaasDados; acao: AcaoConta }) {
               </Field>
               <div>
                 <p className="af-integration__help">Prévia com dados de exemplo</p>
-                <pre className="af-integration__url" style={{ whiteSpace: 'pre-wrap' }}>
+                <pre className="af-integration__url af-integration__preview">
                   {renderMessage(e.text, exemplo)}
                 </pre>
               </div>

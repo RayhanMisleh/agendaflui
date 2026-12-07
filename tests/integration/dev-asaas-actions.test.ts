@@ -112,6 +112,16 @@ describe('conexão', () => {
     expect(r.message).toMatch(/não é possível mudar/i)
   })
 
+  test('conectarAsaas em outro ambiente com dados de cobrança: travado', async () => {
+    await conectarAsaas(ini, form({ version: '0', environment: 'SANDBOX', apiKey: CHAVE }))
+    const b = await makeBusiness()
+    await prisma.billingCustomer.create({ data: { businessId: b.id, environment: 'SANDBOX', asaasCustomerId: 'cus_1', document: '12345678909', publicToken: `tok_${b.id}` } })
+    const r = await conectarAsaas(ini, form({ version: '1', environment: 'PRODUCTION', apiKey: CHAVE_2 }))
+    expect(r.ok).toBe(false)
+    expect(r.message).toMatch(/não é possível mudar/i)
+    expect((await getBillingSettings(ator())).environment).toBe('SANDBOX')
+  })
+
   test('reativarWebhook volta o webhook interrompido para ativo', async () => {
     await conectarAsaas(ini, form({ version: '0', environment: 'SANDBOX', apiKey: CHAVE }))
     await prisma.billingSettings.update({ where: { id: 1 }, data: { webhookStatus: 'INTERRUPTED' } })
@@ -145,6 +155,22 @@ describe('padrões', () => {
     const r = await salvarPadroes(ini, form({ ...PADROES, fine: '1,5', interest: '0,75', asaasNotifies: 'on' }))
     expect(r.ok).toBe(true)
     expect(await getBillingSettings(ator())).toMatchObject({ defaultValueCents: 9900, defaultDueDay: 10, defaultMethod: 'PIX', fineBp: 150, interestMonthBp: 75, asaasNotifies: true })
+  })
+
+  test('asaasNotifies presente e vazio grava falso (a chave sempre vem no formulário)', async () => {
+    await salvarPadroes(ini, form({ ...PADROES, asaasNotifies: 'on' }))
+    expect((await getBillingSettings(ator())).asaasNotifies).toBe(true)
+    const r = await salvarPadroes(ini, form({ ...PADROES, version: '1', asaasNotifies: '' }))
+    expect(r.ok).toBe(true)
+    expect((await getBillingSettings(ator())).asaasNotifies).toBe(false)
+  })
+
+  test('dias com notação científica ou hexadecimal são recusados', async () => {
+    const a = await salvarPadroes(ini, form({ ...PADROES, reviewDays: '1e1' }))
+    expect(a.ok).toBe(false)
+    const b = await salvarPadroes(ini, form({ ...PADROES, payableDays: '0x10' }))
+    expect(b.ok).toBe(false)
+    expect(await prisma.billingSettings.count()).toBe(0)
   })
 
   test('campos opcionais em branco viram sem padrão', async () => {
