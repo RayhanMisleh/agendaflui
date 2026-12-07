@@ -65,7 +65,7 @@ export const slugSchema = z
   .regex(SLUG, MSG_SLUG)
   .refine((s) => !isReservedSlug(s), 'Este identificador é reservado pelo sistema. Escolha outro.')
 
-function normalizarDocumento(v: string): string {
+export function normalizarDocumento(v: string): string {
   return v.replace(/[.\-/\s]/g, '').toUpperCase()
 }
 
@@ -79,7 +79,7 @@ function digitoVerificador(valores: number[], pesos: number[]): number {
  * CPF (11 dígitos) ou CNPJ (14 posições) com os dígitos verificadores conferidos. O CNPJ aceita o formato alfanumérico
  * da Receita Federal: 12 primeiras posições em `[0-9A-Z]`, valor de cada caractere = código ASCII menos 48.
  */
-function documentoValido(d: string): boolean {
+export function documentoValido(d: string): boolean {
   if (/^(.)\1+$/.test(d)) return false
   if (/^\d{11}$/.test(d)) {
     const n = [...d].map(Number)

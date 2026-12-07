@@ -24,6 +24,23 @@ export type CenaCobranca = {
   asaasPaymentId: string
 }
 
+/** Só a integração conectada com o Asaas falso (sem loja, customer nem assinatura). */
+export async function conectarAsaasFalso(today = '2026-12-07'): Promise<FakeAsaas> {
+  const fake = fakeAsaas({ today })
+  setIntegrationsForTests({ asaas: fake })
+  await prisma.billingSettings.create({
+    data: {
+      id: 1,
+      environment: 'SANDBOX',
+      apiKeyEnc: sealSecret(CHAVE_ASAAS, ASAAS_KEY_AAD),
+      apiKeyLast4: CHAVE_ASAAS.slice(-4),
+      webhookStatus: 'ACTIVE',
+      webhookTokenHash: hashWebhookToken(TOKEN_WEBHOOK),
+    },
+  })
+  return fake
+}
+
 /** Integração conectada, uma loja com customer, assinatura `ACTIVE` e o primeiro mês (vence em 10/12/2026). */
 export async function cenaCobranca(o: { subscriptionStatus?: 'ACTIVE' | 'CREATING' } = {}): Promise<CenaCobranca> {
   const fake = fakeAsaas({ today: '2026-12-07' })

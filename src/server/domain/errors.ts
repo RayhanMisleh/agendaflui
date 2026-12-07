@@ -10,6 +10,8 @@ export { z }
 /** Motivos estáveis de erro (`DomainError.reason`), em ordem alfabética. Acrescente o seu aqui ao criar um. */
 export const DOMAIN_REASONS = [
   'already_started',
+  'billing_already_active',
+  'billing_document',
   'billing_env_locked',
   'billing_gateway',
   'billing_invalid_state',
