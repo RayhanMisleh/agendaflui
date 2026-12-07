@@ -135,6 +135,7 @@ test('os limites combinados', () => {
     orderReturn: { limit: 1, windowSec: 30 },
     webhookIp: { limit: 120, windowSec: 60 },
     webhookIpTotal: { limit: 600, windowSec: 60 },
+    webhookAsaasIp: { limit: 1200, windowSec: 60 },
     availability: { limit: 60, windowSec: 60 },
   })
 })

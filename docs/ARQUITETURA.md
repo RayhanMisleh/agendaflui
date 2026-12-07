@@ -26,6 +26,7 @@ Rotas do `APP_HOST`:
 | `/google/entrar`, `/google/retorno` | Entrar com Google (`/google/falso` só com `INTEGRATIONS_MODE=fake`) |
 | `/suporte/<token>` | passagem do "entrar como" do admin |
 | `/webhooks/mercadopago/<chave>` | webhook do Mercado Pago |
+| `/webhooks/asaas` | webhook do Asaas (cabeçalho `asaas-access-token`) |
 | `/arquivos/**`, `/brand/**`, `/healthz` | arquivos enviados, marca e saúde |
 
 Os nomes de rota do sistema são reservados e nenhuma loja os usa como identificador (`src/shared/reserved-slugs.ts`).
@@ -114,6 +115,10 @@ de conta opcional, de plataforma ou o próprio registro da conta).
   `tests/unit/asaas-secrets-imports.test.ts`). O `authToken` do webhook é gerado por nós; fica só o hash, conferido em tempo constante
   por `checkWebhookToken`. Com assinatura aberta (`CREATING`, `ACTIVE` ou `CANCEL_FAILED`) não se desconecta, e com customers ou
   assinaturas gravados o ambiente e a conta não mudam (`billing_env_locked`); "Limpar dados de teste" só no sandbox.
+  O webhook (`POST /webhooks/asaas`) confere o token, aplica um teto por IP (`webhookAsaasIp`, sem IP não há limite), grava o evento em
+  `billing_events` (idempotente) e responde 200 sem corpo; o processamento roda em `after()`. O processador único
+  (`billing/events.ts` e `sync.ts`) lê o estado do pagamento na API do Asaas, trava `billing` da loja e descarta a leitura mais antiga
+  que a última aplicada (`stateFetchedAt`). Falha de rede deixa o evento pendente (até 8 tentativas) para o agendador.
 - **Suporte** ("entrar como", `support-session.ts`): o admin troca um token de passagem (60 s, uso único) por uma sessão de
   60 minutos fixos no painel do negócio, com poderes de dono, menos redefinir senha de alguém, Minha conta e ver segredos. Admin ou conta inativos derrubam a
   sessão na requisição seguinte. As ações ficam na auditoria.

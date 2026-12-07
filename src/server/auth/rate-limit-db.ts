@@ -40,6 +40,8 @@ export const LIMITS = {
   webhookIp: { limit: 120, windowSec: 60 },
   /** Teto do IP inteiro, contra quem inventa chaves. */
   webhookIpTotal: { limit: 600, windowSec: 60 },
+  /** Webhook do Asaas, por IP, só depois do token: teto alto (uma geração mensal ou a reentrega da fila passa de 120 por minuto), serve contra abuso. */
+  webhookAsaasIp: { limit: 1200, windowSec: 60 },
   /** Consultas públicas de disponibilidade (cada uma lê a agenda inteira de um ou mais dias). */
   availability: { limit: 60, windowSec: 60 },
 } as const satisfies Record<string, LimitRule>
