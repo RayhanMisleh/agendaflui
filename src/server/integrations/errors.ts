@@ -4,10 +4,14 @@
  */
 export type IntegrationErrorCode = 'timeout' | 'unavailable' | 'rejected' | 'invalid_response' | 'revoked' | 'rate_limited'
 
+/** Campo do formulário a que uma recusa do serviço se refere (só o nome do campo; nunca o texto do serviço). */
+export type IntegrationErrorField = 'document' | 'email' | 'phone' | 'dueDate' | 'value'
+
 export class IntegrationError extends Error {
   constructor(
     public code: IntegrationErrorCode,
     message: string,
+    public field?: IntegrationErrorField,
   ) {
     super(message)
     this.name = 'IntegrationError'

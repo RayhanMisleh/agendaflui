@@ -5,6 +5,8 @@ import type { CalendarEventBody } from '@/server/calendar/event'
 import { IntegrationError, type IntegrationErrorCode } from './errors'
 import type { FrenetGateway, GoogleGateway, GoogleIdClaims, MercadoPagoGateway, MpPayment, PostalCodeGateway } from './index'
 
+export { fakeAsaas, isFakeAsaas, type FakeAsaas } from './fakes-asaas'
+
 /** ViaCEP falsa (desenvolvimento e teste): um endereço fixo para qualquer CEP de 8 dígitos e `null` para `00000000`. */
 export function fakePostalCodes(): PostalCodeGateway {
   return {

@@ -1,7 +1,8 @@
 import type { JWTVerifyGetKey } from 'jose'
 import type { CalendarEventBody } from '@/server/calendar/event'
 import { env } from '@/server/env'
-import { fakeFrenet, fakeGoogleAuthority, fakeMercadoPago, fakePostalCodes } from './fakes'
+import { fakeAsaas, fakeFrenet, fakeGoogleAuthority, fakeMercadoPago, fakePostalCodes } from './fakes'
+import { createAsaasGateway } from './asaas'
 import { createFrenetGateway } from './frenet'
 import { createGoogleGateway } from './google'
 import { createMercadoPagoGateway } from './mercadopago'
@@ -104,7 +105,119 @@ export interface GoogleGateway {
   keys(): JWTVerifyGetKey
 }
 
-export type Integrations = { postalCodes: PostalCodeGateway; frenet: FrenetGateway; mercadoPago: MercadoPagoGateway; google: GoogleGateway }
+/** A chave e o ambiente da conta Asaas da plataforma; cada chamada do gateway recebe os dois (o gateway não guarda estado). */
+export type AsaasCreds = { apiKey: string; environment: 'SANDBOX' | 'PRODUCTION' }
+
+/** Um pagamento (um mês) como o Asaas o devolve: valores em centavos, datas `YYYY-MM-DD` em texto. */
+export type AsaasPayment = {
+  id: string
+  subscriptionId: string | null
+  customerId: string
+  status: string
+  deleted: boolean
+  valueCents: number
+  netValueCents: number | null
+  refundedCents: number
+  dueDate: string
+  originalDueDate: string | null
+  billingType: 'PIX' | 'BOLETO' | 'CREDIT_CARD' | 'UNDEFINED'
+  invoiceUrl: string | null
+  bankSlipUrl: string | null
+  paidDate: string | null
+  externalReference: string | null
+}
+
+export type AsaasSubscription = {
+  id: string
+  customerId: string
+  status: 'ACTIVE' | 'INACTIVE' | 'EXPIRED'
+  deleted: boolean
+  valueCents: number
+  nextDueDate: string
+  billingType: 'PIX' | 'BOLETO'
+  externalReference: string | null
+}
+
+/** Os eventos do webhook que assinamos: lista literal, sem curinga. */
+export const ASAAS_WEBHOOK_EVENTS: readonly string[] = [
+  'PAYMENT_CREATED',
+  'PAYMENT_UPDATED',
+  'PAYMENT_CONFIRMED',
+  'PAYMENT_RECEIVED',
+  'PAYMENT_OVERDUE',
+  'PAYMENT_DELETED',
+  'PAYMENT_RESTORED',
+  'PAYMENT_REFUNDED',
+  'PAYMENT_PARTIALLY_REFUNDED',
+  'PAYMENT_REFUND_IN_PROGRESS',
+  'PAYMENT_REFUND_DENIED',
+  'PAYMENT_RECEIVED_IN_CASH_UNDONE',
+  'PAYMENT_AWAITING_RISK_ANALYSIS',
+  'PAYMENT_APPROVED_BY_RISK_ANALYSIS',
+  'PAYMENT_REPROVED_BY_RISK_ANALYSIS',
+  'PAYMENT_CHARGEBACK_REQUESTED',
+  'PAYMENT_CHARGEBACK_DISPUTE',
+  'PAYMENT_AWAITING_CHARGEBACK_REVERSAL',
+  'PAYMENT_BANK_SLIP_VIEWED',
+  'PAYMENT_CHECKOUT_VIEWED',
+  'SUBSCRIPTION_CREATED',
+  'SUBSCRIPTION_UPDATED',
+  'SUBSCRIPTION_INACTIVATED',
+  'SUBSCRIPTION_DELETED',
+]
+
+export interface AsaasGateway {
+  /** Nome da conta e se há chave PIX ativa. Chave recusada é `IntegrationError('revoked')`. */
+  getAccount(c: AsaasCreds): Promise<{ accountName: string; pixKeyOk: boolean }>
+  findCustomerByReference(c: AsaasCreds, ref: string): Promise<{ id: string } | null>
+  createCustomer(
+    c: AsaasCreds,
+    i: { name: string; cpfCnpj: string; email: string | null; mobilePhone: string | null; externalReference: string; notificationDisabled: boolean },
+  ): Promise<{ id: string }>
+  /** POST: nunca é repetido; quem chama confere `findSubscriptionByReference` antes de tentar de novo. */
+  createSubscription(
+    c: AsaasCreds,
+    i: {
+      customerId: string
+      billingType: 'PIX' | 'BOLETO'
+      valueCents: number
+      nextDueDate: string
+      description: string
+      externalReference: string
+      fineBp: number
+      interestMonthBp: number
+    },
+  ): Promise<AsaasSubscription>
+  findSubscriptionByReference(c: AsaasCreds, ref: string): Promise<AsaasSubscription | null>
+  getSubscription(c: AsaasCreds, id: string): Promise<AsaasSubscription>
+  listSubscriptionPayments(c: AsaasCreds, id: string): Promise<AsaasPayment[]>
+  updateSubscription(c: AsaasCreds, id: string, i: { valueCents: number; updatePendingPayments: boolean }): Promise<void>
+  /** Já excluída conta como feito. */
+  deleteSubscription(c: AsaasCreds, id: string): Promise<void>
+  getPayment(c: AsaasCreds, id: string): Promise<AsaasPayment>
+  updatePayment(c: AsaasCreds, id: string, i: { dueDate?: string; valueCents?: number }): Promise<void>
+  /** O PIX copia e cola do pagamento; `null` se o pagamento não tem PIX. */
+  getPix(c: AsaasCreds, id: string): Promise<{ payload: string; expiresAt: string | null } | null>
+  getIdentificationField(c: AsaasCreds, id: string): Promise<string | null>
+  receiveInCash(c: AsaasCreds, id: string, i: { paymentDate: string; valueCents: number }): Promise<void>
+  undoReceiveInCash(c: AsaasCreds, id: string): Promise<void>
+  refundPayment(c: AsaasCreds, id: string): Promise<void>
+  /** Já excluído conta como feito. */
+  deletePayment(c: AsaasCreds, id: string): Promise<void>
+  restorePayment(c: AsaasCreds, id: string): Promise<void>
+  createWebhook(c: AsaasCreds, i: { url: string; email: string; authToken: string; events: readonly string[] }): Promise<{ id: string }>
+  getWebhook(c: AsaasCreds, id: string): Promise<{ enabled: boolean; interrupted: boolean } | null>
+  reactivateWebhook(c: AsaasCreds, id: string): Promise<void>
+  deleteWebhook(c: AsaasCreds, id: string): Promise<void>
+}
+
+export type Integrations = {
+  postalCodes: PostalCodeGateway
+  frenet: FrenetGateway
+  mercadoPago: MercadoPagoGateway
+  google: GoogleGateway
+  asaas: AsaasGateway
+}
 
 let override: Partial<Integrations> | null = null
 let real: Integrations | null = null
@@ -114,8 +227,8 @@ let fake: Integrations | null = null
 export function integrations(): Integrations {
   const base =
     env.INTEGRATIONS_MODE === 'real'
-      ? (real ??= { postalCodes: createViaCepGateway(), frenet: createFrenetGateway(), mercadoPago: createMercadoPagoGateway(), google: createGoogleGateway() })
-      : (fake ??= { postalCodes: fakePostalCodes(), frenet: fakeFrenet(), mercadoPago: fakeMercadoPago(), google: fakeGoogleAuthority() })
+      ? (real ??= { postalCodes: createViaCepGateway(), frenet: createFrenetGateway(), mercadoPago: createMercadoPagoGateway(), google: createGoogleGateway(), asaas: createAsaasGateway() })
+      : (fake ??= { postalCodes: fakePostalCodes(), frenet: fakeFrenet(), mercadoPago: fakeMercadoPago(), google: fakeGoogleAuthority(), asaas: fakeAsaas() })
   return override === null ? base : { ...base, ...override }
 }
 
