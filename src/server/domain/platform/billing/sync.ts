@@ -169,26 +169,21 @@ export async function applyPayment(asaasPaymentId: string, o: Opts): Promise<App
 
 /**
  * Eventos de assinatura: lê a assinatura no Asaas e aplica. Cancela a local (`CANCELED`) só se o Asaas a tem apagada, inativa
- * ou expirada (404 conta como apagada); qualquer outro caso (inclusive `INACTIVATED`/`DELETED` que não se confirmam) só atualiza
+ * ou expirada; erro na leitura deixa o evento pendente; qualquer outro caso (inclusive `INACTIVATED`/`DELETED` que não se confirmam) só atualiza
  * valor e forma locais, sem mexer em `firstDueDate`.
  */
 export async function applySubscription(asaasSubscriptionId: string, o: Opts): Promise<'applied' | 'unknown'> {
   const sub = await prisma.billingSubscription.findUnique({ where: { asaasSubscriptionId } })
   if (sub === null) return 'unknown'
   const t0 = (o.clock ?? systemClock)()
-  let remote: AsaasSubscription | null
-  try {
-    remote = await integrations().asaas.getSubscription(o.creds, asaasSubscriptionId)
-  } catch (err) {
-    // O gateway traduz o 404 do Asaas (registro inexistente) em `rejected`.
-    if (!(err instanceof IntegrationError && err.code === 'rejected')) throw err
-    remote = null
-  }
+  // O Asaas devolve a assinatura apagada com `deleted: true`; um erro (inclusive 403 ou 404, que o gateway traduz em
+  // `rejected`) nunca cancela a local: o evento fica pendente e é tentado de novo.
+  const remote: AsaasSubscription = await integrations().asaas.getSubscription(o.creds, asaasSubscriptionId)
   return prisma.$transaction(async (tx) => {
     await lockKeyRaw(tx, sub.businessId, 'billing', sub.businessId)
     const current = await tx.billingSubscription.findUnique({ where: { id: sub.id } })
     if (current === null) return 'unknown'
-    if (remote === null || remote.deleted || remote.status !== 'ACTIVE') {
+    if (remote.deleted || remote.status !== 'ACTIVE') {
       if (current.status !== 'CANCELED') {
         await tx.billingSubscription.update({ where: { id: sub.id }, data: { status: 'CANCELED', canceledAt: t0, version: { increment: 1 } } })
       }

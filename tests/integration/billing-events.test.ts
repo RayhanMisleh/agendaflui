@@ -270,10 +270,16 @@ describe('assinaturas', () => {
     expect((await prisma.billingSubscription.findUniqueOrThrow({ where: { id: c.subscriptionId } })).status).toBe('CANCELED')
   })
 
-  test('SUBSCRIPTION_DELETED com 404 no Asaas cancela a local', async () => {
-    c.fake.subscriptions.delete(c.asaasSubscriptionId)
+  test('SUBSCRIPTION_DELETED com a assinatura apagada no Asaas (deleted: true) cancela a local', async () => {
+    c.fake.subscriptions.set(c.asaasSubscriptionId, { ...c.fake.subscriptions.get(c.asaasSubscriptionId)!, deleted: true })
     expect(await processEvent(await evento('SUBSCRIPTION_DELETED', { subscription: { id: c.asaasSubscriptionId } }), em(NOW))).toBe('applied')
     expect((await prisma.billingSubscription.findUniqueOrThrow({ where: { id: c.subscriptionId } })).status).toBe('CANCELED')
+  })
+
+  test('SUBSCRIPTION_DELETED com erro na leitura (404/403) não cancela: o evento fica pendente', async () => {
+    c.fake.subscriptions.delete(c.asaasSubscriptionId)
+    expect(await processEvent(await evento('SUBSCRIPTION_DELETED', { subscription: { id: c.asaasSubscriptionId } }), em(NOW))).toBe('pending')
+    expect((await prisma.billingSubscription.findUniqueOrThrow({ where: { id: c.subscriptionId } })).status).toBe('ACTIVE')
   })
 
   test.each(['SUBSCRIPTION_INACTIVATED', 'SUBSCRIPTION_DELETED'])('%s que o Asaas não confirma não cancela: só atualiza valor e forma', async (type) => {
