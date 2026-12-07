@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { ArrowRight, Plus } from 'lucide-react'
 import { requirePlatformAdmin } from '@/server/auth/guards'
+import { billingOverview } from '@/server/domain/platform/billing/queries'
 import { getOverview } from '@/server/domain/platform/metrics'
 import { formatBrl } from '@/server/notifications/render'
 import { Card, EmptyState, LinkButton, MiniBars, STATE_TEXT, StatNumber, StatTile, StatusDot, describeTrend } from '@/ui/components'
@@ -27,9 +28,20 @@ function comparacao(t: { current: number; previousSamePeriod: number; previous: 
   )
 }
 
+/** Os números do bloco Cobrança; se falharem, o bloco some e o resto da visão geral continua (só o nome do erro vai para o log). */
+async function cobrancaDoDia(admin: Awaited<ReturnType<typeof requirePlatformAdmin>>, agora: Date) {
+  try {
+    return await billingOverview(admin, agora)
+  } catch (err) {
+    console.error(JSON.stringify({ level: 'error', event: 'billing_overview_failed', error: err instanceof Error ? err.name : 'unknown' }))
+    return null
+  }
+}
+
 export default async function VisaoGeralPage() {
   const admin = await requirePlatformAdmin()
-  const o = await getOverview(admin, new Date())
+  const agora = new Date()
+  const [o, cobranca] = await Promise.all([getOverview(admin, agora), cobrancaDoDia(admin, agora)])
   const total = o.accounts.active + o.accounts.suspended + o.accounts.archived
   const criar = (
     <LinkButton href="/contas/nova" variant="primary" icon={<Plus size={18} />}>
@@ -129,6 +141,31 @@ export default async function VisaoGeralPage() {
             </Card>
           </div>
         </section>
+
+        {cobranca === null ? null : (
+          <section aria-labelledby="vg-cobranca" className="af-overview__section">
+            <h3 id="vg-cobranca" className="af-section__title">
+              Cobrança
+            </h3>
+            <div className="af-tiles">
+              <Card>
+                <StatTile label="Para cobrar hoje" value={cobranca.queueCount} />
+              </Card>
+              <Card>
+                <StatTile label="Avaliar suspensão" value={cobranca.reviewCount} />
+              </Card>
+              <Card>
+                <StatTile label="Pagaram hoje" value={cobranca.paidToday} />
+              </Card>
+              <Card>
+                <StatTile label="Mensalidades vencidas" value={cobranca.overdueToday} />
+              </Card>
+            </div>
+            <LinkButton href="/cobranca" icon={<ArrowRight size={18} />}>
+              Abrir a cobrança
+            </LinkButton>
+          </section>
+        )}
 
         <section aria-labelledby="vg-sistema" className="af-overview__section">
           <h3 id="vg-sistema" className="af-section__title">

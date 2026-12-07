@@ -4,7 +4,9 @@ import { useActionState } from 'react'
 import { ArrowRight, DoorOpen } from 'lucide-react'
 import { Button, DataList, LinkButton, StatusDot, businessStatusDot } from '@/ui/components'
 import type { BusinessStatusKey, DataColumn } from '@/ui/components'
+import type { BillingSituation } from '@/server/domain/platform/billing/queries'
 import type { FormState } from '@/app/_lib/form-state'
+import { TOM_DA_SITUACAO, textoDaSituacao } from './[id]/cobranca/MensalidadeAtiva'
 import { entrarComo } from './actions'
 
 export type ContaLinha = {
@@ -13,6 +15,8 @@ export type ContaLinha = {
   slug: string
   status: BusinessStatusKey
   ownerName: string | null
+  /** A situação da mensalidade; `null` quando a consulta falhou (a coluna mostra "Sem dado"). */
+  mensalidade: BillingSituation | null
 }
 
 type EntrarState = FormState<{ businessId: string }>
@@ -58,6 +62,12 @@ const COLUNAS: DataColumn<ContaLinha>[] = [
   },
   { key: 'situacao', header: 'Situação', nowrap: true, cell: (c) => <StatusDot {...businessStatusDot(c.status)} /> },
   { key: 'dono', header: 'Dono', cell: (c) => c.ownerName ?? 'Sem dono ativo' },
+  {
+    key: 'mensalidade',
+    header: 'Mensalidade',
+    nowrap: true,
+    cell: (c) => (c.mensalidade === null ? 'Sem dado' : <StatusDot tone={TOM_DA_SITUACAO[c.mensalidade.kind]} label={textoDaSituacao(c.mensalidade)} />),
+  },
   {
     key: 'acoes',
     header: <span className="af-sr">Ações</span>,

@@ -1,9 +1,10 @@
 import { DEV_NAV, isNavActive } from '@/ui/shells/dev-nav'
 
-test('o painel dev tem cinco destinos, na ordem do desenho', () => {
+test('o painel dev tem seis destinos, na ordem do desenho', () => {
   expect(DEV_NAV.map((n) => [n.label, n.href])).toEqual([
     ['Visão geral', '/'],
     ['Contas', '/contas'],
+    ['Cobrança', '/cobranca'],
     ['Sistema', '/sistema'],
     ['Auditoria', '/auditoria'],
     ['Admins', '/admins'],
@@ -32,6 +33,6 @@ test('um prefixo parecido não ativa o destino errado', () => {
 
 test('os itens do dev têm rótulo curto para a barra do celular, sem perder o completo', () => {
   const curtos = DEV_NAV.map((n) => n.shortLabel ?? n.label)
-  expect(curtos.slice(0, 3)).toEqual(['Geral', 'Contas', 'Sistema'])
+  expect(curtos.slice(0, 4)).toEqual(['Geral', 'Contas', 'Cobrança', 'Sistema'])
   for (const c of curtos) expect(c.length).toBeLessThanOrEqual(9)
 })

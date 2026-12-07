@@ -42,7 +42,7 @@ export function textoDaSituacao(s: BusinessBilling['situation']): string {
   return s.kind === 'ok' ? 'Em dia' : 'Sem cobrança'
 }
 
-const TOM_DA_SITUACAO: Record<BusinessBilling['situation']['kind'], StateTone> = { ok: 'success', due_soon: 'warning', overdue: 'danger', none: 'neutral' }
+export const TOM_DA_SITUACAO: Record<BusinessBilling['situation']['kind'], StateTone> = { ok: 'success', due_soon: 'warning', overdue: 'danger', none: 'neutral' }
 
 /** O mês que "Gerar mensagem" usa no cartão: o em aberto mais antigo; sem ele, o pago mais recente. */
 function mesPadrao(pagamentos: BusinessBilling['payments']): BusinessBilling['payments'][number] | null {

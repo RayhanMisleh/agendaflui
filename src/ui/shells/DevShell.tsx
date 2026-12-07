@@ -9,6 +9,9 @@ export function DevShell(p: {
   admin: { name: string }
   /** Meu perfil e Sair: vão no pé da barra e no menu da conta do celular. */
   accountActions?: ReactNode
+  /** Faixa fixa no topo (aviso do painel) e o botão dela. */
+  banner?: string
+  bannerAction?: ReactNode
   children: ReactNode
   testId?: string
   embedded?: boolean
@@ -25,6 +28,8 @@ export function DevShell(p: {
         nav={p.nav}
         user={{ name: p.admin.name, roleLabel: 'Administração', avatarUrl: null }}
         accountActions={p.accountActions}
+        banner={p.banner}
+        bannerAction={p.bannerAction}
         embedded={p.embedded}
         phone={p.phone}
         contentId={p.contentId}

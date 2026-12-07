@@ -61,7 +61,7 @@ describe('filtros da auditoria na URL', () => {
   })
 })
 
-test('os cinco destinos do painel estão todos habilitados', () => {
+test('os seis destinos do painel estão todos habilitados', () => {
   expect(DEV_NAV.filter((n) => n.disabled)).toEqual([])
 })
 

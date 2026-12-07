@@ -140,5 +140,11 @@ Nada é lido do Google. Quem liga é a pessoa da equipe, em Minha conta, com o m
 - **Visão geral**: métricas da plataforma.
 - **Contas**: criar (nicho pet, "atende gatos"), dados, equipe, marca, módulos, integrações (Mercado Pago, Frenet), regras,
   auditoria da conta, "entrar como".
+- **Cobrança** (`/cobranca`): seis números (a receber no mês, recebido no mês, vencido, MRR, inadimplência, próximos 7 dias;
+  quatro levam à lista de meses filtrada) e três abas: **Para cobrar hoje** (fila da régua manual, uma linha por loja, com
+  copiar mensagem, WhatsApp, marcar como enviado e pular), **Mensalidades** (um mês por linha, com busca, situação, forma e
+  vencimento na URL; clicar abre a aba Cobrança da loja) e **Avaliar suspensão** (lojas ativas com atraso a partir do prazo
+  configurado e lojas suspensas que já pagaram). A Visão geral tem um bloco Cobrança, a lista de Contas mostra a situação da
+  mensalidade de cada conta e uma faixa no topo do painel avisa quando o webhook do Asaas está interrompido ou com erro.
 - **Sistema**: execuções do agendador, avisos com falha ("tentar de novo"), e-mail de teste, **Google** (ID e segredo do cliente OAuth).
 - **Auditoria** geral, **Admins** e perfil. `/vitrine`: vitrine de componentes (admin logado).

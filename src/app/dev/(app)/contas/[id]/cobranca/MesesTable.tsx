@@ -1,15 +1,15 @@
 'use client'
 import { useState } from 'react'
-import type { BillingPaymentStatus } from '@/server/db/generated/client'
 import type { BusinessBillingPayment } from '@/server/domain/platform/billing/queries'
 import { formatDate } from '@/server/time'
 import { Button, Card, ConfirmDialog, DataList, Dialog, EmptyHint, Field, Input, MoneyField, StatusBadge } from '@/ui/components'
-import type { BadgeTone, DataColumn } from '@/ui/components'
+import type { DataColumn } from '@/ui/components'
 import { formatLocalDate, formatMoney } from '@/ui/format'
 import { formatMoneyInput } from '@/ui/money'
 import { estadoInicial } from '../forms'
 import type { AcaoConta } from '../forms'
 import { FolhaForm, useAvisando } from './Folha'
+import { STATUS_DO_MES } from './rotulos'
 import { etapasDoMes, GerarMensagem } from './GerarMensagem'
 import type { ContextoMensagem } from './GerarMensagem'
 
@@ -17,20 +17,6 @@ import type { ContextoMensagem } from './GerarMensagem'
 export type AcoesMes = { alterar: AcaoConta; receber: AcaoConta; desfazer: AcaoConta; estornar: AcaoConta; cancelar: AcaoConta; restaurar: AcaoConta; marcar: AcaoConta }
 
 const FUSO = 'America/Sao_Paulo'
-
-const STATUS: Record<BillingPaymentStatus, { tone: BadgeTone; label: string }> = {
-  PENDING: { tone: 'pending', label: 'A pagar' },
-  OVERDUE: { tone: 'no-show', label: 'Vencida' },
-  IN_ANALYSIS: { tone: 'pending', label: 'Em análise' },
-  REFUSED: { tone: 'no-show', label: 'Recusada' },
-  CONFIRMED: { tone: 'confirmed', label: 'Confirmada' },
-  RECEIVED: { tone: 'done', label: 'Paga' },
-  RECEIVED_IN_CASH: { tone: 'done', label: 'Paga em dinheiro' },
-  PARTIALLY_REFUNDED: { tone: 'neutral', label: 'Estornada em parte' },
-  CHARGEBACK: { tone: 'no-show', label: 'Chargeback' },
-  REFUNDED: { tone: 'neutral', label: 'Estornada' },
-  CANCELED: { tone: 'canceled', label: 'Cancelada' },
-}
 
 type Escolha = 'menu' | 'edit' | 'cash' | 'undoCash' | 'refund' | 'cancel' | 'restore' | 'message'
 
@@ -147,7 +133,7 @@ export function MesesTable({ payments, acoes, ctx }: { payments: BusinessBilling
       nowrap: true,
       cell: (p) => (
         <>
-          <StatusBadge tone={STATUS[p.status].tone}>{STATUS[p.status].label}</StatusBadge>
+          <StatusBadge tone={STATUS_DO_MES[p.status].tone}>{STATUS_DO_MES[p.status].label}</StatusBadge>
           {p.upcoming ? <StatusBadge tone="neutral">Mês futuro</StatusBadge> : null}
         </>
       ),

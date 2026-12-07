@@ -2,6 +2,8 @@ import type { Metadata } from 'next'
 import { Plus } from 'lucide-react'
 import { requirePlatformAdmin } from '@/server/auth/guards'
 import { DomainError } from '@/server/domain/errors'
+import { billingSituations } from '@/server/domain/platform/billing/queries'
+import type { BillingSituation } from '@/server/domain/platform/billing/queries'
 import { listBusinesses } from '@/server/domain/platform/businesses'
 import type { BusinessStatus } from '@/server/domain/platform/businesses'
 import { Card, EmptyState, LinkButton, NavTabs, Pagination, SearchBar } from '@/ui/components'
@@ -28,6 +30,17 @@ function enderecoDaLista(search: string, status: string): string {
   return q ? `/contas?${q}` : '/contas'
 }
 
+/** A situação da mensalidade das contas da página, numa consulta só; se falhar, a coluna mostra "Sem dado" e a lista segue. */
+async function situacoesDaPagina(admin: Awaited<ReturnType<typeof requirePlatformAdmin>>, ids: string[]): Promise<Record<string, BillingSituation> | null> {
+  if (ids.length === 0) return {}
+  try {
+    return await billingSituations(admin, ids, new Date())
+  } catch (err) {
+    console.error(JSON.stringify({ level: 'error', event: 'billing_situations_failed', error: err instanceof Error ? err.name : 'unknown' }))
+    return null
+  }
+}
+
 export default async function ContasPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const admin = await requirePlatformAdmin()
   const q = await searchParams
@@ -46,12 +59,15 @@ export default async function ContasPage({ searchParams }: { searchParams: Promi
 
   const filtrado = search !== '' || status !== undefined
   const params = { search: search || undefined, status }
-  const contas = (pagina?.items ?? []).map((c) => ({
+  const itens = pagina?.items ?? []
+  const situacoes = await situacoesDaPagina(admin, itens.map((c) => c.id))
+  const contas = itens.map((c) => ({
     id: c.id,
     name: c.name,
     slug: c.slug,
     status: c.status,
     ownerName: c.ownerName,
+    mensalidade: situacoes?.[c.id] ?? null,
   }))
 
   const vazio = aviso ? (
