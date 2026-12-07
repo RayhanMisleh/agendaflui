@@ -59,4 +59,10 @@ export const PLATFORM_MODELS: Modelos = [
   'EmailCode',
   'PlatformSetting',
   'CalendarConnection',
+  'BillingSettings',
+  'BillingCustomer',
+  'BillingSubscription',
+  'BillingPayment',
+  'BillingEvent',
+  'BillingReminder',
 ]

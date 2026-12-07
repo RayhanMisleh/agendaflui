@@ -1,7 +1,7 @@
 import { prisma } from '@/server/db/client'
 import { fromEpochMs } from '@/server/time'
 
-export const SCHEDULER_KINDS = ['notifications', 'cleanup', 'store', 'retention', 'calendar'] as const
+export const SCHEDULER_KINDS = ['notifications', 'cleanup', 'store', 'retention', 'calendar', 'billing', 'billing_daily'] as const
 export type SchedulerKind = (typeof SCHEDULER_KINDS)[number]
 
 export type RunRecord = { kind: SchedulerKind; startedAt: Date; finishedAt: Date; ok: boolean; summary: string }
@@ -28,6 +28,12 @@ const LABELS: Readonly<Record<string, string>> = {
   sessoes: 'sessões',
   avisos: 'avisos',
   auditoria: 'auditoria',
+  reprocessados: 'reprocessados',
+  conferidos: 'conferidos',
+  importados: 'importados',
+  ajustados: 'ajustados',
+  pendentes: 'pendentes',
+  webhook: 'webhook',
 }
 
 function isCount(v: unknown): v is number {

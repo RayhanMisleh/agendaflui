@@ -6,7 +6,7 @@ import { RESERVED_SLUGS, isReservedSlug } from '@/shared/reserved-slugs'
 
 const DA_SPEC = [
   'entrar', 'sair', 'conta', 'convite', 'cadastro', 'esqueci-a-senha', 'redefinir-senha', 'definir-senha', 'google', 'painel', 'webhooks',
-  'arquivos', 'brand', 'healthz', 'api', 'dev', 'admin', 'www', 'suporte', 'app', 'ajuda', 'termos', 'privacidade',
+  'arquivos', 'brand', 'healthz', 'api', 'dev', 'admin', 'www', 'suporte', 'app', 'ajuda', 'termos', 'privacidade', 'pagar',
 ]
 
 test('a lista é a da spec, na ordem dela', () => {

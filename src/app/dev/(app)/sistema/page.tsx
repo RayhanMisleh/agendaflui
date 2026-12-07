@@ -14,7 +14,7 @@ import { enviarEmailDeTeste, tentarDeNovo } from './actions'
 
 export const metadata: Metadata = { title: 'Sistema | Agenda Flui' }
 
-const NOMES_TAREFA: Record<string, string> = { notifications: 'Envio de avisos', cleanup: 'Limpeza', store: 'Varredura da loja', retention: 'Retenção de dados' }
+const NOMES_TAREFA: Record<string, string> = { notifications: 'Envio de avisos', cleanup: 'Limpeza', store: 'Varredura da loja', retention: 'Retenção de dados', billing: 'Cobrança', billing_daily: 'Cobrança (diária)' }
 
 export default async function SistemaPage() {
   const admin = await requirePlatformAdmin()

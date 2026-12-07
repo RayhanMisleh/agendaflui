@@ -26,6 +26,7 @@ export const RESERVED_SLUGS: readonly string[] = [
   'ajuda',
   'termos',
   'privacidade',
+  'pagar',
 ]
 
 export function isReservedSlug(slug: string): boolean {

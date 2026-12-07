@@ -255,4 +255,28 @@ describe('as duas portas da trava', () => {
       await tx.$lockKey('business_owners', MEMBRO)
     })
   })
+
+  test('o escopo billing trava sozinho, pela chave da loja, e duas transações da mesma loja se serializam', async () => {
+    const conta = await makeBusiness()
+    let soltar!: () => void
+    const solta = new Promise<void>((resolve) => (soltar = resolve))
+    let travou!: () => void
+    const primeiraTravou = new Promise<void>((resolve) => (travou = resolve))
+    let segundaPegou = false
+    const t1 = prisma.$transaction(async (tx) => {
+      await lockKeyRaw(tx, conta.id, 'billing', conta.id)
+      travou()
+      await solta
+    })
+    await primeiraTravou
+    const t2 = prisma.$transaction(async (tx) => {
+      await lockKeyRaw(tx, conta.id, 'billing', conta.id)
+      segundaPegou = true
+    })
+    await pausa(300)
+    expect(segundaPegou).toBe(false)
+    soltar()
+    await Promise.all([t1, t2])
+    expect(segundaPegou).toBe(true)
+  })
 })
