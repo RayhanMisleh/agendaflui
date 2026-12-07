@@ -404,3 +404,5 @@ export function compareLocalDates(a: string, b: string): -1 | 0 | 1 {
 export function daysBetween(a: string, b: string): number {
   return parseDate(b).since(parseDate(a), { largestUnit: 'days' }).days
 }
+
+export * from './business-days'
