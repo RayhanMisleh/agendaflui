@@ -75,6 +75,12 @@ const semSegredosGoogle = {
     'As chaves do Google em texto só valem em src/server/auth/google e src/server/calendar (o teste tests/unit/google-secrets-imports.test.ts confere o mesmo).',
 }
 
+/** A chave do Asaas em texto só vale no domínio da cobrança (`src/server/domain/platform/billing`). */
+const semSegredosAsaas = {
+  group: ['**/asaas-secrets', '**/asaas-secrets.*'],
+  message: 'A chave do Asaas em texto só vale em src/server/domain/platform/billing (o teste tests/unit/asaas-secrets-imports.test.ts confere o mesmo).',
+}
+
 const semTokenDaAgenda = {
   group: ['**/calendar/token', '**/calendar/token.*'],
   message: 'O token de renovação da agenda só vale em src/server/calendar (o teste tests/unit/calendar-token-imports.test.ts confere o mesmo).',
@@ -112,14 +118,14 @@ export default defineConfig([
       'no-restricted-imports': [
         'error',
         {
-          patterns: [semPrismaCru, semSegredos, semSegredosGoogle, semTokenDaAgenda],
+          patterns: [semPrismaCru, semSegredos, semSegredosGoogle, semSegredosAsaas, semTokenDaAgenda],
         },
       ],
     },
   },
   {
     files: ['src/server/**'],
-    rules: { 'no-restricted-imports': ['error', { patterns: [semPrismaCru, semSegredos, semSegredosGoogle, semTokenDaAgenda, semInterface] }] },
+    rules: { 'no-restricted-imports': ['error', { patterns: [semPrismaCru, semSegredos, semSegredosGoogle, semSegredosAsaas, semTokenDaAgenda, semInterface] }] },
   },
   {
     files: ['src/shared/**'],
@@ -131,6 +137,7 @@ export default defineConfig([
             semPrismaCru,
             semSegredos,
             semSegredosGoogle,
+            semSegredosAsaas,
             semTokenDaAgenda,
             semServidorNemInterface,
           ],
@@ -145,27 +152,32 @@ export default defineConfig([
   {
     // Pastas liberadas para o cliente Prisma cru; ainda assim, o servidor não importa da interface.
     files: ['src/server/db/**', 'src/server/auth/**', 'src/server/domain/platform/**'],
-    rules: { 'no-restricted-imports': ['error', { patterns: [semSegredos, semSegredosGoogle, semTokenDaAgenda, semInterface] }] },
+    rules: { 'no-restricted-imports': ['error', { patterns: [semSegredos, semSegredosGoogle, semSegredosAsaas, semTokenDaAgenda, semInterface] }] },
   },
   {
     // O login com Google lê as chaves do Google em texto; vale o resto das regras de `src/server/auth`.
     files: ['src/server/auth/google/**'],
-    rules: { 'no-restricted-imports': ['error', { patterns: [semSegredos, semTokenDaAgenda, semInterface] }] },
+    rules: { 'no-restricted-imports': ['error', { patterns: [semSegredos, semSegredosAsaas, semTokenDaAgenda, semInterface] }] },
   },
   {
     // O envio de avisos atravessa contas por desenho: usa o Prisma cru e filtra por `businessId` a cada consulta de conta.
     files: ['src/server/notifications/**'],
-    rules: { 'no-restricted-imports': ['error', { patterns: [semSegredos, semSegredosGoogle, semTokenDaAgenda, semInterface] }] },
+    rules: { 'no-restricted-imports': ['error', { patterns: [semSegredos, semSegredosGoogle, semSegredosAsaas, semTokenDaAgenda, semInterface] }] },
   },
   {
     // O envio ao Google Agenda atravessa contas por desenho (como os avisos) e é o único que abre o token de renovação.
     files: ['src/server/calendar/**'],
-    rules: { 'no-restricted-imports': ['error', { patterns: [semSegredos, semLeitorGoogle, semInterface] }] },
+    rules: { 'no-restricted-imports': ['error', { patterns: [semSegredos, semLeitorGoogle, semSegredosAsaas, semInterface] }] },
   },
   {
     // O domínio da loja é o único que lê segredos de integração em texto; vale o resto das regras de `src/server`.
     files: ['src/server/domain/store/**'],
-    rules: { 'no-restricted-imports': ['error', { patterns: [semPrismaCru, semSegredosGoogle, semTokenDaAgenda, semInterface] }] },
+    rules: { 'no-restricted-imports': ['error', { patterns: [semPrismaCru, semSegredosGoogle, semSegredosAsaas, semTokenDaAgenda, semInterface] }] },
+  },
+  {
+    // O domínio da cobrança é o único que lê a chave do Asaas em texto; vale o resto das regras de `domain/platform`.
+    files: ['src/server/domain/platform/billing/**'],
+    rules: { 'no-restricted-imports': ['error', { patterns: [semSegredos, semSegredosGoogle, semTokenDaAgenda, semInterface] }] },
   },
   {
     files: ['prisma/**', 'scripts/**', 'tests/**'],

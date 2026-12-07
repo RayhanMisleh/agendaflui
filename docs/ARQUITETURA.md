@@ -108,6 +108,12 @@ de conta opcional, de plataforma ou o próprio registro da conta).
   `id_token` pelo JWKS e aplica as regras de vínculo na função pura `decideGoogle`, sob trava. As chaves (ID e segredo do cliente)
   são gravadas só pelo admin (`domain/platform/google-settings.ts`, cifradas) e lidas em texto só pelo leitor restrito
   `domain/platform/google-secrets.ts`, que só `src/server/auth/google/**` importa (o embrulho `auth/google/config.ts` também é importado por `src/server/calendar/**`; ESLint e `tests/unit/google-secrets-imports.test.ts`).
+- **Asaas** (cobrança das mensalidades): a chave da conta da plataforma e o webhook são gravados só pelo admin
+  (`domain/platform/billing/settings.ts`, chave cifrada com AAD `platform:asaas:api_key`; a tela vê só os 4 últimos caracteres) e lidos em
+  texto só pelo leitor restrito `domain/platform/asaas-secrets.ts`, que só `src/server/domain/platform/billing/**` importa (ESLint e
+  `tests/unit/asaas-secrets-imports.test.ts`). O `authToken` do webhook é gerado por nós; fica só o hash, conferido em tempo constante
+  por `checkWebhookToken`. Com assinatura aberta (`CREATING`, `ACTIVE` ou `CANCEL_FAILED`) não se desconecta, e com customers ou
+  assinaturas gravados o ambiente e a conta não mudam (`billing_env_locked`); "Limpar dados de teste" só no sandbox.
 - **Suporte** ("entrar como", `support-session.ts`): o admin troca um token de passagem (60 s, uso único) por uma sessão de
   60 minutos fixos no painel do negócio, com poderes de dono, menos redefinir senha de alguém, Minha conta e ver segredos. Admin ou conta inativos derrubam a
   sessão na requisição seguinte. As ações ficam na auditoria.
