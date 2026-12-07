@@ -75,4 +75,47 @@ describe('Asaas falso', () => {
     await gw.deleteWebhook(C, id)
     expect(await gw.getWebhook(C, id)).toBeNull()
   })
+
+  test('deleteSubscription marca como excluídos os pagamentos pendentes e vencidos, não os pagos', async () => {
+    const gw = fakeAsaas()
+    const s = await gw.createSubscription(C, sub)
+    const paid = gw.addSubscriptionPayment(s.id, '2027-01-10')
+    const overdue = gw.addSubscriptionPayment(s.id, '2026-11-10')
+    gw.setPayment(paid.id, { status: 'RECEIVED' })
+    gw.setPayment(overdue.id, { status: 'OVERDUE' })
+    await gw.deleteSubscription(C, s.id)
+    const list = await gw.listSubscriptionPayments(C, s.id)
+    expect(list.map((p) => [p.status, p.deleted])).toEqual([['PENDING', true], ['RECEIVED', false], ['OVERDUE', true]])
+  })
+
+  test('undoReceiveInCash volta a OVERDUE se venceu antes de hoje, senão PENDING', async () => {
+    const gw = fakeAsaas()
+    gw.today = '2026-12-07'
+    const s = await gw.createSubscription(C, sub)
+    const late = gw.addSubscriptionPayment(s.id, '2026-12-01')
+    const [future] = await gw.listSubscriptionPayments(C, s.id)
+    for (const p of [late, future!]) {
+      await gw.receiveInCash(C, p.id, { paymentDate: '2026-12-07', valueCents: p.valueCents })
+      await gw.undoReceiveInCash(C, p.id)
+    }
+    expect((await gw.getPayment(C, late.id)).status).toBe('OVERDUE')
+    expect((await gw.getPayment(C, future!.id)).status).toBe('PENDING')
+  })
+
+  test('receiveInCash rejeita pagamento já pago ou excluído e não altera o valor', async () => {
+    const gw = fakeAsaas()
+    const s = await gw.createSubscription(C, sub)
+    const [p] = await gw.listSubscriptionPayments(C, s.id)
+    await gw.receiveInCash(C, p!.id, { paymentDate: '2026-12-07', valueCents: 99999 })
+    expect(await gw.getPayment(C, p!.id)).toMatchObject({ status: 'RECEIVED_IN_CASH', valueCents: 14990 })
+    await expect(gw.receiveInCash(C, p!.id, { paymentDate: '2026-12-07', valueCents: 14990 })).rejects.toMatchObject({ code: 'rejected' })
+    for (const status of ['RECEIVED', 'CONFIRMED'] as const) {
+      const q = gw.addSubscriptionPayment(s.id, '2027-02-10')
+      gw.setPayment(q.id, { status })
+      await expect(gw.receiveInCash(C, q.id, { paymentDate: '2026-12-07', valueCents: 1 })).rejects.toMatchObject({ code: 'rejected' })
+    }
+    const d = gw.addSubscriptionPayment(s.id, '2027-03-10')
+    await gw.deletePayment(C, d.id)
+    await expect(gw.receiveInCash(C, d.id, { paymentDate: '2026-12-07', valueCents: 1 })).rejects.toMatchObject({ code: 'rejected' })
+  })
 })

@@ -1,3 +1,4 @@
+import { todayIn } from '@/server/time'
 import { IntegrationError } from './errors'
 import type { AsaasGateway, AsaasPayment, AsaasSubscription } from './index'
 
@@ -20,10 +21,12 @@ export type FakeAsaas = AsaasGateway & {
   /** Um novo mês pendente da assinatura (valor e forma da assinatura). */
   addSubscriptionPayment(subId: string, dueDate: string): AsaasPayment
   setPayment(id: string, patch: Partial<AsaasPayment>): void
-  account: { accountName: string; pixKeyOk: boolean }
+  account: { accountName: string; pixKeyOk: boolean | null }
+  /** "Hoje" do Asaas falso (AAAA-MM-DD): decide se um pagamento reaberto fica PENDING ou OVERDUE. */
+  today: string
 }
 
-export function fakeAsaas(): FakeAsaas {
+export function fakeAsaas(opts: { today?: string } = {}): FakeAsaas {
   const calls: FakeAsaas['calls'] = []
   const payments = new Map<string, AsaasPayment>()
   const subscriptions = new Map<string, AsaasSubscription>()
@@ -32,6 +35,7 @@ export function fakeAsaas(): FakeAsaas {
   const failures = new Map<string, (IntegrationError | 'no_response')[]>()
   const account = { accountName: 'Conta Asaas (falsa)', pixKeyOk: true }
   let seq = 0
+  const state = { today: opts.today ?? todayIn('America/Sao_Paulo') }
   const nextId = (prefix: string): string => `${prefix}_fake_${++seq}`
   const notFound = (): IntegrationError => new IntegrationError('rejected', 'O Asaas não encontrou o registro (falso).')
 
@@ -78,6 +82,12 @@ export function fakeAsaas(): FakeAsaas {
     subscriptions,
     webhooks,
     account,
+    get today() {
+      return state.today
+    },
+    set today(v: string) {
+      state.today = v
+    },
     failNext(op, err) {
       failures.set(op, [...(failures.get(op) ?? []), err])
     },
@@ -129,6 +139,9 @@ export function fakeAsaas(): FakeAsaas {
       run('deleteSubscription', { id }, () => {
         const sub = subscriptions.get(id)
         if (sub !== undefined) subscriptions.set(id, { ...sub, deleted: true, status: 'INACTIVE' })
+        for (const p of payments.values()) {
+          if (p.subscriptionId === id && (p.status === 'PENDING' || p.status === 'OVERDUE')) patchPayment(p.id, { deleted: true })
+        }
       }),
     getPayment: (_c, id) => run('getPayment', { id }, () => payment(id)),
     updatePayment: (_c, id, i) =>
@@ -144,11 +157,15 @@ export function fakeAsaas(): FakeAsaas {
     getIdentificationField: (_c, id) => run('getIdentificationField', { id }, () => (payment(id).billingType === 'PIX' ? null : `00190.00009 01234.567890 12345.678901 1 00000000000000`)),
     receiveInCash: (_c, id, i) =>
       run('receiveInCash', { id, ...i }, () => {
-        patchPayment(id, { status: 'RECEIVED_IN_CASH', paidDate: i.paymentDate, valueCents: i.valueCents, netValueCents: i.valueCents })
+        const p = payment(id)
+        if (p.deleted || p.status === 'RECEIVED' || p.status === 'CONFIRMED' || p.status === 'RECEIVED_IN_CASH') {
+          throw new IntegrationError('rejected', 'O Asaas não aceita confirmar este pagamento (falso).')
+        }
+        patchPayment(id, { status: 'RECEIVED_IN_CASH', paidDate: i.paymentDate, netValueCents: i.valueCents })
       }),
     undoReceiveInCash: (_c, id) =>
       run('undoReceiveInCash', { id }, () => {
-        patchPayment(id, { status: 'PENDING', paidDate: null, netValueCents: null })
+        patchPayment(id, { status: payment(id).dueDate < state.today ? 'OVERDUE' : 'PENDING', paidDate: null, netValueCents: null })
       }),
     refundPayment: (_c, id) =>
       run('refundPayment', { id }, () => {

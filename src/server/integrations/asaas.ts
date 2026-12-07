@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from '@/server/domain/errors'
 import { centsToReais } from '@/server/domain/platform/billing/money'
 import {
   commercialInfoSchema,
@@ -127,7 +127,7 @@ export function createAsaasGateway(o: { fetch?: typeof fetch; sleep?: (ms: numbe
         if (err instanceof IntegrationError && err.code === 'revoked') throw err
         await send(c, 'GET', '/payments', { query: { limit: 1 } })
       }
-      let pixKeyOk = false
+      let pixKeyOk: boolean | null = null
       try {
         pixKeyOk = (await get(c, '/pix/addressKeys', pixKeysSchema)).data.some((k) => k.status === 'ACTIVE')
       } catch (err) {

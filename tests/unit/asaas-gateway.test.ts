@@ -80,6 +80,11 @@ describe('gateway do Asaas: resposta', () => {
     })
   })
 
+  test('refundedCents soma só estornos DONE (sem status conta)', async () => {
+    const t = setup(() => json(rawPayment({ refunds: [{ value: 10, status: 'DONE' }, { value: 5, status: 'CANCELLED' }, { value: 2, status: 'PENDING' }, { value: 1 }] })))
+    expect((await t.gw.getPayment(SANDBOX, 'pay_1')).refundedCents).toBe(1100)
+  })
+
   test('sem refunds, netValue e datas: zero, nulo e nulo', async () => {
     const t = setup(() => json(rawPayment({ deleted: undefined })))
     expect(await t.gw.getPayment(SANDBOX, 'pay_1')).toMatchObject({ refundedCents: 0, netValueCents: null, paidDate: null, deleted: false, originalDueDate: null })
@@ -119,6 +124,13 @@ describe('gateway do Asaas: resposta', () => {
     expect(await a.gw.getAccount(SANDBOX)).toEqual({ accountName: 'Flui LTDA', pixKeyOk: true })
     const b = setup(() => json({}, 403), () => json({ data: [] }), () => json({ data: [{ status: 'AWAITING_ACTIVATION' }] }))
     expect(await b.gw.getAccount(SANDBOX)).toEqual({ accountName: 'Conta Asaas', pixKeyOk: false })
+  })
+
+  test('getAccount: falha ao consultar as chaves PIX dá pixKeyOk null; revoked sobe', async () => {
+    const a = setup(() => json({ companyName: 'Flui LTDA' }), () => json({}, 500), () => json({}, 500), () => json({}, 500), () => json({}, 500))
+    expect(await a.gw.getAccount(SANDBOX)).toEqual({ accountName: 'Flui LTDA', pixKeyOk: null })
+    const b = setup(() => json({ companyName: 'Flui LTDA' }), () => json({}, 401))
+    await expect(b.gw.getAccount(SANDBOX)).rejects.toMatchObject({ code: 'revoked' })
   })
 })
 

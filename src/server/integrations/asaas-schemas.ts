@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from '@/server/domain/errors'
 import { reaisToCents } from '@/server/domain/platform/billing/money'
 import type { AsaasPayment, AsaasSubscription } from './index'
 
@@ -28,7 +28,7 @@ export const paymentSchema = z
     deleted: z.boolean().nullish().transform((v) => v ?? false),
     value: cents,
     netValue: cents.nullish().transform((v) => v ?? null),
-    refunds: z.array(z.object({ value: cents })).nullish(),
+    refunds: z.array(z.object({ value: cents, status: z.string().nullish() })).nullish(),
     dueDate: text,
     originalDueDate: textOrNull,
     billingType: text.transform((v): AsaasPayment['billingType'] => BILLING_TYPES.find((t) => t === v) ?? 'UNDEFINED'),
@@ -47,7 +47,7 @@ export const paymentSchema = z
       deleted: p.deleted,
       valueCents: p.value,
       netValueCents: p.netValue,
-      refundedCents: (p.refunds ?? []).reduce((sum, r) => sum + r.value, 0),
+      refundedCents: (p.refunds ?? []).filter((r) => r.status == null || r.status === 'DONE').reduce((sum, r) => sum + r.value, 0),
       dueDate: p.dueDate,
       originalDueDate: p.originalDueDate,
       billingType: p.billingType,
