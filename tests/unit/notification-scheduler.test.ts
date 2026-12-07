@@ -258,3 +258,68 @@ describe('startScheduler: retenção diária', () => {
     expect(gravadas.find((g) => g.kind === 'retention')).toMatchObject({ ok: false, summary: 'erro: RangeError' })
   })
 })
+
+describe('startScheduler: cobrança', () => {
+  type Gravada = { kind: string; ok: boolean; summary: string }
+
+  test('sem deps.billing, trocar run não liga a cobrança', async () => {
+    vi.useFakeTimers()
+    const gravadas: Gravada[] = []
+    const s = startScheduler({ run: async () => undefined, cleanup: async () => undefined, record: async (r) => void gravadas.push(r) })
+    await vi.advanceTimersByTimeAsync(2_500 + 60_000 * 2)
+    s.stop()
+    expect(gravadas.length).toBeGreaterThan(0)
+    expect(gravadas.filter((g) => g.kind === 'billing' || g.kind === 'billing_daily')).toHaveLength(0)
+  })
+
+  test('a rodada de cobrança recebe o estado dos portões e só grava execução quando fez algo ou falhou', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const gravadas: Gravada[] = []
+    const estados = new Set<unknown>()
+    const billing = vi.fn()
+    billing
+      .mockResolvedValueOnce({ reprocessados: 0, pendentes: 0, webhook: 0 })
+      .mockResolvedValueOnce({ reprocessados: 2, pendentes: 1, webhook: 0 })
+      .mockRejectedValueOnce(new TypeError('maria@exemplo.test'))
+      .mockResolvedValue({ reprocessados: 0, pendentes: 0, webhook: 0 })
+    const impl = async (now: Date, state: unknown) => {
+      estados.add(state)
+      return billing(now, state)
+    }
+    const s = startScheduler({ run: async () => undefined, cleanup: async () => undefined, billing: impl, record: async (r) => void gravadas.push(r) })
+    await vi.advanceTimersByTimeAsync(2_500 + 60_000 * 3)
+    s.stop()
+    expect(billing).toHaveBeenCalledTimes(4)
+    expect(estados.size).toBe(1)
+    expect(gravadas.filter((g) => g.kind === 'billing').map((g) => [g.ok, g.summary])).toEqual([
+      [true, 'reprocessados 2, pendentes 1, webhook 0'],
+      [false, 'erro: TypeError'],
+    ])
+    expect(JSON.stringify(gravadas)).not.toContain('maria')
+  })
+
+  test('a conciliação diária não grava execução pelo agendador (o portão já gravou), só a falha', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const gravadas: Gravada[] = []
+    const billingDaily = vi.fn()
+    billingDaily.mockResolvedValueOnce({ conferidos: 3 }).mockResolvedValueOnce(null).mockRejectedValueOnce(new RangeError('x')).mockResolvedValue(null)
+    const s = startScheduler({ run: async () => undefined, cleanup: async () => undefined, billingDaily, record: async (r) => void gravadas.push(r) })
+    await vi.advanceTimersByTimeAsync(2_500 + 60_000 * 3)
+    s.stop()
+    expect(billingDaily).toHaveBeenCalledTimes(4)
+    expect(gravadas.filter((g) => g.kind === 'billing_daily').map((g) => [g.ok, g.summary])).toEqual([[false, 'erro: RangeError']])
+  })
+
+  test('uma cobrança que demora não segura os avisos nem se sobrepõe', async () => {
+    vi.useFakeTimers()
+    const run = vi.fn(async () => undefined)
+    const billing = vi.fn(() => sleep(10 * 60_000))
+    const s = startScheduler({ run, billing, cleanup: async () => undefined, record: noRecord })
+    await vi.advanceTimersByTimeAsync(2_500 + 60_000 * 4)
+    s.stop()
+    expect(run.mock.calls.length).toBeGreaterThanOrEqual(5)
+    expect(billing).toHaveBeenCalledTimes(1)
+  })
+})

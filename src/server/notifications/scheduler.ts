@@ -5,6 +5,7 @@ import { purgeEmailCodes } from '@/server/auth/email-code'
 import { failureSummary, purgeSchedulerRuns, recordSchedulerRun, summarize, type RunRecorder, type SchedulerKind } from './scheduler-runs'
 import { sweepStore } from '@/server/domain/platform/store-sweep'
 import { processCalendarSyncs } from '@/server/calendar/worker'
+import { billingDaily as runBillingDaily, billingRound, newBillingRoundState, type BillingRoundState } from '@/server/domain/platform/billing/scheduler'
 import { processDueNotifications } from './worker'
 
 const GUARD = '__agendafluiScheduler'
@@ -19,6 +20,10 @@ type Deps = {
   sweep?: () => Promise<unknown>
   /** Envio ao Google Agenda a cada rodada (padrão: `processCalendarSyncs`; quem troca `run` e não passa `calendar` fica sem ele). */
   calendar?: () => Promise<unknown>
+  /** Rodada de cobrança (padrão: `billingRound`; quem troca `run` e não passa `billing` fica sem ela). Recebe o estado dos portões. */
+  billing?: (now: Date, state: BillingRoundState) => Promise<unknown>
+  /** Conciliação diária da cobrança (padrão: `billingDaily`; quem troca `run` e não passa `billingDaily` fica sem ela). `null` = não era a vez. */
+  billingDaily?: (now: Date) => Promise<unknown>
   cleanup?: () => Promise<unknown>
   /** Limpeza diária de dados antigos (padrão: `runRetention`; quem troca `run` e não passa `retention` fica sem ela). */
   retention?: () => Promise<unknown>
@@ -57,10 +62,14 @@ export function startScheduler(deps: Deps = {}): { stop: () => void } {
   const sweep = deps.sweep ?? (deps.run === undefined ? () => sweepStore(new Date()) : null)
   const calendar = deps.calendar ?? (deps.run === undefined ? () => processCalendarSyncs() : null)
   const retention = deps.retention ?? (deps.run === undefined ? () => runRetention(new Date()) : null)
+  const billing = deps.billing ?? (deps.run === undefined ? (now: Date, state: BillingRoundState) => billingRound(now, state) : null)
+  const billingDaily = deps.billingDaily ?? (deps.run === undefined ? (now: Date) => runBillingDaily(now) : null)
   const cleanup = deps.cleanup ?? (() => cleanupRound())
   const record = deps.record ?? recordSchedulerRun
   let busy = false
   let calendarBusy = false
+  let billingBusy = false
+  const billingState = newBillingRoundState()
   let cleaning = false
   let retaining = false
   let lastCleanup = Number.NEGATIVE_INFINITY
@@ -108,6 +117,27 @@ export function startScheduler(deps: Deps = {}): { stop: () => void } {
     }
   }
 
+  /**
+   * Cobrança: a rodada (portões de 5 e 30 min) e, depois, a conciliação diária. Só grava execução quando a rodada mexeu em algo
+   * (ou falhou); a conciliação diária já tem a linha gravada pelo próprio portão, então só falha vai para o registro. Nunca duas
+   * ao mesmo tempo e sem segurar os avisos.
+   */
+  const billingRoundTask = async (): Promise<void> => {
+    if (billingBusy) return
+    billingBusy = true
+    try {
+      if (billing !== null) {
+        await timed('billing', 'cobrança', () => billing(new Date(), billingState), (r) => {
+          const n = r as Record<string, unknown>
+          return ['reprocessados', 'pendentes', 'webhook'].some((k) => typeof n[k] === 'number' && n[k] > 0)
+        })
+      }
+      if (billingDaily !== null) await timed('billing_daily', 'conciliação da cobrança', () => billingDaily(new Date()), () => false)
+    } finally {
+      billingBusy = false
+    }
+  }
+
   const tick = async (): Promise<void> => {
     if (busy) return
     busy = true
@@ -115,6 +145,7 @@ export function startScheduler(deps: Deps = {}): { stop: () => void } {
       await timed('notifications', 'rodada de envio', run)
       // A agenda do Google roda por conta própria: um Google lento nunca segura os avisos nem a varredura.
       if (calendar !== null) void calendarRound(calendar)
+      if (billing !== null || billingDaily !== null) void billingRoundTask()
       // Só grava execução quando a varredura conferiu ou venceu algo, ou falhou (1.440 linhas por dia seriam ruído).
       if (sweep !== null) {
         await timed('store', 'varredura da loja', sweep, (r) => {

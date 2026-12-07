@@ -34,6 +34,8 @@ const LABELS: Readonly<Record<string, string>> = {
   ajustados: 'ajustados',
   pendentes: 'pendentes',
   webhook: 'webhook',
+  reservas: 'reservas',
+  cancelamentos: 'cancelamentos',
 }
 
 function isCount(v: unknown): v is number {

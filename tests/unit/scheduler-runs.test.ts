@@ -40,3 +40,11 @@ describe('summarize da retenção', () => {
     expect(summarize({ avisos: 3, auditoria: 1 })).toBe('avisos 3, auditoria 1')
   })
 })
+
+describe('summarize da cobrança', () => {
+  test('rotula a conciliação diária', () => {
+    expect(summarize({ conferidos: 4, importados: 1, ajustados: 2, pendentes: 0, reprocessados: 3, reservas: 1, cancelamentos: 1 })).toBe(
+      'conferidos 4, importados 1, ajustados 2, pendentes 0, reprocessados 3, reservas 1, cancelamentos 1',
+    )
+  })
+})

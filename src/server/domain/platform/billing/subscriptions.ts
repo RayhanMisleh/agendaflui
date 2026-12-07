@@ -141,7 +141,7 @@ async function reserve(actor: PlatformAdminActor, business: Business, i: { value
   }
 }
 
-async function dropReservation(id: string): Promise<void> {
+export async function dropReservation(id: string): Promise<void> {
   try {
     await prisma.billingSubscription.deleteMany({ where: { id, status: 'CREATING' } })
   } catch (err) {
@@ -231,6 +231,48 @@ async function fillPaymentCodes(creds: AsaasCreds, subscriptionId: string): Prom
   }
 }
 
+/** Passa a reserva `CREATING` para `ACTIVE` com o id do Asaas (sob a trava `billing` de quem chama). `false`: a reserva já não está `CREATING`. */
+async function markReservationActive(tx: Tx, reservationId: string, asaasSubscriptionId: string): Promise<boolean> {
+  const r = await tx.billingSubscription.updateMany({
+    where: { id: reservationId, status: 'CREATING' },
+    data: { status: 'ACTIVE', asaasSubscriptionId, version: { increment: 1 } },
+  })
+  return r.count === 1
+}
+
+/** Leva os meses da assinatura pelo caminho único de `sync.ts` (com o ajuste de dia útil) e preenche PIX e linha digitável. */
+export async function importSubscriptionMonths(creds: AsaasCreds, subscriptionId: string, asaasSubscriptionId: string): Promise<void> {
+  for (const p of await integrations().asaas.listSubscriptionPayments(creds, asaasSubscriptionId)) {
+    await applyPayment(p.id, { creds, eventType: 'ACTIVATION' })
+  }
+  await fillPaymentCodes(creds, subscriptionId)
+}
+
+/**
+ * Rotina diária: a reserva `CREATING` cujo POST o Asaas executou (a resposta se perdeu) vira `ACTIVE` com o id achado pelo
+ * `externalReference`, auditada como ação do sistema. `false`: a reserva já foi resolvida por outro caminho.
+ */
+export async function recoverReservation(sub: BillingSubscription, asaasSubscriptionId: string): Promise<boolean> {
+  return prisma.$transaction(async (tx) => {
+    await lockKeyRaw(tx, sub.businessId, 'billing', sub.businessId)
+    if (!(await markReservationActive(tx, sub.id, asaasSubscriptionId))) return false
+    await tx.auditLog.create({
+      data: {
+        businessId: sub.businessId,
+        action: 'billing.subscription_created',
+        targetType: 'billing_subscription',
+        targetId: sub.id,
+        actorType: 'SYSTEM',
+        actorId: null,
+        actorName: 'Sistema',
+        onBehalf: false,
+        metadata: { valueCents: sub.valueCents, method: sub.method, recovered: true },
+      },
+    })
+    return true
+  })
+}
+
 /**
  * Customer e `POST /subscriptions`. A reserva só é apagada quando sabemos que nada foi criado (falha antes do POST, recusa ou
  * revogação). Resultado incerto do POST: a linha `CREATING` fica, e a rotina diária a resolve pelo `externalReference`.
@@ -285,11 +327,7 @@ export async function activateSubscription(
     await prisma.$transaction(async (tx) => {
       await requireActiveAdmin(tx, actor)
       await lockKeyRaw(tx, businessId, 'billing', businessId)
-      const r = await tx.billingSubscription.updateMany({
-        where: { id: reservation.id, status: 'CREATING' },
-        data: { status: 'ACTIVE', asaasSubscriptionId: remote.id, version: { increment: 1 } },
-      })
-      if (r.count !== 1) throw new Error('billing_reservation_lost')
+      if (!(await markReservationActive(tx, reservation.id, remote.id))) throw new Error('billing_reservation_lost')
       await auditPlatform(tx, actor, {
         businessId,
         action: 'billing.subscription_created',
@@ -304,10 +342,7 @@ export async function activateSubscription(
   }
 
   try {
-    for (const p of await integrations().asaas.listSubscriptionPayments(creds, remote.id)) {
-      await applyPayment(p.id, { creds, eventType: 'ACTIVATION' })
-    }
-    await fillPaymentCodes(creds, reservation.id)
+    await importSubscriptionMonths(creds, reservation.id, remote.id)
   } catch (err) {
     // A assinatura já existe e está ativa: o que faltar entra pelo webhook e pela conciliação.
     console.warn(JSON.stringify({ level: 'warn', event: 'billing_activation_sync_failed', error: err instanceof Error ? err.name : 'unknown' }))

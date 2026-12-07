@@ -150,9 +150,9 @@ async function dispatch(type: string, paymentId: string | null, subscriptionId: 
 /**
  * Reprocessa os eventos não processados (mais de 2 minutos, menos de 8 tentativas), do mais antigo ao mais novo. É a rede de
  * segurança do `after()` do webhook e dos eventos que ficaram pendentes. A idade é medida no início do lote; cada evento lê o
- * relógio de novo antes da própria consulta ao Asaas.
+ * relógio de novo antes da própria consulta ao Asaas. `stop` (teto de tempo da rodada) interrompe o lote; o resto fica para a próxima.
  */
-export async function processPendingEvents(clock: Clock = systemClock, o: { limit?: number } = {}): Promise<{ reprocessados: number; pendentes: number }> {
+export async function processPendingEvents(clock: Clock = systemClock, o: { limit?: number; stop?: () => boolean } = {}): Promise<{ reprocessados: number; pendentes: number }> {
   const rows = await prisma.billingEvent.findMany({
     where: { processedAt: null, attempts: { lt: MAX_ATTEMPTS }, receivedAt: { lt: addMinutes(clock(), -MIN_AGE_MINUTES) } },
     orderBy: { receivedAt: 'asc' },
@@ -162,6 +162,7 @@ export async function processPendingEvents(clock: Clock = systemClock, o: { limi
   let reprocessados = 0
   let pendentes = 0
   for (const { id } of rows) {
+    if (o.stop?.() === true) break
     if ((await processEvent(id, clock)) === 'pending') pendentes++
     else reprocessados++
   }
