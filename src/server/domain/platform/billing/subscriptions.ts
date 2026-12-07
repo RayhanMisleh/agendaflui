@@ -35,7 +35,9 @@ const MSG_GATEWAY = 'Não foi possível falar com o Asaas agora. Tente de novo e
 const MSG_NAO_CONECTADO = 'O Asaas não está conectado.'
 const MSG_JA_ATIVA = 'Esta conta já tem uma mensalidade ativa ou sendo criada.'
 const MSG_DOCUMENTO = 'Informe um CPF ou CNPJ válido.'
-const MSG_DOCUMENTO_ALFA = 'O Asaas ainda não aceita CNPJ com letras. Use outro documento da conta.'
+const MSG_JA_ATIVA_PENDENTE = 'Esta conta tem uma mensalidade com cancelamento pendente no Asaas. Espere a rotina diária concluir o cancelamento.'
+const MSG_DOCUMENTO_ALFA = 'O Asaas ainda não aceita CNPJ com letras. Troque o documento no formulário de dados do Resumo da conta (o campo desta tela é ignorado quando a conta já tem documento).'
+const MSG_NAO_CONFIRMADO = 'O Asaas não confirmou a criação. Confira em alguns minutos: a rotina diária termina ou libera a ativação.'
 const MSG_CONFLITO = 'Outra pessoa alterou esta mensalidade enquanto você editava. Recarregue a página e refaça a alteração.'
 
 const valueSchema = z.number('Informe o valor.').int('Informe o valor.').min(1, 'O valor precisa ser maior que zero.').max(MAX_VALUE_CENTS, 'Valor alto demais.')
@@ -115,8 +117,10 @@ async function reserve(actor: PlatformAdminActor, business: Business, i: { value
     return await prisma.$transaction(async (tx) => {
       await requireActiveAdmin(tx, actor)
       await lockKeyRaw(tx, business.id, 'billing', business.id)
-      const open = await tx.billingSubscription.findFirst({ where: { businessId: business.id, status: { in: ['CREATING', 'ACTIVE'] } }, select: { id: true } })
-      if (open !== null) throw new DomainError('conflict', MSG_JA_ATIVA, { reason: 'billing_already_active' })
+      const current = await tx.business.findUnique({ where: { id: business.id }, select: { status: true } })
+      if (current?.status !== 'ACTIVE') throw invalidState('Só uma conta ativa pode ter mensalidade.')
+      const open = await tx.billingSubscription.findFirst({ where: { businessId: business.id, status: { in: ['CREATING', 'ACTIVE', 'CANCEL_FAILED'] } }, select: { status: true } })
+      if (open !== null) throw new DomainError('conflict', open.status === 'CANCEL_FAILED' ? MSG_JA_ATIVA_PENDENTE : MSG_JA_ATIVA, { reason: 'billing_already_active' })
       const settings = await tx.billingSettings.findUnique({ where: { id: 1 }, select: { fineBp: true, interestMonthBp: true } })
       return tx.billingSubscription.create({
         data: {
@@ -167,7 +171,10 @@ async function ensureCustomer(creds: AsaasCreds, business: Business, document: s
   return id
 }
 
-/** `POST /subscriptions` uma vez só; sem resposta, procura a assinatura pelo `externalReference` antes de desistir. */
+/** O `POST /subscriptions` pode ter criado a assinatura e a busca não a confirmou: a reserva não pode ser apagada. */
+class CreationUnconfirmed extends Error {}
+
+/** `POST /subscriptions` uma vez só; sem resposta, procura a assinatura pelo `externalReference`. Sem achar (ou com a busca falhando), `CreationUnconfirmed`. */
 async function createInAsaas(creds: AsaasCreds, reservation: BillingSubscription, customerId: string, business: Business): Promise<AsaasSubscription> {
   const asaas = integrations().asaas
   try {
@@ -183,8 +190,13 @@ async function createInAsaas(creds: AsaasCreds, reservation: BillingSubscription
     })
   } catch (err) {
     if (!mayHaveBeenCreated(err)) throw err
-    const found = await asaas.findSubscriptionByReference(creds, reservation.id)
-    if (found === null) throw err
+    let found: AsaasSubscription | null
+    try {
+      found = await asaas.findSubscriptionByReference(creds, reservation.id)
+    } catch {
+      throw new CreationUnconfirmed()
+    }
+    if (found === null) throw new CreationUnconfirmed()
     return found
   }
 }
@@ -219,13 +231,17 @@ async function fillPaymentCodes(creds: AsaasCreds, subscriptionId: string): Prom
   }
 }
 
-/** Customer e `POST /subscriptions`; qualquer falha apaga a reserva (nada ficou criado no Asaas) e vira erro de domínio. */
+/**
+ * Customer e `POST /subscriptions`. A reserva só é apagada quando sabemos que nada foi criado (falha antes do POST, recusa ou
+ * revogação). Resultado incerto do POST: a linha `CREATING` fica, e a rotina diária a resolve pelo `externalReference`.
+ */
 async function createWithCustomer(creds: AsaasCreds, reservation: BillingSubscription, business: Business, document: string): Promise<AsaasSubscription> {
   try {
     const settings = await prisma.billingSettings.findUnique({ where: { id: 1 }, select: { asaasNotifies: true } })
     const customerId = await ensureCustomer(creds, business, document, !(settings?.asaasNotifies ?? false))
     return await createInAsaas(creds, reservation, customerId, business)
   } catch (err) {
+    if (err instanceof CreationUnconfirmed) throw new DomainError('conflict', MSG_NAO_CONFIRMADO, { reason: 'billing_gateway' })
     await dropReservation(reservation.id)
     return fromGateway(err)
   }
@@ -321,6 +337,14 @@ export async function changeSubscriptionValue(
   if (sub.status !== 'ACTIVE' || sub.asaasSubscriptionId === null) throw invalidState('Só uma mensalidade ativa pode mudar de valor.')
   if (sub.version !== i.version) throw conflito()
   const asaasId = sub.asaasSubscriptionId
+  // Confere versão e status sob a trava antes de chamar o Asaas: o que está velho falha sem tocar nele.
+  await prisma.$transaction(async (tx) => {
+    await requireActiveAdmin(tx, actor)
+    await lockKeyRaw(tx, sub.businessId, 'billing', sub.businessId)
+    const fresh = await tx.billingSubscription.findUnique({ where: { id: sub.id }, select: { status: true, version: true } })
+    if (fresh?.status !== 'ACTIVE') throw invalidState('Só uma mensalidade ativa pode mudar de valor.')
+    if (fresh.version !== i.version) throw conflito()
+  })
   try {
     await integrations().asaas.updateSubscription(creds, asaasId, { valueCents: i.valueCents, updatePendingPayments: i.applyToOpen })
   } catch (err) {
@@ -329,7 +353,7 @@ export async function changeSubscriptionValue(
   const eventIds = await prisma.$transaction(async (tx) => {
     await requireActiveAdmin(tx, actor)
     await lockKeyRaw(tx, sub.businessId, 'billing', sub.businessId)
-    const r = await tx.billingSubscription.updateMany({ where: { id: sub.id, status: 'ACTIVE' }, data: { valueCents: i.valueCents, version: { increment: 1 } } })
+    const r = await tx.billingSubscription.updateMany({ where: { id: sub.id, status: 'ACTIVE', version: i.version }, data: { valueCents: i.valueCents, version: { increment: 1 } } })
     if (r.count !== 1) throw conflito()
     await auditPlatform(tx, actor, {
       businessId: sub.businessId,
@@ -345,7 +369,14 @@ export async function changeSubscriptionValue(
     }
     return ids
   })
-  for (const id of eventIds) await processEvent(id, () => now)
+  // Os dois lados já mudaram: um erro aqui não vai ao admin; os eventos seguem pendentes e o processador os retoma.
+  for (const id of eventIds) {
+    try {
+      await processEvent(id, () => now)
+    } catch (err) {
+      console.warn(JSON.stringify({ level: 'warn', event: 'billing_value_change_events_failed', error: err instanceof Error ? err.name : 'unknown' }))
+    }
+  }
 }
 
 /** `DELETE` da assinatura e de cada mês em aberto no Asaas; "já excluído" conta como feito. `false`: o Asaas não confirmou. */
@@ -376,10 +407,11 @@ async function recordCancel(who: Author, sub: BillingSubscription, ok: boolean, 
   await prisma.$transaction(async (tx) => {
     if (who.actor !== null) await requireActiveAdmin(tx, who.actor)
     await lockKeyRaw(tx, sub.businessId, 'billing', sub.businessId)
-    await tx.billingSubscription.updateMany({
+    const r = await tx.billingSubscription.updateMany({
       where: { id: sub.id, status: { in: ['ACTIVE', 'CANCEL_FAILED'] } },
       data: { status, ...(ok ? { canceledAt: now } : {}), version: { increment: 1 } },
     })
+    if (r.count !== 1) throw conflito()
     if (ok) {
       await tx.billingPayment.updateMany({ where: { subscriptionId: sub.id, status: { in: [...OPEN_STATUSES] } }, data: { status: 'CANCELED', version: { increment: 1 } } })
     }
@@ -438,9 +470,13 @@ export async function retryFailedCancellations(now: Date): Promise<number> {
   let done = 0
   for (const sub of rows) {
     if (sub.asaasSubscriptionId === null) continue
-    if (await closeInAsaas(creds, sub)) {
-      await recordCancel({ actor: null }, sub, true, now)
-      done++
+    try {
+      if (await closeInAsaas(creds, sub)) {
+        await recordCancel({ actor: null }, sub, true, now)
+        done++
+      }
+    } catch (err) {
+      console.error(JSON.stringify({ level: 'error', event: 'billing_cancel_retry_failed', error: err instanceof Error ? err.name : 'unknown' }))
     }
   }
   return done

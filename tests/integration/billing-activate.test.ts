@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Actor } from '@/server/auth/actor'
 import { prisma } from '@/server/db/client'
 import { processEvent, processPendingEvents, storeWebhookEvent } from '@/server/domain/platform/billing/events'
@@ -150,6 +150,7 @@ describe('ativar', () => {
     expect((await domainError(activateSubscription(admin, b.id, entrada({ document: CNPJ_ALFA, businessVersion: b.version }), NOW))).reason).toBe('billing_document')
     const c = await makeBusiness({ document: CNPJ_ALFA })
     expect((await domainError(activateSubscription(admin, c.id, entrada(), NOW))).reason).toBe('billing_document')
+    expect((await domainError(activateSubscription(admin, c.id, entrada(), NOW))).fields?.document).toContain('Resumo')
     expect(fake.calls).toHaveLength(0)
   })
 
@@ -199,11 +200,52 @@ describe('ativar', () => {
     expect(fake.subscriptions.size).toBe(1)
   })
 
-  test('POST perdido e assinatura inexistente: reserva apagada e erro do Asaas', async () => {
+  test('POST sem resposta e assinatura não encontrada: a reserva fica CREATING e nova ativação é recusada', async () => {
     const b = await makeBusiness({ document: CPF })
-    fake.failNext('createSubscription', new IntegrationError('unavailable', 'fora do ar'))
+    fake.failNext('createSubscription', new IntegrationError('timeout', 'sem resposta'))
     const e = await domainError(activateSubscription(admin, b.id, entrada(), NOW))
     expect(e.reason).toBe('billing_gateway')
+    expect(e.message).toContain('não confirmou')
+    expect((await subs(b.id)).map((x) => x.status)).toEqual(['CREATING'])
+    expect((await domainError(activateSubscription(admin, b.id, entrada(), NOW))).reason).toBe('billing_already_active')
+    expect(chamadas('createSubscription')).toHaveLength(1)
+  })
+
+  test('POST sem resposta e a busca também falha: a reserva fica CREATING', async () => {
+    const b = await makeBusiness({ document: CPF })
+    fake.failNext('createSubscription', new IntegrationError('unavailable', 'fora do ar'))
+    fake.failNext('findSubscriptionByReference', new IntegrationError('unavailable', 'fora do ar'))
+    const e = await domainError(activateSubscription(admin, b.id, entrada(), NOW))
+    expect(e.reason).toBe('billing_gateway')
+    expect((await subs(b.id)).map((x) => x.status)).toEqual(['CREATING'])
+    expect((await domainError(activateSubscription(admin, b.id, entrada(), NOW))).reason).toBe('billing_already_active')
+    expect(chamadas('createSubscription')).toHaveLength(1)
+  })
+
+  test('CANCEL_FAILED bloqueia nova ativação da loja', async () => {
+    const b = await makeBusiness({ document: CPF })
+    await prisma.billingSubscription.create({
+      data: { businessId: b.id, status: 'CANCEL_FAILED', asaasSubscriptionId: 'sub_x', valueCents: 9900, firstDueDate: new Date('2026-12-10T00:00:00Z'), method: 'PIX', createdById: adminId },
+    })
+    const e = await domainError(activateSubscription(admin, b.id, entrada(), NOW))
+    expect(e.reason).toBe('billing_already_active')
+    expect(e.message).toContain('cancelamento')
+    expect(chamadas('createSubscription')).toHaveLength(0)
+  })
+
+  test('loja suspensa entre a leitura e a reserva: recusada sem chamar o Asaas', async () => {
+    const b = await makeBusiness({ document: CPF })
+    // A leitura do formulário já passou; o admin que suspende vence a corrida pela trava.
+    const real = prisma.business.findUnique.bind(prisma.business) as unknown as (a: unknown) => Promise<unknown>
+    const spy = vi.spyOn(prisma.business, 'findUnique').mockImplementationOnce((async (args: unknown) => {
+      const x = await real(args)
+      await prisma.business.update({ where: { id: b.id }, data: { status: 'SUSPENDED' } })
+      return x
+    }) as unknown as typeof prisma.business.findUnique)
+    const e = await domainError(activateSubscription(admin, b.id, entrada(), NOW))
+    spy.mockRestore()
+    expect(e.reason).toBe('billing_invalid_state')
+    expect(fake.calls).toHaveLength(0)
     expect(await subs(b.id)).toHaveLength(0)
   })
 
@@ -331,6 +373,35 @@ describe('alterar valor', () => {
     expect((await domainError(changeSubscriptionValue(admin, sub.id, { valueCents: 1000, applyToOpen: false, version: sub.version }, NOW))).reason).toBe('billing_invalid_state')
   })
 
+  test('segunda alteração com a versão antiga: stale_version, sem PUT no Asaas', async () => {
+    const c = await cenaCobranca()
+    const sub = await prisma.billingSubscription.findUniqueOrThrow({ where: { id: c.subscriptionId } })
+    await changeSubscriptionValue(admin, sub.id, { valueCents: 12900, applyToOpen: false, version: sub.version }, NOW)
+    expect((await domainError(changeSubscriptionValue(admin, sub.id, { valueCents: 15000, applyToOpen: false, version: sub.version }, NOW))).reason).toBe('stale_version')
+    expect(c.fake.calls.filter((x) => x.op === 'updateSubscription')).toHaveLength(1)
+    expect((await prisma.billingSubscription.findUniqueOrThrow({ where: { id: sub.id } })).valueCents).toBe(12900)
+  })
+
+  test('alteração concorrente depois do PUT: a gravação confere a versão', async () => {
+    const c = await cenaCobranca()
+    const sub = await prisma.billingSubscription.findUniqueOrThrow({ where: { id: c.subscriptionId } })
+    const orig = c.fake.updateSubscription.bind(c.fake)
+    c.fake.updateSubscription = async (...a) => {
+      await prisma.billingSubscription.update({ where: { id: sub.id }, data: { version: { increment: 1 } } })
+      return orig(...a)
+    }
+    expect((await domainError(changeSubscriptionValue(admin, sub.id, { valueCents: 12900, applyToOpen: false, version: sub.version }, NOW))).reason).toBe('stale_version')
+    expect((await prisma.billingSubscription.findUniqueOrThrow({ where: { id: sub.id } })).valueCents).toBe(9900)
+  })
+
+  test('falha ao processar os eventos sintéticos não vira erro para o admin', async () => {
+    const c = await cenaCobranca()
+    const sub = await prisma.billingSubscription.findUniqueOrThrow({ where: { id: c.subscriptionId } })
+    c.fake.failNext('getSubscription', new IntegrationError('unavailable', 'fora do ar'))
+    await changeSubscriptionValue(admin, sub.id, { valueCents: 12900, applyToOpen: false, version: sub.version }, NOW)
+    expect((await prisma.billingSubscription.findUniqueOrThrow({ where: { id: sub.id } })).valueCents).toBe(12900)
+  })
+
   test('Asaas recusa o valor: erro no campo e nada muda', async () => {
     const c = await cenaCobranca()
     const sub = await prisma.billingSubscription.findUniqueOrThrow({ where: { id: c.subscriptionId } })
@@ -383,6 +454,41 @@ describe('cancelar', () => {
     expect(await retryFailedCancellations(NOW)).toBe(0)
     const log = await prisma.auditLog.findFirstOrThrow({ where: { action: 'billing.subscription_canceled' } })
     expect(log.actorType).toBe('SYSTEM')
+  })
+
+  test('cancelamento que perde a corrida pela versão: stale_version e sem auditoria', async () => {
+    const c = await cenaCobranca()
+    const sub = await prisma.billingSubscription.findUniqueOrThrow({ where: { id: c.subscriptionId } })
+    const orig = c.fake.deleteSubscription.bind(c.fake)
+    c.fake.deleteSubscription = async (...a) => {
+      await prisma.billingSubscription.update({ where: { id: sub.id }, data: { status: 'CANCELED' } })
+      return orig(...a)
+    }
+    expect((await domainError(cancelSubscription(admin, sub.id, { version: sub.version }, NOW))).reason).toBe('stale_version')
+    expect(await prisma.auditLog.count({ where: { action: { in: ['billing.subscription_canceled', 'billing.subscription_cancel_failed'] } } })).toBe(0)
+  })
+
+  test('a conciliação segue adiante quando uma linha falha', async () => {
+    const c = await cenaCobranca()
+    const outra = await makeBusiness()
+    const a = await prisma.billingSubscription.update({ where: { id: c.subscriptionId }, data: { status: 'CANCEL_FAILED' } })
+    const b = await prisma.billingSubscription.create({
+      data: { businessId: outra.id, status: 'CANCEL_FAILED', asaasSubscriptionId: 'sub_outra', valueCents: 9900, firstDueDate: new Date('2026-12-10T00:00:00Z'), method: 'PIX', createdById: adminId },
+    })
+    // Falha inesperada (não do Asaas) na primeira linha: a segunda ainda é tentada.
+    const orig = c.fake.deleteSubscription.bind(c.fake)
+    let primeira = true
+    c.fake.deleteSubscription = async (...args) => {
+      if (primeira) {
+        primeira = false
+        throw new Error('boom')
+      }
+      return orig(...args)
+    }
+    c.fake.subscriptions.set('sub_outra', { id: 'sub_outra', customerId: 'x', status: 'ACTIVE', deleted: false, valueCents: 9900, nextDueDate: '2026-12-10', billingType: 'PIX', externalReference: b.id })
+    expect(await retryFailedCancellations(NOW)).toBe(1)
+    const estados = await prisma.billingSubscription.findMany({ where: { id: { in: [a.id, b.id] } }, orderBy: { createdAt: 'asc' } })
+    expect(estados.map((x) => x.status).sort()).toEqual(['CANCELED', 'CANCEL_FAILED'])
   })
 
   test('versão velha e assinatura já cancelada são recusadas', async () => {
