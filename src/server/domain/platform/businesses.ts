@@ -6,11 +6,12 @@ import { issueInvite, INVITE_TTL_DAYS } from '@/server/auth/invites'
 import { personState } from '@/server/auth/person'
 import { requireActiveAdmin } from '@/server/auth/platform-actor'
 import { prisma } from '@/server/db/client'
+import { lockKeyRaw } from '@/server/db/tenant'
 import { Prisma } from '@/server/db/generated/client'
 import type { BusinessStatus } from '@/server/db/generated/client'
 import { normalizeEmail, normalizePhone, searchKey } from '@/server/domain/customers/contact'
 import { DomainError, isUniqueViolation, orNotFound, parse, z, zodFields } from '@/server/domain/errors'
-import { cancelSubscription } from '@/server/domain/platform/billing/subscriptions'
+import { cancelSubscriptionForArchive } from '@/server/domain/platform/billing/subscriptions'
 import { exigirSemOutraLoja, marcarEnvio, outraLoja, violouUmaLoja } from '@/server/domain/platform/access-core'
 import { getEmailChannel } from '@/server/notifications/channels'
 import { isSafeRecipient, maskEmail } from '@/server/notifications/channels/types'
@@ -582,8 +583,10 @@ async function cancelarMensalidade(actor: PlatformAdminActor, businessId: string
   for (const sub of abertas) {
     let cancelada = false
     try {
-      cancelada = (await cancelSubscription(actor, sub.id, { version: sub.version }, now)).status === 'CANCELED'
+      cancelada = (await cancelSubscriptionForArchive(actor, sub.id, { version: sub.version }, now)).status === 'CANCELED'
     } catch (err) {
+      // Erro do domínio (sem permissão, Asaas desconectado, versão velha) chega ao admin como é; só falha do gateway vira billing_gateway.
+      if (err instanceof DomainError) throw err
       console.warn(JSON.stringify({ level: 'warn', event: 'billing_archive_cancel_failed', error: err instanceof Error ? err.name : 'unknown' }))
     }
     if (!cancelada) {
@@ -623,6 +626,12 @@ export async function setBusinessStatus(
   if (to === 'ARCHIVED') await cancelarMensalidade(actor, id, now)
   await prisma.$transaction(async (tx) => {
     await requireActiveAdmin(tx, actor)
+    if (to === 'ARCHIVED') {
+      // Uma mensalidade que nasceu depois do cancelamento (ou que ele não fechou) não pode ficar numa conta arquivada.
+      await lockKeyRaw(tx, id, 'billing', id)
+      const aberta = await tx.billingSubscription.count({ where: { businessId: id, status: { in: ['CREATING', 'ACTIVE', 'CANCEL_FAILED'] } } })
+      if (aberta > 0) throw new DomainError('conflict', 'Há mensalidade aberta; tente de novo.', { reason: 'billing_invalid_state' })
+    }
     const r = await tx.business.updateMany({ where: { id, status: from }, data: { status: to, version: { increment: 1 } } })
     if (r.count !== 1) throw invalida()
     if (from === 'ACTIVE' || to === 'ARCHIVED') {

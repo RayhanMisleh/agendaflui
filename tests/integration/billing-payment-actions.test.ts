@@ -211,3 +211,15 @@ describe('versão, Asaas e permissões', () => {
     expect((await domainError(cancelPayment(intruso, c.paymentId, { version: 1 }, NOW))).code).toBe('forbidden')
   })
 })
+
+describe('depois do Asaas nada vira erro para o admin', () => {
+  test('admin desativado entre a chamada e a gravação: a ação volta sem erro', async () => {
+    const orig = c.fake.receiveInCash.bind(c.fake)
+    c.fake.receiveInCash = async (...a) => {
+      await prisma.platformAdmin.update({ where: { id: adminId }, data: { active: false } })
+      return orig(...a)
+    }
+    await expect(receivePaymentInCash(admin, c.paymentId, { paymentDate: '2026-12-07', valueCents: 9900, ...(await v()) }, NOW)).resolves.toBeUndefined()
+    expect(chamadas('receiveInCash')).toHaveLength(1)
+  })
+})

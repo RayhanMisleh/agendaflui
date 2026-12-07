@@ -8,7 +8,8 @@ import { auditPlatform } from '@/server/domain/audit'
 import { DomainError, parse, z } from '@/server/domain/errors'
 import { dbDateToLocal, todayIn } from '@/server/time'
 import { dueReminder } from './reminders'
-import { isPaid } from './status'
+import { invalidState } from './subscriptions'
+import { isPaid, OPEN_STATUSES } from './status'
 import { reminderSteps } from './sync'
 
 /*
@@ -41,6 +42,9 @@ export async function markReminder(
     await lockKeyRaw(tx, found.businessId, 'billing', found.businessId)
     const payment = await tx.billingPayment.findUnique({ where: { id: paymentId } })
     if (payment === null) throw new DomainError('not_found', 'Mensalidade não encontrada.')
+    // A etapa por tempo só vale para mês em aberto e "pago" só para mês pago; etapa futura de mês em aberto pode (mensagem avulsa).
+    const fits = i.step === 'PAID' ? isPaid(payment.status) : OPEN_STATUSES.includes(payment.status)
+    if (!fits) throw invalidState(i.step === 'PAID' ? 'A etapa de agradecimento só vale para uma mensalidade paga.' : 'Esta etapa só vale para uma mensalidade em aberto.')
     const done = (await tx.billingReminder.findMany({ where: { paymentId }, select: { step: true } })).map((r) => r.step)
     if (done.includes(i.step)) return
     const settings = await tx.billingSettings.findUnique({ where: { id: 1 }, select: { reminderSteps: true } })

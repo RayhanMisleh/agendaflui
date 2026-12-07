@@ -19,6 +19,7 @@ import { domainError } from '../setup/expect'
 import { makeBusiness, makeMembership, makePlatformAdmin, makeUser } from '../setup/factories'
 import { fakeMail } from '../setup/mail'
 import { cenaCobranca } from '../setup/billing'
+import { retryFailedCancellations } from '@/server/domain/platform/billing/subscriptions'
 import { IntegrationError, setIntegrationsForTests } from '@/server/integrations'
 
 type PlatformAdminActor = Extract<Actor, { kind: 'platform_admin' }>
@@ -534,13 +535,39 @@ describe('setBusinessStatus', () => {
       expect(c.fake.calls.filter((x) => x.op === 'deleteSubscription')).toHaveLength(1)
     })
 
-    test('falha do Asaas: erro billing_gateway e a conta continua ACTIVE', async () => {
+    test('falha do DELETE da assinatura: billing_gateway, conta e assinatura continuam ACTIVE e a conciliação não cancela', async () => {
       const c = await cenaCobranca()
       c.fake.failNext('deleteSubscription', new IntegrationError('unavailable', 'fora do ar'))
       const e = await domainError(setBusinessStatus(actor, c.business.id, 'ARCHIVED', { confirmName: c.business.name }))
       expect(e.reason).toBe('billing_gateway')
       expect((await prisma.business.findUniqueOrThrow({ where: { id: c.business.id } })).status).toBe('ACTIVE')
+      expect((await prisma.billingSubscription.findUniqueOrThrow({ where: { id: c.subscriptionId } })).status).toBe('ACTIVE')
+      const antes = c.fake.calls.length
+      expect(await retryFailedCancellations(new Date())).toBe(0)
+      expect(c.fake.calls).toHaveLength(antes)
+    })
+
+    test('assinatura apagada mas mês que falha: CANCEL_FAILED, billing_gateway e a conta não arquiva', async () => {
+      const c = await cenaCobranca()
+      c.fake.failNext('deletePayment', new IntegrationError('unavailable', 'fora do ar'))
+      const e = await domainError(setBusinessStatus(actor, c.business.id, 'ARCHIVED', { confirmName: c.business.name }))
+      expect(e.reason).toBe('billing_gateway')
+      expect((await prisma.business.findUniqueOrThrow({ where: { id: c.business.id } })).status).toBe('ACTIVE')
       expect((await prisma.billingSubscription.findUniqueOrThrow({ where: { id: c.subscriptionId } })).status).toBe('CANCEL_FAILED')
+    })
+
+    test('mensalidade que aparece entre o cancelamento e a troca de situação impede arquivar', async () => {
+      const c = await cenaCobranca()
+      const orig = c.fake.deletePayment.bind(c.fake)
+      c.fake.deletePayment = async (...a) => {
+        await prisma.billingSubscription.create({
+          data: { businessId: c.business.id, status: 'CANCEL_FAILED', asaasSubscriptionId: 'sub_corrida', valueCents: 9900, firstDueDate: new Date('2026-12-10T00:00:00Z'), method: 'PIX' },
+        })
+        return orig(...a)
+      }
+      const e = await domainError(setBusinessStatus(actor, c.business.id, 'ARCHIVED', { confirmName: c.business.name }))
+      expect(e.reason).toBe('billing_invalid_state')
+      expect((await prisma.business.findUniqueOrThrow({ where: { id: c.business.id } })).status).toBe('ACTIVE')
     })
 
     test('CANCEL_FAILED tenta o cancelamento de novo e, dando certo, arquiva', async () => {
@@ -564,7 +591,7 @@ describe('setBusinessStatus', () => {
       const c = await cenaCobranca()
       await prisma.billingSettings.update({ where: { id: 1 }, data: { apiKeyEnc: null, apiKeyLast4: null } })
       const e = await domainError(setBusinessStatus(actor, c.business.id, 'ARCHIVED', { confirmName: c.business.name }))
-      expect(e.reason).toBe('billing_gateway')
+      expect(e.reason).toBe('billing_not_connected')
       expect((await prisma.business.findUniqueOrThrow({ where: { id: c.business.id } })).status).toBe('ACTIVE')
     })
 

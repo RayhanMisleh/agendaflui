@@ -304,9 +304,8 @@ export async function activateSubscription(
   }
 
   try {
-    const clock = (): Date => now
     for (const p of await integrations().asaas.listSubscriptionPayments(creds, remote.id)) {
-      await applyPayment(p.id, { creds, clock, eventType: 'ACTIVATION' })
+      await applyPayment(p.id, { creds, eventType: 'ACTIVATION' })
     }
     await fillPaymentCodes(creds, reservation.id)
   } catch (err) {
@@ -350,46 +349,62 @@ export async function changeSubscriptionValue(
   } catch (err) {
     return fromGateway(err)
   }
-  const eventIds = await prisma.$transaction(async (tx) => {
-    await requireActiveAdmin(tx, actor)
-    await lockKeyRaw(tx, sub.businessId, 'billing', sub.businessId)
-    const r = await tx.billingSubscription.updateMany({ where: { id: sub.id, status: 'ACTIVE', version: i.version }, data: { valueCents: i.valueCents, version: { increment: 1 } } })
-    if (r.count !== 1) throw conflito()
-    await auditPlatform(tx, actor, {
-      businessId: sub.businessId,
-      action: 'billing.subscription_value_changed',
-      targetType: 'billing_subscription',
-      targetId: sub.id,
-      metadata: { fromValueCents: sub.valueCents, toValueCents: i.valueCents, applyToOpen: i.applyToOpen },
+  // O Asaas já mudou: nada daqui para a frente vai ao admin (nem admin desativado nem versão que andou). O valor local se
+  // acerta pelo evento sintético, que lê a assinatura no Asaas; se nem a gravação der certo, a conciliação diária cobre.
+  let eventIds: string[] = []
+  try {
+    eventIds = await prisma.$transaction(async (tx) => {
+      await lockKeyRaw(tx, sub.businessId, 'billing', sub.businessId)
+      const r = await tx.billingSubscription.updateMany({ where: { id: sub.id, status: 'ACTIVE', version: i.version }, data: { valueCents: i.valueCents, version: { increment: 1 } } })
+      if (r.count !== 1) console.warn(JSON.stringify({ level: 'warn', event: 'billing_value_change_version_moved' }))
+      await auditPlatform(tx, actor, {
+        businessId: sub.businessId,
+        action: 'billing.subscription_value_changed',
+        targetType: 'billing_subscription',
+        targetId: sub.id,
+        metadata: { fromValueCents: sub.valueCents, toValueCents: i.valueCents, applyToOpen: i.applyToOpen },
+      })
+      const ids = [await recordSyntheticEvent(tx, { type: 'SUBSCRIPTION_UPDATED', subscriptionId: asaasId }, now)]
+      if (i.applyToOpen) {
+        const open = await tx.billingPayment.findMany({ where: { subscriptionId: sub.id, status: { in: [...OPEN_STATUSES] } }, select: { asaasPaymentId: true } })
+        for (const p of open) ids.push(await recordSyntheticEvent(tx, { type: 'PAYMENT_UPDATED', paymentId: p.asaasPaymentId }, now))
+      }
+      return ids
     })
-    const ids = [await recordSyntheticEvent(tx, { type: 'SUBSCRIPTION_UPDATED', subscriptionId: asaasId }, now)]
-    if (i.applyToOpen) {
-      const open = await tx.billingPayment.findMany({ where: { subscriptionId: sub.id, status: { in: [...OPEN_STATUSES] } }, select: { asaasPaymentId: true } })
-      for (const p of open) ids.push(await recordSyntheticEvent(tx, { type: 'PAYMENT_UPDATED', paymentId: p.asaasPaymentId }, now))
-    }
-    return ids
-  })
-  // Os dois lados já mudaram: um erro aqui não vai ao admin; os eventos seguem pendentes e o processador os retoma.
+  } catch (err) {
+    console.warn(JSON.stringify({ level: 'warn', event: 'billing_value_change_record_failed', error: err instanceof Error ? err.name : 'unknown' }))
+    return
+  }
   for (const id of eventIds) {
     try {
-      await processEvent(id, () => now)
+      await processEvent(id)
     } catch (err) {
       console.warn(JSON.stringify({ level: 'warn', event: 'billing_value_change_events_failed', error: err instanceof Error ? err.name : 'unknown' }))
     }
   }
 }
 
-/** `DELETE` da assinatura e de cada mês em aberto no Asaas; "já excluído" conta como feito. `false`: o Asaas não confirmou. */
-async function closeInAsaas(creds: AsaasCreds, sub: BillingSubscription): Promise<boolean> {
-  if (sub.asaasSubscriptionId === null) return true
+type CloseStage = 'done' | 'subscription_failed' | 'months_failed'
+
+/**
+ * `DELETE` da assinatura e de cada mês em aberto no Asaas; "já excluído" conta como feito. Diz onde parou: se a própria
+ * assinatura não foi apagada, nada mudou no Asaas; se só algum mês falhou, a assinatura já não existe lá.
+ */
+async function closeInAsaas(creds: AsaasCreds, sub: BillingSubscription): Promise<CloseStage> {
+  if (sub.asaasSubscriptionId === null) return 'done'
   try {
     await integrations().asaas.deleteSubscription(creds, sub.asaasSubscriptionId)
-    const open = await prisma.billingPayment.findMany({ where: { subscriptionId: sub.id, status: { in: [...OPEN_STATUSES] } }, select: { asaasPaymentId: true } })
-    for (const p of open) await integrations().asaas.deletePayment(creds, p.asaasPaymentId)
-    return true
   } catch (err) {
     if (!(err instanceof IntegrationError)) throw err
-    return false
+    return 'subscription_failed'
+  }
+  try {
+    const open = await prisma.billingPayment.findMany({ where: { subscriptionId: sub.id, status: { in: [...OPEN_STATUSES] } }, select: { asaasPaymentId: true } })
+    for (const p of open) await integrations().asaas.deletePayment(creds, p.asaasPaymentId)
+    return 'done'
+  } catch (err) {
+    if (!(err instanceof IntegrationError)) throw err
+    return 'months_failed'
   }
 }
 
@@ -401,11 +416,10 @@ async function auditCancel(tx: Tx, who: Author, sub: BillingSubscription, action
   await tx.auditLog.create({ data: { ...entry, actorType: 'SYSTEM', actorId: null, actorName: 'Sistema', onBehalf: false, metadata: {} } })
 }
 
-/** Grava o resultado do cancelamento sob a trava da loja: `CANCELED` (com os meses em aberto) ou `CANCEL_FAILED`. */
+/** Grava o resultado do cancelamento sob a trava da loja (o admin foi conferido antes da chamada ao Asaas): `CANCELED` (com os meses em aberto) ou `CANCEL_FAILED`. */
 async function recordCancel(who: Author, sub: BillingSubscription, ok: boolean, now: Date): Promise<'CANCELED' | 'CANCEL_FAILED'> {
   const status = ok ? 'CANCELED' : 'CANCEL_FAILED'
   await prisma.$transaction(async (tx) => {
-    if (who.actor !== null) await requireActiveAdmin(tx, who.actor)
     await lockKeyRaw(tx, sub.businessId, 'billing', sub.businessId)
     const r = await tx.billingSubscription.updateMany({
       where: { id: sub.id, status: { in: ['ACTIVE', 'CANCEL_FAILED'] } },
@@ -420,13 +434,13 @@ async function recordCancel(who: Author, sub: BillingSubscription, ok: boolean, 
   return status
 }
 
-/** Cancela a mensalidade (e os meses em aberto) no Asaas. Se o Asaas não confirmar, a linha fica `CANCEL_FAILED` e a conciliação tenta de novo. */
-export async function cancelSubscription(
+async function cancelCore(
   actor: PlatformAdminActor,
   subscriptionId: string,
   input: { version: number },
   now: Date,
-): Promise<{ status: 'CANCELED' | 'CANCEL_FAILED' }> {
+  keepOnSubscriptionFailure: boolean,
+): Promise<'CANCELED' | 'CANCEL_FAILED' | 'UNCHANGED'> {
   assertPlatformAdmin(actor)
   const i = parse(versionOnlySchema, input)
   await requireActiveAdmin(prisma, actor)
@@ -434,8 +448,41 @@ export async function cancelSubscription(
   const sub = await loadSubscription(subscriptionId)
   if ((sub.status !== 'ACTIVE' && sub.status !== 'CANCEL_FAILED') || sub.asaasSubscriptionId === null) throw invalidState('Esta mensalidade não pode ser cancelada.')
   if (sub.version !== i.version) throw conflito()
-  const ok = await closeInAsaas(creds, sub)
-  return { status: await recordCancel({ actor }, sub, ok, now) }
+  const stage = await closeInAsaas(creds, sub)
+  if (stage === 'subscription_failed' && keepOnSubscriptionFailure) return 'UNCHANGED'
+  const ok = stage === 'done'
+  // O Asaas já mudou: se a gravação local falhar, o admin não vê erro; a linha segue como estava e a conciliação refaz o cancelamento.
+  try {
+    return await recordCancel({ actor }, sub, ok, now)
+  } catch (err) {
+    console.warn(JSON.stringify({ level: 'warn', event: 'billing_cancel_record_failed', error: err instanceof Error ? err.name : 'unknown' }))
+    return ok ? 'CANCELED' : 'CANCEL_FAILED'
+  }
+}
+
+/** Cancela a mensalidade (e os meses em aberto) no Asaas. Se o Asaas não confirmar, a linha fica `CANCEL_FAILED` e a conciliação tenta de novo. */
+export async function cancelSubscription(
+  actor: PlatformAdminActor,
+  subscriptionId: string,
+  input: { version: number },
+  now: Date,
+): Promise<{ status: 'CANCELED' | 'CANCEL_FAILED' }> {
+  const status = await cancelCore(actor, subscriptionId, input, now, false)
+  return { status: status === 'UNCHANGED' ? 'CANCEL_FAILED' : status }
+}
+
+/**
+ * Cancelamento pedido pelo arquivamento da conta. Se o `DELETE` da própria assinatura falha, nada mudou no Asaas e a linha
+ * continua como estava (`UNCHANGED`): não vira `CANCEL_FAILED`, para a conciliação não cancelar sozinha a mensalidade de uma
+ * conta que continua ativa. Se a assinatura foi apagada e só algum mês falhou, vira `CANCEL_FAILED` (a conciliação só termina a limpeza).
+ */
+export async function cancelSubscriptionForArchive(
+  actor: PlatformAdminActor,
+  subscriptionId: string,
+  input: { version: number },
+  now: Date,
+): Promise<{ status: 'CANCELED' | 'CANCEL_FAILED' | 'UNCHANGED' }> {
+  return { status: await cancelCore(actor, subscriptionId, input, now, true) }
 }
 
 /** Pausa ou retoma os avisos da régua manual; a loja some de "Para cobrar hoje" enquanto pausada. `_now` só mantém a assinatura das ações do admin. */
@@ -471,7 +518,7 @@ export async function retryFailedCancellations(now: Date): Promise<number> {
   for (const sub of rows) {
     if (sub.asaasSubscriptionId === null) continue
     try {
-      if (await closeInAsaas(creds, sub)) {
+      if ((await closeInAsaas(creds, sub)) === 'done') {
         await recordCancel({ actor: null }, sub, true, now)
         done++
       }

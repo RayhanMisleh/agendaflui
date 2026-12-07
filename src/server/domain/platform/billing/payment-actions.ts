@@ -82,17 +82,17 @@ async function run(actor: PlatformAdminActor, paymentId: string, version: number
   } catch (err) {
     return fromGateway(err)
   }
-  const eventId = await prisma.$transaction(async (tx) => {
-    await requireActiveAdmin(tx, actor)
-    await lockKeyRaw(tx, first.businessId, 'billing', first.businessId)
-    await auditPlatform(tx, actor, { businessId: first.businessId, action: step.audit, targetType: 'billing_payment', targetId: first.id, metadata: step.metadata(first) })
-    return recordSyntheticEvent(tx, { type: step.event, paymentId: first.asaasPaymentId }, now)
-  })
-  // O Asaas já mudou: um erro daqui para a frente não vai ao admin; o evento fica pendente e o processador o retoma.
+  // O Asaas já mudou: nada daqui para a frente vai ao admin (o admin foi conferido antes da chamada). Se a gravação falhar, a
+  // conciliação diária traz o estado; se só o processamento falhar, o evento fica pendente e o processador o retoma.
   try {
-    await processEvent(eventId, () => now)
+    const eventId = await prisma.$transaction(async (tx) => {
+      await lockKeyRaw(tx, first.businessId, 'billing', first.businessId)
+      await auditPlatform(tx, actor, { businessId: first.businessId, action: step.audit, targetType: 'billing_payment', targetId: first.id, metadata: step.metadata(first) })
+      return recordSyntheticEvent(tx, { type: step.event, paymentId: first.asaasPaymentId }, now)
+    })
+    await processEvent(eventId)
   } catch (err) {
-    console.warn(JSON.stringify({ level: 'warn', event: 'billing_payment_action_apply_failed', error: err instanceof Error ? err.name : 'unknown' }))
+    console.warn(JSON.stringify({ level: 'warn', event: 'billing_payment_action_record_failed', error: err instanceof Error ? err.name : 'unknown' }))
   }
 }
 

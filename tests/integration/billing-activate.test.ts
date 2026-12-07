@@ -5,6 +5,7 @@ import { processEvent, processPendingEvents, storeWebhookEvent } from '@/server/
 import {
   activateSubscription,
   cancelSubscription,
+  cancelSubscriptionForArchive,
   changeSubscriptionValue,
   previewActivation,
   retryFailedCancellations,
@@ -382,18 +383,6 @@ describe('alterar valor', () => {
     expect((await prisma.billingSubscription.findUniqueOrThrow({ where: { id: sub.id } })).valueCents).toBe(12900)
   })
 
-  test('alteração concorrente depois do PUT: a gravação confere a versão', async () => {
-    const c = await cenaCobranca()
-    const sub = await prisma.billingSubscription.findUniqueOrThrow({ where: { id: c.subscriptionId } })
-    const orig = c.fake.updateSubscription.bind(c.fake)
-    c.fake.updateSubscription = async (...a) => {
-      await prisma.billingSubscription.update({ where: { id: sub.id }, data: { version: { increment: 1 } } })
-      return orig(...a)
-    }
-    expect((await domainError(changeSubscriptionValue(admin, sub.id, { valueCents: 12900, applyToOpen: false, version: sub.version }, NOW))).reason).toBe('stale_version')
-    expect((await prisma.billingSubscription.findUniqueOrThrow({ where: { id: sub.id } })).valueCents).toBe(9900)
-  })
-
   test('falha ao processar os eventos sintéticos não vira erro para o admin', async () => {
     const c = await cenaCobranca()
     const sub = await prisma.billingSubscription.findUniqueOrThrow({ where: { id: c.subscriptionId } })
@@ -456,7 +445,7 @@ describe('cancelar', () => {
     expect(log.actorType).toBe('SYSTEM')
   })
 
-  test('cancelamento que perde a corrida pela versão: stale_version e sem auditoria', async () => {
+  test('cancelamento cuja linha mudou depois do Asaas: sem erro para o admin e sem auditoria duplicada', async () => {
     const c = await cenaCobranca()
     const sub = await prisma.billingSubscription.findUniqueOrThrow({ where: { id: c.subscriptionId } })
     const orig = c.fake.deleteSubscription.bind(c.fake)
@@ -464,8 +453,62 @@ describe('cancelar', () => {
       await prisma.billingSubscription.update({ where: { id: sub.id }, data: { status: 'CANCELED' } })
       return orig(...a)
     }
-    expect((await domainError(cancelSubscription(admin, sub.id, { version: sub.version }, NOW))).reason).toBe('stale_version')
+    await expect(cancelSubscription(admin, sub.id, { version: sub.version }, NOW)).resolves.toEqual({ status: 'CANCELED' })
     expect(await prisma.auditLog.count({ where: { action: { in: ['billing.subscription_canceled', 'billing.subscription_cancel_failed'] } } })).toBe(0)
+  })
+
+  test('admin desativado entre o Asaas e a gravação: o cancelamento volta sem erro', async () => {
+    const c = await cenaCobranca()
+    const sub = await prisma.billingSubscription.findUniqueOrThrow({ where: { id: c.subscriptionId } })
+    const orig = c.fake.deleteSubscription.bind(c.fake)
+    c.fake.deleteSubscription = async (...a) => {
+      await prisma.platformAdmin.update({ where: { id: adminId }, data: { active: false } })
+      return orig(...a)
+    }
+    await expect(cancelSubscription(admin, sub.id, { version: sub.version }, NOW)).resolves.toEqual({ status: 'CANCELED' })
+    expect(c.fake.calls.filter((x) => x.op === 'deleteSubscription')).toHaveLength(1)
+  })
+
+  test('mudar o valor: versão que andou durante o PUT não vira erro depois do Asaas', async () => {
+    const c = await cenaCobranca()
+    const sub = await prisma.billingSubscription.findUniqueOrThrow({ where: { id: c.subscriptionId } })
+    const orig = c.fake.updateSubscription.bind(c.fake)
+    c.fake.updateSubscription = async (...a) => {
+      await prisma.billingSubscription.update({ where: { id: sub.id }, data: { version: { increment: 1 } } })
+      return orig(...a)
+    }
+    await expect(changeSubscriptionValue(admin, sub.id, { valueCents: 12900, applyToOpen: false, version: sub.version }, NOW)).resolves.toBeUndefined()
+    expect((await prisma.billingSubscription.findUniqueOrThrow({ where: { id: sub.id } })).valueCents).toBe(12900)
+  })
+
+  test('mudar o valor: admin desativado entre o Asaas e a gravação não vira erro', async () => {
+    const c = await cenaCobranca()
+    const sub = await prisma.billingSubscription.findUniqueOrThrow({ where: { id: c.subscriptionId } })
+    const orig = c.fake.updateSubscription.bind(c.fake)
+    c.fake.updateSubscription = async (...a) => {
+      await prisma.platformAdmin.update({ where: { id: adminId }, data: { active: false } })
+      return orig(...a)
+    }
+    await expect(changeSubscriptionValue(admin, sub.id, { valueCents: 12900, applyToOpen: false, version: sub.version }, NOW)).resolves.toBeUndefined()
+  })
+
+  test('cancelamento de arquivar: o DELETE da assinatura falha, a linha continua ACTIVE e a conciliação não a toca', async () => {
+    const c = await cenaCobranca()
+    const sub = await prisma.billingSubscription.findUniqueOrThrow({ where: { id: c.subscriptionId } })
+    c.fake.failNext('deleteSubscription', new IntegrationError('unavailable', 'fora do ar'))
+    expect(await cancelSubscriptionForArchive(admin, sub.id, { version: sub.version }, NOW)).toEqual({ status: 'UNCHANGED' })
+    expect((await prisma.billingSubscription.findUniqueOrThrow({ where: { id: sub.id } })).status).toBe('ACTIVE')
+    const antes = c.fake.calls.length
+    expect(await retryFailedCancellations(NOW)).toBe(0)
+    expect(c.fake.calls).toHaveLength(antes)
+  })
+
+  test('cancelamento de arquivar: assinatura apagada e mês que falha vira CANCEL_FAILED', async () => {
+    const c = await cenaCobranca()
+    const sub = await prisma.billingSubscription.findUniqueOrThrow({ where: { id: c.subscriptionId } })
+    c.fake.failNext('deletePayment', new IntegrationError('unavailable', 'fora do ar'))
+    expect(await cancelSubscriptionForArchive(admin, sub.id, { version: sub.version }, NOW)).toEqual({ status: 'CANCEL_FAILED' })
+    expect((await prisma.billingSubscription.findUniqueOrThrow({ where: { id: sub.id } })).status).toBe('CANCEL_FAILED')
   })
 
   test('a conciliação segue adiante quando uma linha falha', async () => {
