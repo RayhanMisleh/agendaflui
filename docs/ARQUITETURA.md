@@ -115,9 +115,10 @@ de conta opcional, de plataforma ou o próprio registro da conta).
   `tests/unit/asaas-secrets-imports.test.ts`). O `authToken` do webhook é gerado por nós; fica só o hash, conferido em tempo constante
   por `checkWebhookToken`. Com assinatura aberta (`CREATING`, `ACTIVE` ou `CANCEL_FAILED`) não se desconecta, e com customers ou
   assinaturas gravados o ambiente e a conta não mudam (`billing_env_locked`); "Limpar dados de teste" só no sandbox.
-  O webhook (`POST /webhooks/asaas`) confere o token, aplica um teto por IP (`webhookAsaasIp`, sem IP não há limite), grava o evento em
-  `billing_events` (idempotente) e responde 200 sem corpo; o processamento roda em `after()`. O processador único
-  (`billing/events.ts` e `sync.ts`) lê o estado do pagamento na API do Asaas, trava `billing` da loja e descarta a leitura mais antiga
+  O webhook (`POST /webhooks/asaas`) confere o token, recusa corpo acima de 1 MB (413), grava o evento em `billing_events` (idempotente) e responde
+  200 sem corpo; o processamento roda em `after()`. Acima do teto por IP (`webhookAsaasIp`, sem IP não há limite) o evento
+  também é gravado e a resposta é 200 (nunca 429 com token válido), mas só o agendador o processa. O processador único
+  (`billing/events.ts` e `sync.ts`) lê o estado do pagamento na API do Asaas (o relógio `t0` é lido logo antes de cada consulta), trava `billing` da loja e descarta a leitura mais antiga
   que a última aplicada (`stateFetchedAt`). Falha de rede deixa o evento pendente (até 8 tentativas) para o agendador.
 - **Suporte** ("entrar como", `support-session.ts`): o admin troca um token de passagem (60 s, uso único) por uma sessão de
   60 minutos fixos no painel do negócio, com poderes de dono, menos redefinir senha de alguém, Minha conta e ver segredos. Admin ou conta inativos derrubam a

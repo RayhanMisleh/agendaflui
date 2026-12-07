@@ -6,7 +6,7 @@ import { isUniqueViolation, z } from '@/server/domain/errors'
 import { IntegrationError } from '@/server/integrations'
 import { addMinutes } from '@/server/time'
 import { checkWebhookToken, readAsaasCreds } from '../asaas-secrets'
-import { applyPayment, applySubscription } from './sync'
+import { applyPayment, applySubscription, type Clock } from './sync'
 
 /*
  * Caixa de entrada do webhook do Asaas e o processador único: o webhook e as ações dos admins (eventos sintéticos) gravam em
@@ -15,6 +15,8 @@ import { applyPayment, applySubscription } from './sync'
  */
 
 export type EventResult = 'applied' | 'ignored' | 'pending'
+
+const systemClock: Clock = () => new Date()
 
 /** Eventos mais novos que isto ainda estão a caminho do `after()` do webhook: o agendador não os pega. */
 const MIN_AGE_MINUTES = 2
@@ -71,66 +73,88 @@ export async function recordSyntheticEvent(
   return row.id
 }
 
+function logFailure(event: string, err: unknown): void {
+  console.error(JSON.stringify({ level: 'error', event, error: err instanceof Error ? err.name : 'unknown' }))
+}
+
+/** Falha de banco ao marcar não sobe: o evento segue sem `processedAt` e o agendador o repete (processar é idempotente). */
 async function markProcessed(id: string, now: Date): Promise<void> {
-  await prisma.billingEvent.updateMany({ where: { id, processedAt: null }, data: { processedAt: now, error: null } })
+  try {
+    await prisma.billingEvent.updateMany({ where: { id, processedAt: null }, data: { processedAt: now, error: null } })
+  } catch (err) {
+    logFailure('billing_event_mark_failed', err)
+  }
 }
 
 async function markPending(id: string, code: string): Promise<void> {
-  await prisma.billingEvent.updateMany({ where: { id, processedAt: null }, data: { attempts: { increment: 1 }, error: code.slice(0, 40) } })
+  try {
+    await prisma.billingEvent.updateMany({ where: { id, processedAt: null }, data: { attempts: { increment: 1 }, error: code.slice(0, 40) } })
+  } catch (err) {
+    logFailure('billing_event_mark_failed', err)
+  }
 }
 
-/** Aplica um evento. Nunca lança: falha vira `pending` (tentativas + 1, código curto em `error`, sem `processedAt`). */
-export async function processEvent(eventId: string, now: Date): Promise<EventResult> {
-  const row = await prisma.billingEvent.findUnique({ where: { id: eventId } })
-  if (row === null || row.processedAt !== null) return 'ignored'
-  const parsed = payloadSchema.safeParse(row.payload)
-  if (!parsed.success) {
-    await markProcessed(row.id, now)
-    return 'ignored'
-  }
-  const { event: type, payment, subscription } = parsed.data
+/**
+ * Aplica um evento (`rowId` é o `id` da linha em `billing_events`). Nunca lança: falha vira `pending` (tentativas + 1, código curto em
+ * `error`, sem `processedAt`). O estado lido leva o relógio de antes de cada consulta (`clock`), não a hora de quem chamou.
+ */
+export async function processEvent(rowId: string, clock: Clock = systemClock): Promise<EventResult> {
   try {
-    const outcome = await dispatch(type, payment?.id ?? null, subscription?.id ?? null, now)
-    if (outcome === 'pending') {
-      await markPending(row.id, 'activation_pending')
+    const row = await prisma.billingEvent.findUnique({ where: { id: rowId } })
+    if (row === null || row.processedAt !== null) return 'ignored'
+    const parsed = payloadSchema.safeParse(row.payload)
+    if (!parsed.success) {
+      await markProcessed(row.id, clock())
+      return 'ignored'
+    }
+    const { event: type, payment, subscription } = parsed.data
+    try {
+      const outcome = await dispatch(type, payment?.id ?? null, subscription?.id ?? null, clock)
+      if (outcome === 'pending') {
+        await markPending(row.id, 'activation_pending')
+        return 'pending'
+      }
+      await markProcessed(row.id, clock())
+      return outcome
+    } catch (err) {
+      const code = err instanceof IntegrationError ? err.code : 'internal'
+      console.error(JSON.stringify({ level: 'error', event: 'billing_event_failed', type, error: err instanceof Error ? err.name : 'unknown', code }))
+      await markPending(row.id, code)
       return 'pending'
     }
-    await markProcessed(row.id, now)
-    return outcome
   } catch (err) {
-    const code = err instanceof IntegrationError ? err.code : 'internal'
-    console.error(JSON.stringify({ level: 'error', event: 'billing_event_failed', type, error: err instanceof Error ? err.name : 'unknown', code }))
-    await markPending(row.id, code)
+    logFailure('billing_event_unexpected', err)
     return 'pending'
   }
 }
 
-async function dispatch(type: string, paymentId: string | null, subscriptionId: string | null, now: Date): Promise<EventResult> {
+async function dispatch(type: string, paymentId: string | null, subscriptionId: string | null, clock: Clock): Promise<EventResult> {
   if (type.startsWith('SUBSCRIPTION_')) {
     if (subscriptionId === null || type === 'SUBSCRIPTION_CREATED') return 'ignored'
     const creds = await readAsaasCreds()
     if (creds === null) return 'ignored'
-    return (await applySubscription(subscriptionId, { creds, now, eventType: type })) === 'applied' ? 'applied' : 'ignored'
+    return (await applySubscription(subscriptionId, { creds, clock, eventType: type })) === 'applied' ? 'applied' : 'ignored'
   }
   if (!type.startsWith('PAYMENT_') || paymentId === null) return 'ignored'
   if (type === 'PAYMENT_BANK_SLIP_VIEWED' || type === 'PAYMENT_CHECKOUT_VIEWED') {
-    const r = await prisma.billingPayment.updateMany({ where: { asaasPaymentId: paymentId }, data: { viewedAt: now } })
+    const r = await prisma.billingPayment.updateMany({ where: { asaasPaymentId: paymentId }, data: { viewedAt: clock() } })
     return r.count > 0 ? 'applied' : 'ignored'
   }
   const creds = await readAsaasCreds()
   if (creds === null) return 'ignored'
-  const r = await applyPayment(paymentId, { creds, now, eventType: type })
+  const r = await applyPayment(paymentId, { creds, clock, eventType: type })
   if (r === 'pending') return 'pending'
   return r === 'applied' ? 'applied' : 'ignored'
 }
 
 /**
  * Reprocessa os eventos não processados (mais de 2 minutos, menos de 8 tentativas), do mais antigo ao mais novo. É a rede de
- * segurança do `after()` do webhook e dos eventos que ficaram pendentes.
+ * segurança do `after()` do webhook e dos eventos que ficaram pendentes. A idade é medida no início do lote; cada evento lê o
+ * relógio de novo antes da própria consulta ao Asaas.
  */
-export async function processPendingEvents(now: Date, o: { limit?: number } = {}): Promise<{ reprocessados: number; pendentes: number }> {
+export async function processPendingEvents(clock: Clock = systemClock, o: { limit?: number } = {}): Promise<{ reprocessados: number; pendentes: number }> {
   const rows = await prisma.billingEvent.findMany({
-    where: { processedAt: null, attempts: { lt: MAX_ATTEMPTS }, receivedAt: { lt: addMinutes(now, -MIN_AGE_MINUTES) } },
+    where: { processedAt: null, attempts: { lt: MAX_ATTEMPTS }, receivedAt: { lt: addMinutes(clock(), -MIN_AGE_MINUTES) } },
     orderBy: { receivedAt: 'asc' },
     take: o.limit ?? DEFAULT_BATCH,
     select: { id: true },
@@ -138,7 +162,7 @@ export async function processPendingEvents(now: Date, o: { limit?: number } = {}
   let reprocessados = 0
   let pendentes = 0
   for (const { id } of rows) {
-    if ((await processEvent(id, now)) === 'pending') pendentes++
+    if ((await processEvent(id, clock)) === 'pending') pendentes++
     else reprocessados++
   }
   return { reprocessados, pendentes }
