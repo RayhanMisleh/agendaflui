@@ -31,6 +31,7 @@ const FABRICAS: Record<string, string> = {
   porIntegracao: join(RAIZ, 'contas/[id]/integracoes/actions.ts'),
   porGoogle: join(RAIZ, 'sistema/google/actions.ts'),
   porAsaas: join(RAIZ, 'sistema/asaas/actions.ts'),
+  porCobranca: join(RAIZ, 'contas/[id]/cobranca/actions.ts'),
 }
 
 describe('painel dev: toda entrada exige admin', () => {
@@ -97,7 +98,7 @@ describe('painel dev: toda entrada exige admin', () => {
           usados.add(chave)
           continue
         }
-        const passa = /\badminAction\b|\bporAlvo\(|\bporConta\(|\bporIntegracao\(|\bporGoogle\(|\bporAsaas\(|\bsituacao\(/.test(p)
+        const passa = /\badminAction\b|\bporAlvo\(|\bporConta\(|\bporIntegracao\(|\bporGoogle\(|\bporAsaas\(|\bporCobranca\(|\bdoMes\(|\bsituacao\(/.test(p)
         expect(passa, `${chave} não passa por adminAction`).toBe(true)
       }
     }

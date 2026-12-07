@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { DoorOpen, PawPrint } from 'lucide-react'
+import { businessBilling } from '@/server/domain/platform/billing/queries'
 import { Button, CopyButton, LinkButton, NavTabs, Card, StatusBadge, StatusDot, businessStatusDot } from '@/ui/components'
 import { ShellPage } from '@/ui/shells'
 import { carregarConta } from './_data'
@@ -10,7 +11,9 @@ import { accountTabs } from './tabs'
 /** Cabeçalho da conta (carrega uma vez): nome, situação, "Entrar como", menu de situação e as abas. */
 export default async function ContaLayout({ children, params }: { children: ReactNode; params: Promise<{ id: string }> }) {
   const { id } = await params
-  const { conta } = await carregarConta(id)
+  const { admin, conta } = await carregarConta(id)
+  // Suspensa e sem nada vencido: a mensalidade foi paga e a loja pode voltar.
+  const pagouSuspensa = conta.status === 'SUSPENDED' && (await businessBilling(admin, conta.id, new Date())).paidWhileSuspended
   return (
     <ShellPage
       title={conta.name}
@@ -66,6 +69,11 @@ export default async function ContaLayout({ children, params }: { children: Reac
           />
         </div>
       </Card>
+      {pagouSuspensa ? (
+        <p role="status" className="af-acctform__ok">
+          Pagou — pode reativar. A conta está suspensa e não tem mensalidade vencida.
+        </p>
+      ) : null}
       <NavTabs label="Abas da conta" items={accountTabs(conta.id)} />
       {children}
     </ShellPage>

@@ -35,6 +35,7 @@ const PAGINAS = [
   '/contas/{conta}/regras',
   '/contas/{conta}/equipe',
   '/contas/{conta}/integracoes',
+  '/contas/{conta}/cobranca',
   '/contas/{conta}/auditoria',
   '/sistema',
   '/sistema/google',

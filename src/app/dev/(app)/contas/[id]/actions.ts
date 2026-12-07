@@ -10,7 +10,7 @@ import { DEFAULT_NOTIFICATION_SETTINGS } from '@/server/domain/settings/notifica
 import type { NotificationSettings } from '@/server/domain/settings/notification-settings'
 import type { SchedulingRules } from '@/server/domain/settings/scheduling-rules'
 import { adminAction } from '../../_lib/action'
-import { conviteNaoEnviado, erroDeCampo, feito, ler } from '@/app/_lib/campos'
+import { conviteNaoEnviado, erroDeCampo, feito, ler, renomear } from '@/app/_lib/campos'
 import type { PlatformAdminActor } from '../../_lib/action'
 import type { FormState } from '@/app/_lib/form-state'
 import { MSG_CONFLITO } from './forms'
@@ -84,14 +84,30 @@ export const salvarDados = porConta(
   (r, v) => feitoNaConta('Dados salvos.', v, { version: String(r.version) }),
 )
 
-function situacao(to: BusinessStatus, mensagem: string) {
+type Motivo = NonNullable<Parameters<typeof setBusinessStatus>[3]['motivo']>
+
+/** O domínio dá o nome do campo pelo caminho (`motivo.tipo`); o formulário usa `motivoTipo` e `motivoTexto`. */
+const CAMPOS_MOTIVO = { 'motivo.tipo': 'motivoTipo', 'motivo.texto': 'motivoTexto', motivo: 'motivoTipo' }
+
+function situacao(to: BusinessStatus, mensagem: string, comMotivo = false) {
   return porConta(
-    { nomes: ['confirmName'] },
-    (admin, v) => setBusinessStatus(admin, v.businessId ?? '', to, { confirmName: v.confirmName ?? '' }),
+    { nomes: comMotivo ? ['confirmName', 'motivoTipo', 'motivoTexto'] : ['confirmName'] },
+    async (admin, v) => {
+      const tipo = (v.motivoTipo ?? '').trim()
+      const texto = (v.motivoTexto ?? '').trim()
+      // O domínio confere o tipo e o tamanho do texto; o tipo só deixa de reclamar da lista de opções.
+      const motivo = comMotivo && tipo !== '' ? ({ tipo, ...(texto === '' ? {} : { texto }) } as Motivo) : undefined
+      try {
+        return await setBusinessStatus(admin, v.businessId ?? '', to, { confirmName: v.confirmName ?? '', ...(motivo ? { motivo } : {}) })
+      } catch (err) {
+        throw renomear(err, CAMPOS_MOTIVO)
+      }
+    },
     (r, v) => feitoNaConta(mensagem, { ...v, confirmName: '' }),
   )
 }
-export const suspenderConta = situacao('SUSPENDED', 'Conta suspensa.')
+/** Suspender leva o motivo (opcional), que fica na auditoria. */
+export const suspenderConta = situacao('SUSPENDED', 'Conta suspensa.', true)
 export const reativarConta = situacao('ACTIVE', 'Conta reativada.')
 export const arquivarConta = situacao('ARCHIVED', 'Conta arquivada.')
 

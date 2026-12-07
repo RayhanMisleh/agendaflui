@@ -1,7 +1,7 @@
 'use client'
-import { useState } from 'react'
+import { useActionState, useState } from 'react'
 import { Archive, Pause, Play } from 'lucide-react'
-import { Button, ConfirmDialog } from '@/ui/components'
+import { Button, ConfirmDialog, Dialog, Field, FormErrors, Input, Select } from '@/ui/components'
 import type { BusinessStatusKey } from '@/ui/components'
 import { estadoInicial } from './forms'
 import type { AcaoConta } from './forms'
@@ -33,7 +33,8 @@ const ACOES: Record<keyof AcoesSituacao, Acao> = {
     label: 'Arquivar',
     icon: <Archive size={16} />,
     title: 'Arquivar a conta',
-    description: 'A conta sai das listas e dos números da plataforma, e ninguém entra nela. Dá para reativar depois.',
+    description:
+      'A conta sai das listas e dos números da plataforma, e ninguém entra nela. Se ela tem mensalidade, ela é cancelada no Asaas antes de arquivar; se o Asaas não confirmar, nada muda. Dá para reativar depois.',
     danger: true,
   },
 }
@@ -42,6 +43,42 @@ const POR_SITUACAO: Record<BusinessStatusKey, Array<keyof AcoesSituacao>> = {
   ACTIVE: ['suspender', 'arquivar'],
   SUSPENDED: ['reativar', 'arquivar'],
   ARCHIVED: ['reativar'],
+}
+
+/** Suspender: pede o motivo (opcional, vai para a auditoria) e o nome da conta. */
+function SuspenderDialog({ open, onClose, action, name }: { open: boolean; onClose: () => void; action: AcaoConta; name: string }) {
+  const [state, formAction, pending] = useActionState(action, estadoInicial({ confirmName: '', motivoTipo: '', motivoTexto: '' }))
+  const [digitado, setDigitado] = useState('')
+  return (
+    <Dialog open={open} onClose={onClose} title={ACOES.suspender.title}>
+      <form action={formAction} className="af-confirm">
+        <p className="af-confirm__text">{ACOES.suspender.description}</p>
+        <Field label="Motivo" error={state.fields.motivoTipo}>
+          <Select name="motivoTipo" defaultValue="">
+            <option value="">Sem motivo</option>
+            <option value="atraso">Mensalidade em atraso</option>
+            <option value="pedido">Pedido da loja</option>
+            <option value="outro">Outro</option>
+          </Select>
+        </Field>
+        <Field label="Detalhe (opcional)" hint="Até 200 caracteres." error={state.fields.motivoTexto}>
+          <Input name="motivoTexto" maxLength={200} autoComplete="off" defaultValue="" />
+        </Field>
+        <Field label={`Digite ${name} para confirmar`} error={state.fields.confirmName}>
+          <Input name="confirmName" value={digitado} onChange={(e) => setDigitado(e.target.value)} autoComplete="off" autoCapitalize="none" spellCheck={false} />
+        </Field>
+        <FormErrors message={Object.keys(state.fields).length > 0 ? null : state.message} fields={{}} />
+        <div className="af-confirm__actions">
+          <Button variant="ghost" onClick={onClose}>
+            Cancelar
+          </Button>
+          <Button type="submit" variant="danger" disabled={digitado !== name} loading={pending}>
+            Suspender
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  )
 }
 
 /** Suspender, reativar e arquivar: cada um abre uma confirmação que exige digitar o nome da conta. */
@@ -57,16 +94,20 @@ export function StatusMenu({ acoes, name, status }: { acoes: AcoesSituacao; name
             <Button size="sm" variant={a.danger ? 'danger' : 'secondary'} icon={a.icon} onClick={() => setAberta(id)}>
               {a.label}
             </Button>
-            <ConfirmDialog
-              open={aberta === id}
-              onClose={() => setAberta(null)}
-              title={a.title}
-              description={a.description}
-              action={acoes[id]}
-              initialState={estadoInicial({ confirmName: '' })}
-              confirmLabel={a.label}
-              targetName={name}
-            />
+            {id === 'suspender' ? (
+              <SuspenderDialog open={aberta === id} onClose={() => setAberta(null)} action={acoes.suspender} name={name} />
+            ) : (
+              <ConfirmDialog
+                open={aberta === id}
+                onClose={() => setAberta(null)}
+                title={a.title}
+                description={a.description}
+                action={acoes[id]}
+                initialState={estadoInicial({ confirmName: '' })}
+                confirmLabel={a.label}
+                targetName={name}
+              />
+            )}
           </span>
         )
       })}
