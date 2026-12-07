@@ -18,6 +18,8 @@ import { resetDb } from '../setup/db'
 import { domainError } from '../setup/expect'
 import { makeBusiness, makeMembership, makePlatformAdmin, makeUser } from '../setup/factories'
 import { fakeMail } from '../setup/mail'
+import { cenaCobranca } from '../setup/billing'
+import { IntegrationError, setIntegrationsForTests } from '@/server/integrations'
 
 type PlatformAdminActor = Extract<Actor, { kind: 'platform_admin' }>
 
@@ -488,6 +490,97 @@ describe('setBusinessStatus', () => {
     ])
     expect(res.filter((x) => x.status === 'fulfilled')).toHaveLength(1)
     expect(await prisma.auditLog.count({ where: { action: 'business.status_changed' } })).toBe(1)
+  })
+
+  describe('motivo da suspensão', () => {
+    const meta = async () => (await prisma.auditLog.findFirstOrThrow({ where: { action: 'business.status_changed' } })).metadata
+
+    test('suspender com motivo grava tipo e texto na auditoria', async () => {
+      const r = await createBusiness(actor, base)
+      await setBusinessStatus(actor, r.business.id, 'SUSPENDED', { ...confirm, motivo: { tipo: 'atraso', texto: '  Dois meses sem pagar  ' } })
+      expect(await meta()).toEqual({ from: 'ACTIVE', to: 'SUSPENDED', motivo: { tipo: 'atraso', texto: 'Dois meses sem pagar' } })
+    })
+
+    test('motivo sem texto grava só o tipo', async () => {
+      const r = await createBusiness(actor, base)
+      await setBusinessStatus(actor, r.business.id, 'SUSPENDED', { ...confirm, motivo: { tipo: 'pedido', texto: '' } })
+      expect(await meta()).toEqual({ from: 'ACTIVE', to: 'SUSPENDED', motivo: { tipo: 'pedido' } })
+    })
+
+    test('sem motivo, a metadata é só from e to', async () => {
+      const r = await createBusiness(actor, base)
+      await setBusinessStatus(actor, r.business.id, 'SUSPENDED', confirm)
+      expect(await meta()).toEqual({ from: 'ACTIVE', to: 'SUSPENDED' })
+    })
+
+    test('motivo fora de SUSPENDED, tipo inválido e texto longo são recusados sem mudar a conta', async () => {
+      const r = await createBusiness(actor, base)
+      const motivo = { tipo: 'outro' as const }
+      expect((await domainError(setBusinessStatus(actor, r.business.id, 'ARCHIVED', { ...confirm, motivo }))).fields).toHaveProperty('motivo')
+      expect((await domainError(setBusinessStatus(actor, r.business.id, 'SUSPENDED', { ...confirm, motivo: { tipo: 'x' as never } }))).code).toBe('validation')
+      expect((await domainError(setBusinessStatus(actor, r.business.id, 'SUSPENDED', { ...confirm, motivo: { tipo: 'outro', texto: 'a'.repeat(201) } }))).code).toBe('validation')
+      expect((await prisma.business.findUniqueOrThrow({ where: { id: r.business.id } })).status).toBe('ACTIVE')
+    })
+  })
+
+  describe('arquivar com mensalidade', () => {
+    afterEach(() => setIntegrationsForTests(null))
+
+    test('assinatura ACTIVE é cancelada e a conta vai para ARCHIVED', async () => {
+      const c = await cenaCobranca()
+      const d = await setBusinessStatus(actor, c.business.id, 'ARCHIVED', { confirmName: c.business.name })
+      expect(d.status).toBe('ARCHIVED')
+      expect((await prisma.billingSubscription.findUniqueOrThrow({ where: { id: c.subscriptionId } })).status).toBe('CANCELED')
+      expect(c.fake.calls.filter((x) => x.op === 'deleteSubscription')).toHaveLength(1)
+    })
+
+    test('falha do Asaas: erro billing_gateway e a conta continua ACTIVE', async () => {
+      const c = await cenaCobranca()
+      c.fake.failNext('deleteSubscription', new IntegrationError('unavailable', 'fora do ar'))
+      const e = await domainError(setBusinessStatus(actor, c.business.id, 'ARCHIVED', { confirmName: c.business.name }))
+      expect(e.reason).toBe('billing_gateway')
+      expect((await prisma.business.findUniqueOrThrow({ where: { id: c.business.id } })).status).toBe('ACTIVE')
+      expect((await prisma.billingSubscription.findUniqueOrThrow({ where: { id: c.subscriptionId } })).status).toBe('CANCEL_FAILED')
+    })
+
+    test('CANCEL_FAILED tenta o cancelamento de novo e, dando certo, arquiva', async () => {
+      const c = await cenaCobranca()
+      await prisma.billingSubscription.update({ where: { id: c.subscriptionId }, data: { status: 'CANCEL_FAILED' } })
+      const d = await setBusinessStatus(actor, c.business.id, 'ARCHIVED', { confirmName: c.business.name })
+      expect(d.status).toBe('ARCHIVED')
+      expect((await prisma.billingSubscription.findUniqueOrThrow({ where: { id: c.subscriptionId } })).status).toBe('CANCELED')
+    })
+
+    test('ativação em andamento (CREATING) impede arquivar, sem chamar o Asaas', async () => {
+      const c = await cenaCobranca({ subscriptionStatus: 'CREATING' })
+      const antes = c.fake.calls.length
+      const e = await domainError(setBusinessStatus(actor, c.business.id, 'ARCHIVED', { confirmName: c.business.name }))
+      expect(e.reason).toBe('billing_invalid_state')
+      expect(c.fake.calls).toHaveLength(antes)
+      expect((await prisma.business.findUniqueOrThrow({ where: { id: c.business.id } })).status).toBe('ACTIVE')
+    })
+
+    test('Asaas desconectado com mensalidade ativa: não arquiva', async () => {
+      const c = await cenaCobranca()
+      await prisma.billingSettings.update({ where: { id: 1 }, data: { apiKeyEnc: null, apiKeyLast4: null } })
+      const e = await domainError(setBusinessStatus(actor, c.business.id, 'ARCHIVED', { confirmName: c.business.name }))
+      expect(e.reason).toBe('billing_gateway')
+      expect((await prisma.business.findUniqueOrThrow({ where: { id: c.business.id } })).status).toBe('ACTIVE')
+    })
+
+    test('conta com assinatura já cancelada arquiva sem falar com o Asaas', async () => {
+      const c = await cenaCobranca()
+      await prisma.billingSubscription.update({ where: { id: c.subscriptionId }, data: { status: 'CANCELED' } })
+      const antes = c.fake.calls.length
+      expect((await setBusinessStatus(actor, c.business.id, 'ARCHIVED', { confirmName: c.business.name })).status).toBe('ARCHIVED')
+      expect(c.fake.calls).toHaveLength(antes)
+    })
+
+    test('suspender não mexe na mensalidade', async () => {
+      const c = await cenaCobranca()
+      await setBusinessStatus(actor, c.business.id, 'SUSPENDED', { confirmName: c.business.name })
+      expect((await prisma.billingSubscription.findUniqueOrThrow({ where: { id: c.subscriptionId } })).status).toBe('ACTIVE')
+    })
   })
 })
 

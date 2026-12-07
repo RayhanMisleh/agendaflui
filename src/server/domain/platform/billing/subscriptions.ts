@@ -54,10 +54,10 @@ const changeValueSchema = z.strictObject({ valueCents: valueSchema, applyToOpen:
 const versionOnlySchema = z.strictObject({ version: versionSchema })
 const pauseSchema = z.strictObject({ paused: z.boolean(), version: versionSchema })
 
-const conflito = (): DomainError => new DomainError('conflict', MSG_CONFLITO, { reason: 'stale_version' })
-const invalidState = (message: string): DomainError => new DomainError('conflict', message, { reason: 'billing_invalid_state' })
-const gatewayError = (): DomainError => new DomainError('conflict', MSG_GATEWAY, { reason: 'billing_gateway' })
-const fieldError = (field: string, message: string): DomainError => new DomainError('validation', MSG_VALIDACAO, { fields: { [field]: message } })
+export const conflito = (): DomainError => new DomainError('conflict', MSG_CONFLITO, { reason: 'stale_version' })
+export const invalidState = (message: string): DomainError => new DomainError('conflict', message, { reason: 'billing_invalid_state' })
+export const gatewayError = (): DomainError => new DomainError('conflict', MSG_GATEWAY, { reason: 'billing_gateway' })
+export const fieldError = (field: string, message: string): DomainError => new DomainError('validation', MSG_VALIDACAO, { fields: { [field]: message } })
 
 const FORM_FIELD = { document: 'document', dueDate: 'firstDueDate', value: 'valueCents', email: 'email', phone: 'phone' } as const
 
@@ -75,7 +75,7 @@ function mayHaveBeenCreated(err: unknown): boolean {
   return err instanceof IntegrationError && (err.code === 'timeout' || err.code === 'unavailable' || err.code === 'invalid_response')
 }
 
-async function credsOrThrow(): Promise<AsaasCreds> {
+export async function credsOrThrow(): Promise<AsaasCreds> {
   const creds = await readAsaasCreds()
   if (creds === null) throw new DomainError('conflict', MSG_NAO_CONECTADO, { reason: 'billing_not_connected' })
   return creds

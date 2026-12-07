@@ -28,7 +28,8 @@ function methodOf(type: AsaasPayment['billingType']): BillingMethod | null {
   return type === 'PIX' || type === 'BOLETO' ? type : null
 }
 
-function reminderSteps(raw: unknown): ReminderStepConfig[] {
+/** A régua gravada nas configurações; sem ela (ou inválida), a padrão. */
+export function reminderSteps(raw: unknown): ReminderStepConfig[] {
   const r = reminderStepsSchema.safeParse(raw)
   return r.success && r.data.length > 0 ? r.data : DEFAULT_REMINDER_STEPS
 }

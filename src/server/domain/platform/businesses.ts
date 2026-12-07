@@ -10,6 +10,7 @@ import { Prisma } from '@/server/db/generated/client'
 import type { BusinessStatus } from '@/server/db/generated/client'
 import { normalizeEmail, normalizePhone, searchKey } from '@/server/domain/customers/contact'
 import { DomainError, isUniqueViolation, orNotFound, parse, z, zodFields } from '@/server/domain/errors'
+import { cancelSubscription } from '@/server/domain/platform/billing/subscriptions'
 import { exigirSemOutraLoja, marcarEnvio, outraLoja, violouUmaLoja } from '@/server/domain/platform/access-core'
 import { getEmailChannel } from '@/server/notifications/channels'
 import { isSafeRecipient, maskEmail } from '@/server/notifications/channels/types'
@@ -177,7 +178,16 @@ const editarSchema = z.strictObject({
 })
 
 const versaoSchema = z.number().int().min(1)
-const confirmarSchema = z.object({ confirmName: z.string() })
+const MSG_MOTIVO = 'O motivo só vale ao suspender a conta.'
+const confirmarSchema = z.object({
+  confirmName: z.string(),
+  motivo: z
+    .object({
+      tipo: z.enum(['atraso', 'pedido', 'outro'], 'Escolha o motivo.'),
+      texto: z.string().trim().max(200, 'Use até 200 caracteres.').optional(),
+    })
+    .optional(),
+})
 
 function exigirAdmin(actor: PlatformAdminActor): void {
   if (actor?.kind !== 'platform_admin') throw new DomainError('forbidden', 'Você não tem permissão para fazer isso.')
@@ -558,6 +568,33 @@ const TRANSICOES: Record<BusinessStatus, readonly BusinessStatus[]> = {
 }
 
 /**
+ * Arquivar a conta cancela antes a mensalidade no Asaas (spec 6.8). Se o Asaas não confirmar, a conta não muda; uma ativação
+ * em andamento também impede, para não deixar uma assinatura nascer numa conta arquivada.
+ */
+async function cancelarMensalidade(actor: PlatformAdminActor, businessId: string, now: Date): Promise<void> {
+  const abertas = await prisma.billingSubscription.findMany({
+    where: { businessId, status: { in: ['CREATING', 'ACTIVE', 'CANCEL_FAILED'] } },
+    select: { id: true, status: true, version: true },
+  })
+  if (abertas.some((s) => s.status === 'CREATING')) {
+    throw new DomainError('conflict', 'A ativação da mensalidade está em andamento. Tente arquivar em alguns minutos.', { reason: 'billing_invalid_state' })
+  }
+  for (const sub of abertas) {
+    let cancelada = false
+    try {
+      cancelada = (await cancelSubscription(actor, sub.id, { version: sub.version }, now)).status === 'CANCELED'
+    } catch (err) {
+      console.warn(JSON.stringify({ level: 'warn', event: 'billing_archive_cancel_failed', error: err instanceof Error ? err.name : 'unknown' }))
+    }
+    if (!cancelada) {
+      throw new DomainError('conflict', 'Não foi possível cancelar a mensalidade no Asaas, então a conta não foi arquivada. Tente de novo em instantes.', {
+        reason: 'billing_gateway',
+      })
+    }
+  }
+}
+
+/**
  * Muda a situação da conta. Pede o nome da conta como confirmação. Ao sair de `ACTIVE` e em toda ida para `ARCHIVED`, revoga toda sessão que tem esta conta
  * ativa (a sessão guarda a conta; inclui a de suporte, que não tem usuário); os tokens do app caem sozinhos porque o contexto relê a conta.
  */
@@ -565,12 +602,13 @@ export async function setBusinessStatus(
   actor: PlatformAdminActor,
   id: string,
   to: BusinessStatus,
-  i: { confirmName: string },
+  i: { confirmName: string; motivo?: { tipo: 'atraso' | 'pedido' | 'outro'; texto?: string } },
   now: Date = new Date(),
 ): Promise<BusinessDetail> {
   exigirAdmin(actor)
   idValido(id)
-  const { confirmName } = parse(confirmarSchema, i)
+  const { confirmName, motivo } = parse(confirmarSchema, i)
+  if (motivo !== undefined && to !== 'SUSPENDED') throw new DomainError('validation', MSG_MOTIVO, { fields: { motivo: MSG_MOTIVO } })
   const conta = orNotFound(await prisma.business.findUnique({ where: { id }, select: { name: true, status: true } }), 'Conta')
   if (confirmName !== conta.name) {
     const msg = 'Digite o nome da conta exatamente como aparece, para confirmar.'
@@ -582,6 +620,7 @@ export async function setBusinessStatus(
       reason: 'invalid_transition',
     })
   if (!TRANSICOES[from].includes(to)) throw invalida()
+  if (to === 'ARCHIVED') await cancelarMensalidade(actor, id, now)
   await prisma.$transaction(async (tx) => {
     await requireActiveAdmin(tx, actor)
     const r = await tx.business.updateMany({ where: { id, status: from }, data: { status: to, version: { increment: 1 } } })
@@ -592,7 +631,9 @@ export async function setBusinessStatus(
         data: { revokedAt: now },
       })
     }
-    await auditar(tx, actor, 'business.status_changed', id, { from, to })
+    const texto = motivo?.texto === undefined || motivo.texto === '' ? undefined : motivo.texto
+    const dadosMotivo = motivo === undefined ? {} : { motivo: { tipo: motivo.tipo, ...(texto === undefined ? {} : { texto }) } }
+    await auditar(tx, actor, 'business.status_changed', id, { from, to, ...dadosMotivo })
   })
   return lerDetalhe(id)
 }
