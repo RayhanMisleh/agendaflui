@@ -42,6 +42,10 @@ export const LIMITS = {
   webhookIpTotal: { limit: 600, windowSec: 60 },
   /** Webhook do Asaas, por IP, só depois do token: teto alto (uma geração mensal ou a reentrega da fila passa de 120 por minuto), serve contra abuso. */
   webhookAsaasIp: { limit: 1200, windowSec: 60 },
+  /** Página pública de pagamento (`/pagar/<token>`): leituras e "revelou o PIX" por token e por IP (a página pode chamar o Asaas). */
+  paymentPage: { limit: 30, windowSec: 60 },
+  /** "Já paguei" na página pública: uma conferência por token a cada 20 s (cada uma chama o Asaas). */
+  paymentCheck: { limit: 1, windowSec: 20 },
   /** Consultas públicas de disponibilidade (cada uma lê a agenda inteira de um ou mais dias). */
   availability: { limit: 60, windowSec: 60 },
 } as const satisfies Record<string, LimitRule>

@@ -34,6 +34,12 @@ describe('cabeçalhos de segurança (next.config)', () => {
     expect((await cabecalhos('/:path*'))['Strict-Transport-Security']).toBeUndefined()
   })
 
+  test('a página pública de pagamento não vai para cache e não manda Referer', async () => {
+    const h = await cabecalhos('/pagar/:token*')
+    expect(h['Referrer-Policy']).toBe('no-referrer')
+    expect(h['Cache-Control']).toBe('no-store')
+  })
+
   test('nenhum cabeçalho aparece duas vezes na mesma rota', async () => {
     const regras = (await nextConfig.headers?.()) ?? []
     for (const regra of regras) {

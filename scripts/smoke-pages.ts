@@ -3,6 +3,7 @@
 // alguma não responder 200 ou trouxer marca de erro do Next. Sem navegador. As sessões temporárias são apagadas no fim.
 // Antes: `npm run build` e o banco de desenvolvimento com o seed (este script sobe o banco se a porta 54329 estiver livre).
 import { spawn } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import type { ChildProcess } from 'node:child_process'
 import { request } from 'node:http'
 import { connect, createServer } from 'node:net'
@@ -126,7 +127,20 @@ const PAGINAS_APP = [
 ]
 
 /** Páginas da loja SEM sessão, no host do app: a vitrine e a entrada abrem; a área do cliente leva à entrada (307). Um número antes do caminho é o status esperado. */
-const PAGINAS_ANONIMO = ['/{slug}', '/{slug}/entrar', '/{slug}/cadastro', '307 /{slug}/agendar', '307 /{slug}/horarios', '307 /{slug}/pets', '307 /{slug}/boas-vindas', '/nao-existe']
+const PAGINAS_ANONIMO = [
+  '/{slug}',
+  '/{slug}/entrar',
+  '/{slug}/cadastro',
+  '307 /{slug}/agendar',
+  '307 /{slug}/horarios',
+  '307 /{slug}/pets',
+  '307 /{slug}/boas-vindas',
+  '/nao-existe',
+  // Página pública de pagamento: token que não existe, token malformado e (se a conta de demonstração ainda não cobra) um link com mensalidade a pagar.
+  '/pagar/0123456789abcdef0123456789abcdef',
+  '/pagar/token-malformado',
+  '/pagar/{tokenPagar}',
+]
 
 /** Páginas da área do cliente, pedidas como um cliente temporário da conta de demonstração (com um pet, se a conta é de pet shop). */
 const PAGINAS_CLIENTE = [
@@ -283,7 +297,7 @@ async function main(): Promise<number> {
 
     const { prisma } = await import('../src/server/db/client')
     const { hashToken, generateToken } = await import('../src/server/auth/tokens')
-    const { addMinutes } = await import('../src/server/time')
+    const { addDays, addMinutes, localToDbDate, todayIn } = await import('../src/server/time')
     if (db) {
       const { seed } = await import('../prisma/seed')
       if ((await prisma.business.count()) === 0) await seed(prisma, process.env)
@@ -423,6 +437,23 @@ async function main(): Promise<number> {
     limpezas.push(async () => {
       await prisma.session.deleteMany({ where: { id: registroCliente.id, tokenHash: hashToken(sessaoCliente.token) } })
     })
+    // Link de pagamento temporário na conta de demonstração, com o PIX já guardado (a página não chama o Asaas). Se a conta já cobra, pula.
+    let tokenPagar: string | null = null
+    if ((await prisma.billingCustomer.count({ where: { businessId: conta.id } })) === 0) {
+      const publico = randomBytes(16).toString('hex')
+      const venc = localToDbDate(addDays(todayIn('America/Sao_Paulo'), 3))
+      await prisma.billingCustomer.create({ data: { businessId: conta.id, environment: 'SANDBOX', asaasCustomerId: `cus_fumaca_${sufixo}`, document: '00000000000', publicToken: publico } })
+      const assinatura = await prisma.billingSubscription.create({ data: { businessId: conta.id, status: 'ACTIVE', valueCents: 9900, firstDueDate: venc, method: 'PIX' } })
+      await prisma.billingPayment.create({
+        data: { businessId: conta.id, subscriptionId: assinatura.id, asaasPaymentId: `pay_fumaca_${sufixo}`, dueDate: venc, originalDueDate: venc, valueCents: 9900, status: 'PENDING', billingType: 'PIX', pixPayload: '00020126fumaca' },
+      })
+      limpezas.push(async () => {
+        await prisma.billingPayment.deleteMany({ where: { businessId: conta.id } })
+        await prisma.billingSubscription.deleteMany({ where: { businessId: conta.id } })
+        await prisma.billingCustomer.deleteMany({ where: { businessId: conta.id } })
+      })
+      tokenPagar = publico
+    }
     let falhas = 0
     let pulados = 0
     const hostPainel = `app.localhost:${porta}`
@@ -441,9 +472,9 @@ async function main(): Promise<number> {
         // Loja sem nicho não tem pets nem quiz: essas telas levam de volta ao Início da loja.
         const semPets = lote.rotulo === 'cliente' && conta.niche === null && /^\/\{slug\}\/(pets|boas-vindas)/.test(modelo)
         const esperado = partes ? Number(partes[1]) : semPets ? 307 : 200
-        const caminho = modelo.replace('{pet}', petTemp?.id ?? '').replace('{conta}', conta.id).replace('{cliente}', cliente?.id ?? '').replace('{profissional}', profissional?.id ?? '').replace('{banner}', banner.id).replace('{produto}', produto.id).replace('{pedido}', pedido?.id ?? '').replace('{premio}', premio.id).replace('{slug}', conta.slug)
+        const caminho = modelo.replace('{pet}', petTemp?.id ?? '').replace('{conta}', conta.id).replace('{cliente}', cliente?.id ?? '').replace('{profissional}', profissional?.id ?? '').replace('{banner}', banner.id).replace('{produto}', produto.id).replace('{pedido}', pedido?.id ?? '').replace('{premio}', premio.id).replace('{slug}', conta.slug).replace('{tokenPagar}', tokenPagar ?? '')
         const faltaRegistro =
-          (modelo.includes('{cliente}') && !cliente) || (modelo.includes('{profissional}') && !profissional) || (modelo.includes('{pedido}') && !pedido) || (modelo.includes('{pet}') && !petTemp) || caminho.includes('//') || (modelo !== '/' && caminho.endsWith('/'))
+          (modelo.includes('{cliente}') && !cliente) || (modelo.includes('{profissional}') && !profissional) || (modelo.includes('{pedido}') && !pedido) || (modelo.includes('{pet}') && !petTemp) || (modelo.includes('{tokenPagar}') && !tokenPagar) || caminho.includes('//') || (modelo !== '/' && caminho.endsWith('/'))
         if (faltaRegistro) {
           pulados++
           console.log(`PULOU      ${lote.rotulo} ${modelo}  (o seed não tem esse registro)`)

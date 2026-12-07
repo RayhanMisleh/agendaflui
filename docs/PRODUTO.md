@@ -146,5 +146,11 @@ Nada é lido do Google. Quem liga é a pessoa da equipe, em Minha conta, com o m
   vencimento na URL; clicar abre a aba Cobrança da loja) e **Avaliar suspensão** (lojas ativas com atraso a partir do prazo
   configurado e lojas suspensas que já pagaram). A Visão geral tem um bloco Cobrança, a lista de Contas mostra a situação da
   mensalidade de cada conta e uma faixa no topo do painel avisa quando o webhook do Asaas está interrompido ou com erro.
+- **Página pública de pagamento** (`/pagar/<token>` no host do app, sem sessão): o link fixo de cada loja com mensalidade. Mostra
+  só o nome da loja, o primeiro nome do dono, valor, vencimento e mês, mais PIX (QR e copia e cola) e boleto (linha digitável e
+  PDF) conforme a forma da mensalidade e a chave PIX da conta. Estados: a pagar (o mês a pagar mais antigo em destaque, os outros
+  abaixo), pago (últimos 7 dias), em dia (com "Pagar a próxima agora") e indisponível (token malformado, desconhecido, loja
+  arquivada ou sem mensalidade ativa: mesma tela). "Já paguei" e a volta para a aba conferem o mês no Asaas (sem consulta
+  periódica). O mês só conta como visto quando o cliente revela o PIX ou abre o boleto.
 - **Sistema**: execuções do agendador, avisos com falha ("tentar de novo"), e-mail de teste, **Google** (ID e segredo do cliente OAuth).
 - **Auditoria** geral, **Admins** e perfil. `/vitrine`: vitrine de componentes (admin logado).

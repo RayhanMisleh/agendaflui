@@ -1,0 +1,244 @@
+'use client'
+
+import { useCallback, useEffect, useRef, useState, useTransition } from 'react'
+import { CircleAlert, CircleCheck, FileText, QrCode } from 'lucide-react'
+import type { PublicPage, PublicPayment } from '@/server/domain/platform/billing/public-page'
+import { Button, Card, CopyButton } from '@/ui/components'
+import { jaPaguei, recarregar, revelouPagamento, verMes, type Resposta } from './actions'
+
+type Props = { token: string; inicial: PublicPage | null }
+
+const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
+const brl = (cents: number): string => BRL.format(cents / 100)
+/** `2026-12-10` → `10/12/2026`, só com texto (sem `Date`, sem fuso). */
+const data = (d: string): string => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`
+
+/** QR como imagem de dados: o SVG vem pronto do servidor, mas nunca entra como HTML na página. */
+const qrSrc = (svg: string): string => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+
+function Vencimento({ p }: { p: PublicPayment }) {
+  return (
+    <p className="af-pagar__due">
+      Vence em {data(p.dueDate)}
+      {p.daysOverdue > 0 ? <strong className="af-pagar__late"> · vencida há {p.daysOverdue} {p.daysOverdue === 1 ? 'dia' : 'dias'}</strong> : null}
+    </p>
+  )
+}
+
+function Metodos({ token, p, onRetry, retrying }: { token: string; p: PublicPayment; onRetry: () => void; retrying: boolean }) {
+  const [pix, setPix] = useState(false)
+  const [boleto, setBoleto] = useState(false)
+  const visto = useRef(false)
+  const registrar = (): void => {
+    if (visto.current) return
+    visto.current = true
+    void revelouPagamento(token, p.paymentId)
+  }
+  const tentar = (
+    <div role="status" className="af-pagar__retry">
+      <p>Tente de novo em instantes.</p>
+      <Button size="sm" onClick={onRetry} loading={retrying}>
+        Tentar de novo
+      </Button>
+    </div>
+  )
+  return (
+    <div className="af-pagar__methods">
+      {p.hasPix ? (
+        <section aria-label="PIX" className="af-pagar__method">
+          {pix ? (
+            p.pixPayload !== null && p.pixQrSvg !== null ? (
+              <>
+                {/* eslint-disable-next-line @next/next/no-img-element -- o QR é um SVG de dados gerado agora */}
+                <img src={qrSrc(p.pixQrSvg)} alt="QR Code do PIX" className="af-pagar__qr" width={208} height={208} />
+                <p className="af-pagar__label">PIX copia e cola</p>
+                <p className="af-pagar__code" data-testid="pix-codigo">
+                  {p.pixPayload}
+                </p>
+                <CopyButton text={p.pixPayload} label="Copiar código PIX" variant="primary" />
+              </>
+            ) : (
+              tentar
+            )
+          ) : (
+            <Button
+              variant="primary"
+              size="lg"
+              icon={<QrCode size={18} />}
+              onClick={() => {
+                setPix(true)
+                registrar()
+              }}
+            >
+              Pagar com PIX
+            </Button>
+          )}
+        </section>
+      ) : null}
+      {p.hasBoleto ? (
+        <section aria-label="Boleto" className="af-pagar__method">
+          {boleto ? (
+            <>
+              {p.identificationField !== null ? (
+                <>
+                  <p className="af-pagar__label">Linha digitável</p>
+                  <p className="af-pagar__code" data-testid="boleto-linha">
+                    {p.identificationField}
+                  </p>
+                  <CopyButton text={p.identificationField} label="Copiar linha digitável" />
+                </>
+              ) : p.bankSlipUrl === null ? (
+                tentar
+              ) : null}
+              {p.bankSlipUrl !== null ? (
+                <a href={p.bankSlipUrl} target="_blank" rel="noopener noreferrer" className="af-button af-button--secondary af-button--md" onClick={registrar}>
+                  <span className="af-button__label">Abrir boleto em PDF</span>
+                </a>
+              ) : null}
+            </>
+          ) : (
+            <Button
+              variant={p.hasPix ? 'secondary' : 'primary'}
+              size="lg"
+              icon={<FileText size={18} />}
+              onClick={() => {
+                setBoleto(true)
+                registrar()
+              }}
+            >
+              Pagar com boleto
+            </Button>
+          )}
+        </section>
+      ) : null}
+    </div>
+  )
+}
+
+export function PaginaPagamento({ token, inicial }: Props) {
+  const [page, setPage] = useState<PublicPage | null>(inicial)
+  const [aviso, setAviso] = useState<string | null>(null)
+  const [pendente, iniciar] = useTransition()
+  const ocupado = useRef(false)
+
+  const receber = useCallback((r: Resposta, quando: 'botao' | 'silencioso'): void => {
+    if (r.limited) {
+      if (quando === 'botao') setAviso('Aguarde alguns segundos e tente de novo.')
+      return
+    }
+    setPage(r.page)
+    if (quando === 'botao') setAviso(r.page.state === 'pagar' ? 'Ainda não vimos o pagamento. Pode levar alguns minutos para aparecer.' : null)
+    else setAviso(null)
+  }, [])
+
+  // Voltou para a aba (por exemplo, do app do banco): confere uma vez. Nunca de tempos em tempos.
+  const estado = page?.state
+  useEffect(() => {
+    if (estado !== 'pagar') return
+    const aoVoltar = (): void => {
+      if (document.visibilityState !== 'visible' || ocupado.current) return
+      ocupado.current = true
+      void jaPaguei(token)
+        .then((r) => receber(r, 'silencioso'))
+        .finally(() => {
+          ocupado.current = false
+        })
+    }
+    document.addEventListener('visibilitychange', aoVoltar)
+    return () => document.removeEventListener('visibilitychange', aoVoltar)
+  }, [estado, token, receber])
+
+  if (page === null) {
+    return (
+      <Card>
+        <h1 className="af-pagar__title">Muitos acessos agora</h1>
+        <p>Tente de novo em instantes.</p>
+      </Card>
+    )
+  }
+  if (page.state === 'indisponivel') {
+    return (
+      <Card>
+        <h1 className="af-pagar__title">Link indisponível</h1>
+        <p>Este link de pagamento não está disponível. Fale com quem enviou o link.</p>
+      </Card>
+    )
+  }
+  if (page.state === 'pago') {
+    return (
+      <Card>
+        <p className="af-pagar__ok">
+          <CircleCheck size={20} aria-hidden="true" /> Pagamento recebido
+        </p>
+        <h1 className="af-pagar__title">Obrigado, {page.businessName}.</h1>
+        <p>
+          Recebemos {brl(page.valueCents)} em {data(page.paidDay)}. Não precisa fazer mais nada.
+        </p>
+      </Card>
+    )
+  }
+  if (page.state === 'em_dia') {
+    const proximo = page.nextPaymentId
+    return (
+      <Card>
+        <p className="af-pagar__ok">
+          <CircleCheck size={20} aria-hidden="true" /> Tudo certo
+        </p>
+        <h1 className="af-pagar__title">{page.businessName}</h1>
+        <p>{page.nextDueDate !== null ? `Próxima mensalidade em ${data(page.nextDueDate)}.` : 'Não há mensalidade a pagar agora.'}</p>
+        {proximo !== null ? (
+          <Button
+            loading={pendente}
+            onClick={() => iniciar(async () => receber(await verMes(token, proximo), 'botao'))}
+          >
+            Pagar a próxima agora
+          </Button>
+        ) : null}
+        {aviso !== null ? <p role="status">{aviso}</p> : null}
+      </Card>
+    )
+  }
+
+  const { main, others } = page
+  const saudacao = page.ownerFirstName !== null ? `Olá, ${page.ownerFirstName}.` : 'Olá.'
+  return (
+    <div className="af-pagar__stack">
+      <Card>
+        <p className="af-pagar__hello">{saudacao}</p>
+        <h1 className="af-pagar__title">Mensalidade de {main.month}</h1>
+        <p className="af-pagar__store">{page.businessName}</p>
+        <p className="af-pagar__value" data-testid="valor">
+          {brl(main.valueCents)}
+        </p>
+        <Vencimento p={main} />
+        {main.fineInterestText !== '' ? <p className="af-pagar__fine">{main.fineInterestText}</p> : null}
+        <Metodos key={main.paymentId} token={token} p={main} retrying={pendente} onRetry={() => iniciar(async () => receber(await recarregar(token), 'silencioso'))} />
+        <div className="af-pagar__paid">
+          <Button variant="ghost" loading={pendente} onClick={() => iniciar(async () => receber(await jaPaguei(token), 'botao'))}>
+            Já paguei
+          </Button>
+          {aviso !== null ? (
+            <p role="status" className="af-pagar__notice">
+              <CircleAlert size={16} aria-hidden="true" /> {aviso}
+            </p>
+          ) : null}
+        </div>
+      </Card>
+      {others.length > 0 ? (
+        <Card as="section" aria-label="Outras mensalidades em aberto">
+          <h2 className="af-pagar__subtitle">Outras mensalidades em aberto</h2>
+          <ul className="af-pagar__others">
+            {others.map((o) => (
+              <li key={o.paymentId}>
+                <span>{o.month}</span>
+                <span>vence em {data(o.dueDate)}</span>
+                <strong>{brl(o.valueCents)}</strong>
+              </li>
+            ))}
+          </ul>
+          <p className="af-pagar__hint">Depois de pagar esta, a próxima aparece aqui.</p>
+        </Card>
+      ) : null}
+    </div>
+  )
+}

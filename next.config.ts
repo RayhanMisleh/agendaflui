@@ -19,6 +19,14 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: '/:path*', headers: process.env.NODE_ENV === 'production' ? [...CABECALHOS_GERAIS, HSTS] : CABECALHOS_GERAIS },
+      // Página pública de pagamento: o endereço é a credencial, então nada de cache e nada de Referer ao sair dela.
+      {
+        source: '/pagar/:token*',
+        headers: [
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'Cache-Control', value: 'no-store' },
+        ],
+      },
       {
         source: '/((?!arquivos(?:/|$)).*)',
         headers: [{ key: 'Content-Security-Policy', value: "frame-ancestors 'none'" }],

@@ -120,6 +120,13 @@ de conta opcional, de plataforma ou o próprio registro da conta).
   também é gravado e a resposta é 200 (nunca 429 com token válido), mas só o agendador o processa. O processador único
   (`billing/events.ts` e `sync.ts`) lê o estado do pagamento na API do Asaas (o relógio `t0` é lido logo antes de cada consulta), trava `billing` da loja e descarta a leitura mais antiga
   que a última aplicada (`stateFetchedAt`). Falha de rede deixa o evento pendente (até 8 tentativas) para o agendador.
+  A página pública `/pagar/<token>` (`billing/public-page.ts`; rota em `src/app/app/pagar/[token]/`) é o único ponto que fala com o
+  Asaas a pedido de quem não tem sessão: token que não casa `[0-9a-f]{32}` responde `indisponivel` sem consultar o banco, e token
+  desconhecido, loja arquivada e loja sem assinatura `ACTIVE` dão a mesma resposta. Busca PIX e linha digitável só dos que faltam
+  (o PIX guardado vale até `pixExpiresAt`), nunca expõe e-mail, telefone, documento nem texto do provedor, e o QR sai do pacote
+  `qrcode` como imagem de dados. Chamadas limitadas por token e IP (`paymentPage`) e uma conferência "Já paguei" por token a cada
+  20 s (`paymentCheck`). Cabeçalhos: `noindex` e `referrer` pelo `metadata`, e `Cache-Control: no-store` e
+  `Referrer-Policy: no-referrer` pela regra `/pagar/:token*` do `next.config.ts`, que vence a regra geral.
 - **Suporte** ("entrar como", `support-session.ts`): o admin troca um token de passagem (60 s, uso único) por uma sessão de
   60 minutos fixos no painel do negócio, com poderes de dono, menos redefinir senha de alguém, Minha conta e ver segredos. Admin ou conta inativos derrubam a
   sessão na requisição seguinte. As ações ficam na auditoria.
