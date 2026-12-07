@@ -38,6 +38,7 @@ const PAGINAS = [
   '/contas/{conta}/auditoria',
   '/sistema',
   '/sistema/google',
+  '/sistema/asaas',
   '/auditoria',
   '/auditoria?de=2026-11-01&ate=2026-11-10&ator=PLATFORM_ADMIN&acao=business.status_changed',
   '/auditoria?de=2026-01-01&ate=2026-12-31',
