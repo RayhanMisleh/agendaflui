@@ -4,13 +4,13 @@ import { MessageSquareText, Pause, Play } from 'lucide-react'
 import type { BillingSubscriptionStatus } from '@/server/db/generated/client'
 import type { BusinessBilling } from '@/server/domain/platform/billing/queries'
 import { formatDateTime } from '@/server/time'
-import { Button, Card, ConfirmDialog, CopyButton, EmptyHint, Field, LinkButton, MoneyField, StatusBadge, StatusDot, Checkbox } from '@/ui/components'
+import { Button, Card, ConfirmDialog, CopyButton, EmptyHint, Field, FormErrors, LinkButton, MoneyField, StatusBadge, StatusDot, Checkbox } from '@/ui/components'
 import type { StateTone } from '@/ui/components'
 import { formatLocalDate, formatMoney } from '@/ui/format'
 import { formatMoneyInput } from '@/ui/money'
 import { estadoInicial } from '../forms'
 import type { AcaoConta } from '../forms'
-import { FolhaForm, useAvisando } from './Folha'
+import { FolhaForm, ROTULOS_COBRANCA, useAvisando } from './Folha'
 import { ETAPA_ROTULO, etapasDoMes, GerarMensagem } from './GerarMensagem'
 import type { ContextoMensagem } from './GerarMensagem'
 
@@ -53,9 +53,10 @@ function mesPadrao(pagamentos: BusinessBilling['payments']): BusinessBilling['pa
 
 function Pausar({ mensalidade, acao }: { mensalidade: Mensalidade; acao: AcaoConta }) {
   const comAviso = useAvisando(acao)
-  const [, formAction, pending] = useActionState(comAviso, estadoInicial({}))
+  const [state, formAction, pending] = useActionState(comAviso, estadoInicial({}))
   return (
     <form action={formAction}>
+      <FormErrors message={state.message} fields={state.fields} labels={ROTULOS_COBRANCA} />
       <input type="hidden" name="version" value={mensalidade.version} />
       <input type="hidden" name="paused" value={mensalidade.remindersPaused ? 'false' : 'true'} />
       <Button type="submit" variant="secondary" loading={pending} icon={mensalidade.remindersPaused ? <Play size={16} /> : <Pause size={16} />}>

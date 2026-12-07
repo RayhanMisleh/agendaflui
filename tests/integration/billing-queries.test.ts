@@ -11,6 +11,7 @@ import {
   decodePaymentCursor,
   encodePaymentCursor,
   listPayments,
+  paidWhileSuspendedFor,
   reminderQueue,
   suspensionReview,
 } from '@/server/domain/platform/billing/queries'
@@ -381,6 +382,28 @@ describe('businessBilling', () => {
     expect(labels).toContain('Asaas: pagamento atualizado')
     expect(labels).toContain('Asaas: PAYMENT_XYZ')
     expect(labels).not.toContain('Asaas: pagamento vencido')
+  })
+
+  test('suspensa que só tem assinatura cancelada não é "pagou, pode reativar"', async () => {
+    await prisma.billingSettings.create({ data: { id: 1 } })
+    const l = await loja('Cancelada', { status: 'SUSPENDED', sub: 'CANCELED', meses: [{ due: '2027-02-10', status: 'RECEIVED' }] })
+    expect((await businessBilling(admin, l.id, NOW)).paidWhileSuspended).toBe(false)
+    expect(await paidWhileSuspendedFor(admin, l.id, NOW)).toBe(false)
+    expect((await suspensionReview(admin, NOW)).paidSuspended).toEqual([])
+  })
+
+  test('paidWhileSuspendedFor: suspensa com assinatura ativa e nada vencido; vencido, ativa ou sem assinatura não', async () => {
+    await prisma.billingSettings.create({ data: { id: 1 } })
+    const paga = await loja('Paga', { status: 'SUSPENDED', meses: [{ due: '2027-02-10', status: 'RECEIVED' }] })
+    const devendo = await loja('Devendo', { status: 'SUSPENDED', meses: [{ due: '2027-03-10' }] })
+    const ativa = await loja('Ativa', { meses: [{ due: '2027-02-10', status: 'RECEIVED' }] })
+    const sem = await loja('Sem', { status: 'SUSPENDED', sub: null })
+    expect(await paidWhileSuspendedFor(admin, paga.id, NOW)).toBe(true)
+    expect(await paidWhileSuspendedFor(admin, devendo.id, NOW)).toBe(false)
+    expect(await paidWhileSuspendedFor(admin, ativa.id, NOW)).toBe(false)
+    expect(await paidWhileSuspendedFor(admin, sem.id, NOW)).toBe(false)
+    expect(await paidWhileSuspendedFor(admin, '00000000-0000-4000-8000-000000000000', NOW)).toBe(false)
+    expect((await businessBilling(admin, paga.id, NOW)).paidWhileSuspended).toBe(true)
   })
 
   test('situação e "pagou suspensa" vêm do banco, mesmo com mais de 120 meses', async () => {

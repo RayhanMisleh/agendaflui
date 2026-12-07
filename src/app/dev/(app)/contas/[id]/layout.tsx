@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { DoorOpen, PawPrint } from 'lucide-react'
-import { businessBilling } from '@/server/domain/platform/billing/queries'
+import { paidWhileSuspendedFor } from '@/server/domain/platform/billing/queries'
 import { Button, CopyButton, LinkButton, NavTabs, Card, StatusBadge, StatusDot, businessStatusDot } from '@/ui/components'
 import { ShellPage } from '@/ui/shells'
 import { carregarConta } from './_data'
@@ -13,7 +13,13 @@ export default async function ContaLayout({ children, params }: { children: Reac
   const { id } = await params
   const { admin, conta } = await carregarConta(id)
   // Suspensa e sem nada vencido: a mensalidade foi paga e a loja pode voltar.
-  const pagouSuspensa = conta.status === 'SUSPENDED' && (await businessBilling(admin, conta.id, new Date())).paidWhileSuspended
+  // Só um aviso: se a consulta falhar, o cabeçalho abre sem o banner.
+  const pagouSuspensa =
+    conta.status === 'SUSPENDED' &&
+    (await paidWhileSuspendedFor(admin, conta.id, new Date()).catch((erro: unknown) => {
+      console.error(JSON.stringify({ level: 'error', event: 'paid_while_suspended_failed', error: erro instanceof Error ? erro.name : 'unknown' }))
+      return false
+    }))
   return (
     <ShellPage
       title={conta.name}

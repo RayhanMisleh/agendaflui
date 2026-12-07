@@ -1,5 +1,5 @@
 'use client'
-import { useActionState, useState } from 'react'
+import { useActionState, useEffect, useRef, useState } from 'react'
 import { Archive, Pause, Play } from 'lucide-react'
 import { Button, ConfirmDialog, Dialog, Field, FormErrors, Input, Select } from '@/ui/components'
 import type { BusinessStatusKey } from '@/ui/components'
@@ -49,12 +49,19 @@ const POR_SITUACAO: Record<BusinessStatusKey, Array<keyof AcoesSituacao>> = {
 function SuspenderDialog({ open, onClose, action, name }: { open: boolean; onClose: () => void; action: AcaoConta; name: string }) {
   const [state, formAction, pending] = useActionState(action, estadoInicial({ confirmName: '', motivoTipo: '', motivoTexto: '' }))
   const [digitado, setDigitado] = useState('')
+  const [motivo, setMotivo] = useState('')
+  const [detalhe, setDetalhe] = useState('')
+  const seletor = useRef<HTMLSelectElement>(null)
+  // O React 19 reinicia o formulário depois da ação; o <select> não volta sozinho ao valor controlado.
+  useEffect(() => {
+    if (seletor.current) seletor.current.value = motivo
+  }, [state, motivo])
   return (
     <Dialog open={open} onClose={onClose} title={ACOES.suspender.title}>
       <form action={formAction} className="af-confirm">
         <p className="af-confirm__text">{ACOES.suspender.description}</p>
         <Field label="Motivo" error={state.fields.motivoTipo}>
-          <Select name="motivoTipo" defaultValue="">
+          <Select ref={seletor} name="motivoTipo" value={motivo} onChange={(e) => setMotivo(e.target.value)}>
             <option value="">Sem motivo</option>
             <option value="atraso">Mensalidade em atraso</option>
             <option value="pedido">Pedido da loja</option>
@@ -62,7 +69,7 @@ function SuspenderDialog({ open, onClose, action, name }: { open: boolean; onClo
           </Select>
         </Field>
         <Field label="Detalhe (opcional)" hint="Até 200 caracteres." error={state.fields.motivoTexto}>
-          <Input name="motivoTexto" maxLength={200} autoComplete="off" defaultValue="" />
+          <Input name="motivoTexto" maxLength={200} autoComplete="off" value={detalhe} onChange={(e) => setDetalhe(e.target.value)} />
         </Field>
         <Field label={`Digite ${name} para confirmar`} error={state.fields.confirmName}>
           <Input name="confirmName" value={digitado} onChange={(e) => setDigitado(e.target.value)} autoComplete="off" autoCapitalize="none" spellCheck={false} />

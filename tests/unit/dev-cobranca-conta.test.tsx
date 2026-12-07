@@ -9,6 +9,7 @@ import type { AcoesMensalidade } from '@/app/dev/(app)/contas/[id]/cobranca/Mens
 import { MesesTable } from '@/app/dev/(app)/contas/[id]/cobranca/MesesTable'
 import type { AcoesMes } from '@/app/dev/(app)/contas/[id]/cobranca/MesesTable'
 import { StatusMenu } from '@/app/dev/(app)/contas/[id]/StatusMenu'
+import { MSG_CONFLITO } from '@/app/dev/(app)/contas/[id]/forms'
 import type { AcaoConta } from '@/app/dev/(app)/contas/[id]/forms'
 import type { BusinessBilling, BusinessBillingPayment } from '@/server/domain/platform/billing/queries'
 import { DEFAULT_REMINDER_STEPS } from '@/server/domain/platform/billing/reminders'
@@ -146,6 +147,13 @@ describe('com mensalidade', () => {
     expect(screen.queryByRole('button', { name: 'Cancelar mensalidade' })).toBeNull()
   })
 
+  test('pausar com conflito de versão mostra a mensagem em vez de engolir o erro', async () => {
+    const conflito = (async (prev) => ({ ...prev, ok: false, message: MSG_CONFLITO })) as AcaoConta
+    comToast(<MensalidadeAtiva dados={dados()} ctx={ctx} acoes={{ ...acoesMensalidade, pausar: conflito }} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Pausar avisos' }))
+    await waitFor(() => expect(screen.getByText(MSG_CONFLITO)).toBeInTheDocument())
+  })
+
   test('avisos pausados oferecem "Retomar avisos"', () => {
     comToast(<MensalidadeAtiva dados={dados({ subscription: { id: 's1', status: 'ACTIVE', valueCents: 9900, dueDay: 10, method: 'PIX', remindersPaused: true, version: 2 } })} ctx={ctx} acoes={acoesMensalidade} />)
     expect(screen.getByRole('button', { name: 'Retomar avisos' })).toBeInTheDocument()
@@ -280,6 +288,19 @@ describe('menu de situação da conta', () => {
     expect(Array.from(motivo.options).map((o) => o.value)).toEqual(['', 'atraso', 'pedido', 'outro'])
     expect(document.querySelector('input[name="motivoTexto"]')).not.toBeNull()
     expect(document.querySelector('input[name="confirmName"]')).not.toBeNull()
+  })
+
+  test('o motivo e o detalhe digitados continuam depois de uma falha', async () => {
+    const falha = (async (prev) => ({ ...prev, ok: false, message: 'Falhou.', fields: {} })) as AcaoConta
+    render(<StatusMenu name="Pet Feliz" status="ACTIVE" acoes={{ ...acoes, suspender: falha }} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Suspender' }))
+    fireEvent.change(document.querySelector('select[name="motivoTipo"]') as HTMLSelectElement, { target: { value: 'atraso' } })
+    fireEvent.change(document.querySelector('input[name="motivoTexto"]') as HTMLInputElement, { target: { value: 'Dois meses' } })
+    fireEvent.change(document.querySelector('input[name="confirmName"]') as HTMLInputElement, { target: { value: 'Pet Feliz' } })
+    fireEvent.click(document.querySelector('button[type="submit"]') as HTMLButtonElement)
+    await waitFor(() => expect(screen.getByText('Falhou.')).toBeInTheDocument())
+    expect((document.querySelector('input[name="motivoTexto"]') as HTMLInputElement).value).toBe('Dois meses')
+    expect((document.querySelector('select[name="motivoTipo"]') as HTMLSelectElement).value).toBe('atraso')
   })
 
   test('arquivar avisa do cancelamento da mensalidade no Asaas', () => {

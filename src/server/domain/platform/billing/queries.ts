@@ -8,6 +8,7 @@ import type {
   BillingPaymentStatus,
   BillingReminderStep,
   BillingSubscriptionStatus,
+  BusinessStatus,
   Prisma,
 } from '@/server/db/generated/client'
 import { DomainError, z } from '@/server/domain/errors'
@@ -426,7 +427,7 @@ export async function suspensionReview(actor: PlatformAdminActor, now: Date): Pr
       },
     }),
     prisma.business.findMany({
-      where: { status: 'SUSPENDED', billingSubscriptions: { some: {} }, billingPayments: { none: overdueWhere } },
+      where: { status: 'SUSPENDED', billingSubscriptions: { some: { status: 'ACTIVE' } }, billingPayments: { none: overdueWhere } },
       select: { id: true, name: true },
       orderBy: { name: 'asc' },
     }),
@@ -580,6 +581,24 @@ function stepOf(metadata: Prisma.JsonValue): BillingReminderStep | null {
   return typeof step === 'string' && step in STEP_LABELS ? (step as BillingReminderStep) : null
 }
 
+/** "Pagou, pode reativar": conta suspensa, com mensalidade ativa e nenhum mês vencido em aberto. Uma só regra para a lista, o banner e a aba. */
+function isPaidWhileSuspended(status: BusinessStatus, hasActiveSubscription: boolean, overdueCount: number): boolean {
+  return status === 'SUSPENDED' && hasActiveSubscription && overdueCount === 0
+}
+
+/** Só a regra "pagou, pode reativar" da loja (três consultas leves), para o cabeçalho da conta. Loja inexistente: `false`. */
+export async function paidWhileSuspendedFor(actor: PlatformAdminActor, businessId: string, now: Date): Promise<boolean> {
+  assertPlatformAdmin(actor)
+  if (!UUID.safeParse(businessId).success) return false
+  const today = todayIn(TZ, now)
+  const [business, activeSubscriptions, overdueCount] = await Promise.all([
+    prisma.business.findUnique({ where: { id: businessId }, select: { status: true } }),
+    prisma.billingSubscription.count({ where: { businessId, status: 'ACTIVE' } }),
+    prisma.billingPayment.count({ where: openWhere({ businessId, dueDate: { lt: db(today) } }) }),
+  ])
+  return business !== null && isPaidWhileSuspended(business.status, activeSubscriptions > 0, overdueCount)
+}
+
 /** Tudo da aba Cobrança da loja. O documento só sai daqui para a tela; nunca vai para auditoria nem log. */
 export async function businessBilling(actor: PlatformAdminActor, businessId: string, now: Date): Promise<BusinessBilling> {
   assertPlatformAdmin(actor)
@@ -658,7 +677,7 @@ export async function businessBilling(actor: PlatformAdminActor, businessId: str
     payments: rows,
     upcomingReminders: upcoming,
     timeline,
-    paidWhileSuspended: business.status === 'SUSPENDED' && subscriptions.length > 0 && overdueCount === 0,
+    paidWhileSuspended: isPaidWhileSuspended(business.status, subscriptions.some((s) => s.status === 'ACTIVE'), overdueCount),
     alertCancelFailed: subscriptions.some((s) => s.status === 'CANCEL_FAILED'),
     owner: owner === undefined ? null : { name: owner.name, email: owner.email, phone: owner.phone },
     document: business.document ?? business.billingCustomer?.document ?? null,
