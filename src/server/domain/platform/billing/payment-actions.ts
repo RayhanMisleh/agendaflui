@@ -31,7 +31,22 @@ const updateSchema = z.strictObject({ dueDate: dateSchema.optional(), valueCents
 const receiveSchema = z.strictObject({ paymentDate: dateSchema, valueCents: valueSchema, version: versionSchema })
 const versionOnlySchema = z.strictObject({ version: versionSchema })
 
-const isOpenRow = (p: PaymentRow): boolean => OPEN_STATUSES.includes(p.status)
+export type PaymentAction = 'edit' | 'cash' | 'undoCash' | 'refund' | 'cancel' | 'restore'
+
+/** Quando cada ação vale para um mês: as mesmas regras que as funções abaixo aplicam e que o painel usa para mostrar o menu. */
+const ACTION_RULES: Record<PaymentAction, (p: Pick<BillingPayment, 'status'> & { subscription: Pick<BillingSubscription, 'status'> }) => boolean> = {
+  edit: (p) => OPEN_STATUSES.includes(p.status),
+  cash: (p) => OPEN_STATUSES.includes(p.status),
+  undoCash: (p) => p.status === 'RECEIVED_IN_CASH',
+  refund: (p) => p.status === 'CONFIRMED' || p.status === 'RECEIVED',
+  cancel: (p) => OPEN_STATUSES.includes(p.status),
+  restore: (p) => p.status === 'CANCELED' && p.subscription.status === 'ACTIVE',
+}
+
+/** As ações que o mês aceita agora (a mesma conferência que cada ação faz antes de chamar o Asaas). */
+export function allowedPaymentActions(p: Pick<BillingPayment, 'status'> & { subscription: Pick<BillingSubscription, 'status'> }): PaymentAction[] {
+  return (Object.keys(ACTION_RULES) as PaymentAction[]).filter((a) => ACTION_RULES[a](p))
+}
 
 async function loadPayment(db: Prisma.TransactionClient | typeof prisma, id: string): Promise<PaymentRow> {
   const row = z.uuid().safeParse(id).success ? await db.billingPayment.findUnique({ where: { id }, include: { subscription: { select: { status: true } } } }) : null
@@ -113,7 +128,7 @@ export async function updatePaymentDueOrValue(
     paymentId,
     i.version,
     {
-      refuse: (p) => (isOpenRow(p) ? null : 'Só uma mensalidade em aberto pode ser alterada.'),
+      refuse: (p) => (ACTION_RULES.edit(p) ? null : 'Só uma mensalidade em aberto pode ser alterada.'),
       call: (creds, p) => integrations().asaas.updatePayment(creds, p.asaasPaymentId, { ...(adjusted === null ? {} : { dueDate: adjusted }), ...(i.valueCents === undefined ? {} : { valueCents: i.valueCents }) }),
       event: 'PAYMENT_UPDATED',
       audit: 'billing.payment_updated',
@@ -144,7 +159,7 @@ export async function receivePaymentInCash(
     paymentId,
     i.version,
     {
-      refuse: (p) => (isOpenRow(p) ? null : 'Só uma mensalidade em aberto pode ser marcada como recebida.'),
+      refuse: (p) => (ACTION_RULES.cash(p) ? null : 'Só uma mensalidade em aberto pode ser marcada como recebida.'),
       call: (creds, p) => integrations().asaas.receiveInCash(creds, p.asaasPaymentId, { paymentDate: i.paymentDate, valueCents: i.valueCents }),
       event: 'PAYMENT_RECEIVED',
       audit: 'billing.payment_received_in_cash',
@@ -163,7 +178,7 @@ export async function undoPaymentInCash(actor: PlatformAdminActor, paymentId: st
     paymentId,
     i.version,
     {
-      refuse: (p) => (p.status === 'RECEIVED_IN_CASH' ? null : 'Só um recebimento em dinheiro pode ser desfeito.'),
+      refuse: (p) => (ACTION_RULES.undoCash(p) ? null : 'Só um recebimento em dinheiro pode ser desfeito.'),
       call: (creds, p) => integrations().asaas.undoReceiveInCash(creds, p.asaasPaymentId),
       event: 'PAYMENT_RECEIVED_IN_CASH_UNDONE',
       audit: 'billing.payment_cash_undone',
@@ -184,7 +199,7 @@ export async function refundPayment(actor: PlatformAdminActor, paymentId: string
     {
       refuse: (p) => {
         if (p.status === 'RECEIVED_IN_CASH') return 'Recebimento em dinheiro não tem estorno: desfaça o recebimento.'
-        return p.status === 'CONFIRMED' || p.status === 'RECEIVED' ? null : 'Só uma mensalidade paga pelo Asaas pode ser estornada.'
+        return ACTION_RULES.refund(p) ? null : 'Só uma mensalidade paga pelo Asaas pode ser estornada.'
       },
       call: (creds, p) => integrations().asaas.refundPayment(creds, p.asaasPaymentId),
       event: 'PAYMENT_UPDATED',
@@ -204,7 +219,7 @@ export async function cancelPayment(actor: PlatformAdminActor, paymentId: string
     paymentId,
     i.version,
     {
-      refuse: (p) => (isOpenRow(p) ? null : 'Só uma mensalidade em aberto pode ser cancelada.'),
+      refuse: (p) => (ACTION_RULES.cancel(p) ? null : 'Só uma mensalidade em aberto pode ser cancelada.'),
       call: (creds, p) => integrations().asaas.deletePayment(creds, p.asaasPaymentId),
       event: 'PAYMENT_DELETED',
       audit: 'billing.payment_canceled',
@@ -225,7 +240,7 @@ export async function restorePayment(actor: PlatformAdminActor, paymentId: strin
     {
       refuse: (p) => {
         if (p.status !== 'CANCELED') return 'Só uma mensalidade cancelada pode ser restaurada.'
-        return p.subscription.status === 'ACTIVE' ? null : 'Esta mensalidade é de uma assinatura cancelada e não pode ser restaurada.'
+        return ACTION_RULES.restore(p) ? null : 'Esta mensalidade é de uma assinatura cancelada e não pode ser restaurada.'
       },
       call: (creds, p) => integrations().asaas.restorePayment(creds, p.asaasPaymentId),
       event: 'PAYMENT_RESTORED',
