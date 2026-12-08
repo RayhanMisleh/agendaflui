@@ -2,10 +2,12 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { PremioCartao, avisoDeEstoque, type PremioDoCartao } from '@/app/app/[slug]/(area)/premios/_lib/PremioCartao'
 import { Ranking } from '@/app/app/[slug]/(area)/premios/_lib/Ranking'
+import { Resgates, type ResgatePendente } from '@/app/app/[slug]/(area)/premios/_lib/Resgates'
 import { Saldo } from '@/app/app/[slug]/(area)/premios/_lib/Saldo'
 import { ToastProvider } from '@/ui/components'
 
-vi.mock('@/app/app/[slug]/(area)/premios/actions', () => ({ resgatarPremio: vi.fn(), cancelarResgate: vi.fn() }))
+const acoes = vi.hoisted(() => ({ resgatarPremio: vi.fn(), cancelarResgate: vi.fn() }))
+vi.mock('@/app/app/[slug]/(area)/premios/actions', () => acoes)
 
 const premio: PremioDoCartao = { id: 'p1', name: 'Corte grátis', description: 'Um corte à escolha', imageUrl: null, costPoints: 100, stock: null }
 
@@ -85,5 +87,33 @@ describe('Ranking', () => {
   test('sem linhas não desenha nada', () => {
     const { container } = render(<Ranking entries={[]} />)
     expect(container).toBeEmptyDOMElement()
+  })
+})
+
+describe('Resgates', () => {
+  const resgate: ResgatePendente = { id: 'r1', prizeName: 'Corte grátis', costPoints: 100, createdLabel: '17/11/2026 11:00', podeCancelar: true, cancelarAte: '17/11/2026 11:30' }
+  const verResgates = (r: ResgatePendente) =>
+    render(
+      <ToastProvider>
+        <Resgates slug="loja-a" resgates={[r]} />
+      </ToastProvider>,
+    )
+
+  test('"Cancelar resgate" pede confirmação antes de cancelar e diz até quando vale', () => {
+    acoes.cancelarResgate.mockReset()
+    verResgates(resgate)
+    expect(screen.getByText('Dá para cancelar até 17/11/2026 11:30, antes de retirar.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar resgate' }))
+    expect(acoes.cancelarResgate).not.toHaveBeenCalled()
+    const dialogo = screen.getByRole('dialog', { name: 'Cancelar o resgate de Corte grátis?', hidden: true })
+    expect(within(dialogo).getByText('Você recebe de volta 100 pontos.')).toBeInTheDocument()
+    expect((dialogo.querySelector('input[name="id"]') as HTMLInputElement).value).toBe('r1')
+    expect(within(dialogo).getByRole('button', { name: 'Manter resgate', hidden: true })).toBeInTheDocument()
+  })
+
+  test('passado o prazo: sem botão, com o aviso de falar com a loja', () => {
+    verResgates({ ...resgate, podeCancelar: false })
+    expect(screen.queryByRole('button', { name: 'Cancelar resgate' })).toBeNull()
+    expect(screen.getByText('Retire no balcão. Para cancelar, fale com a loja.')).toBeInTheDocument()
   })
 })

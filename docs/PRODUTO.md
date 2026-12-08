@@ -117,7 +117,8 @@ Menu conforme capacidade e módulos (`src/ui/shells/painel-nav.ts`):
 Ligados por conta pelo admin (aba Módulos no painel dev). Desligado, o menu some, a rota dá 404 e os dados ficam guardados.
 
 - **Fidelidade** (`loyalty`): pontos por serviço creditados ao concluir o atendimento (estornados se desfeito), prêmios com
-  resgate e entrega, ajuste manual, extrato, ranking opcional.
+  resgate e entrega, ajuste manual, extrato, ranking opcional. O cliente cancela o próprio resgate pendente (com confirmação) só
+  até 30 min depois do pedido, porque depois pode já ter retirado no balcão; a equipe cancela qualquer pendente.
 - **Banners** (`banners`): imagens com link no Início do cliente.
 - **Loja** (`store`): produtos, categorias e imagens; carrinho, endereços (CEP pelo ViaCEP), frete pela Frenet ou retirada;
   pagamento pelo Mercado Pago (Pix e cartão); pedidos com prazo para pagar e vencimento automático; o dono marca a entrega.
