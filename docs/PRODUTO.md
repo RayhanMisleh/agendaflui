@@ -108,7 +108,8 @@ Menu conforme capacidade e módulos (`src/ui/shells/painel-nav.ts`):
   atende gatos, porte, raça, idade, pelagem, cuidados, foto).
 - **Início**: próximo horário, banners, atalhos. **Agendar**: serviço, pet, profissional (ou "Qualquer um"), horário (grade de 4 semanas com os dias em 7 colunas e os horários do dia em 3 colunas; uma consulta por bloco de 4 semanas); sucesso e detalhe com "Conectar Google Agenda" (uma vez só; depois mostram "Na sua Google Agenda").
 - **Horários**: lista, detalhe, remarcar e cancelar dentro do prazo (fora do prazo, mostra o telefone da loja).
-- **Pets**, **Prêmios** (Fidelidade) e **Loja** (Loja), estes dois dentro de **Mais**. Mais também tem avisos por e-mail,
+- **Pets** (arquivar tira o pet do Agendar; os horários já marcados dele continuam, e a confirmação avisa quantos são),
+  **Prêmios** (Fidelidade) e **Loja** (Loja), estes dois dentro de **Mais**. Mais também tem avisos por e-mail,
   Minha conta e excluir a conta na loja.
 - O tema segue a marca da loja (cores, logo, símbolo).
 
