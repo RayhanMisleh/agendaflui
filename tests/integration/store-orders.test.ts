@@ -177,6 +177,22 @@ describe('estoque reservado', () => {
     expect(e.code).toBe('validation')
     expect(await estoque(p.id)).toBe(3)
   })
+
+  test('total esperado (o que a tela mostrou) diferente do preço de agora: changed, nada gravado; igual, passa', async () => {
+    const p = await produto(c.dono, { priceCents: 3000, promoPriceCents: 2500, stock: 5 })
+    const linhas = [{ productId: p.id, quantity: 2 }]
+    // A loja tirou a promoção depois de a tela abrir com R$ 50,00.
+    await updateProduct(c.dono, p.id, { promoPriceCents: null })
+    const e = await domainError(createOrder(c.ctxCliente, { lines: linhas, delivery: { method: 'PICKUP' }, note: null, expectedItemsCents: 5000 }))
+    expect(e.code).toBe('conflict')
+    expect(e.reason).toBe('changed')
+    expect(e.message).toBe('O preço de um item mudou. Confira o novo total e toque de novo em "Ir para o pagamento".')
+    expect(await prisma.order.count()).toBe(0)
+    expect(await estoque(p.id)).toBe(5)
+    const { order } = await createOrder(c.ctxCliente, { lines: linhas, delivery: { method: 'PICKUP' }, note: null, expectedItemsCents: 6000 })
+    expect(order.itemsCents).toBe(6000)
+    expect((await domainError(createOrder(c.ctxCliente, { lines: linhas, delivery: { method: 'PICKUP' }, note: null, expectedItemsCents: -1 }))).code).toBe('validation')
+  })
 })
 
 describe('Idempotency-Key', () => {

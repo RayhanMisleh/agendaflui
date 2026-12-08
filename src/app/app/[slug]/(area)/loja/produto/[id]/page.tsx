@@ -37,7 +37,9 @@ export default async function ProdutoPage({ params }: Props) {
     if (err instanceof DomainError && err.code === 'not_found') notFound()
     throw err
   }
-  const unidades = totalDeUnidades(await readCart())
+  const linhas = await readCart(visit.customerId)
+  const unidades = totalDeUnidades(linhas)
+  const noCarrinho = linhas.find((l) => l.productId === produto.id)?.quantity ?? 0
   return (
     <ClientePagina title={produto.name} back={{ href: `/${slug}/loja`, label: 'Loja' }} actions={<BotaoDoCarrinho slug={slug} unidades={unidades} />}>
       <div className="af-cl-pdp">
@@ -48,7 +50,7 @@ export default async function ProdutoPage({ params }: Props) {
             <span>{formatMoney(produto.finalPriceCents)}</span>
           </p>
           {produto.description ? <p className="af-cl-pdp__desc">{produto.description}</p> : null}
-          <PorNoCarrinho slug={slug} productId={produto.id} max={produto.maxQuantity} />
+          <PorNoCarrinho slug={slug} productId={produto.id} max={produto.maxQuantity} noCarrinho={noCarrinho} />
         </div>
       </div>
     </ClientePagina>

@@ -100,7 +100,8 @@ de conta opcional, de plataforma ou o próprio registro da conta).
   banco recusa um segundo vínculo ativo de equipe do mesmo usuário, e o contexto da loja da equipe vem desse único vínculo, relido a
   cada chamada. Painel e área do cliente sempre reconferem o vínculo (nada confia na URL sozinha): toda página, ação e consulta de
   `/<slug>/**` resolve a visita (`resolveStoreVisit`, via `requireCustomer`/`clienteAction`) e usa um contexto de ator `customer`; o
-  carrinho da Loja fica num cookie `httpOnly` por loja (`af_carrinho`) e a área do cliente não cria nenhuma trava nova.
+  carrinho da Loja fica num cookie `httpOnly` por loja (`af_carrinho`) que guarda o dono (resumo do id do cliente: o carrinho de
+  outra pessoa no mesmo aparelho vale como vazio), e a área do cliente não cria nenhuma trava nova.
 - **Papéis da equipe**: `OWNER`, `MANAGER` e `PROFESSIONAL` mapeiam para capacidades (`can()` em `capabilities.ts`); o domínio chama
   `authorize`. A conta sempre mantém ao menos um dono ativo. Convite e redefinição de senha são por link, para todos.
 - **Código de e-mail** (`email_codes`, `auth/email-code.ts`): 6 dígitos, para o cadastro pela loja (`SIGNUP`) e a troca de e-mail

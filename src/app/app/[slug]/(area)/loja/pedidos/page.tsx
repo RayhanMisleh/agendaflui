@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { requireCustomer } from '@/server/auth/guards'
 import { DomainError } from '@/server/domain/errors'
 import { listOrders } from '@/server/domain/store/orders'
-import { EmptyIllustration, LinkButton, OrderStatusBadge } from '@/ui/components'
+import { EmptyIllustration, LinkButton, OrderStatusBadge, Pagination } from '@/ui/components'
 import { formatMoney } from '@/ui/format'
 import { um } from '@/app/_lib/params'
 import { ClientePagina } from '@/ui/shells'
@@ -17,7 +17,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return metadataDaLoja((await params).slug, 'Meus pedidos')
 }
 
-/** Meus pedidos: do mais novo ao mais antigo, com a situação em texto e "Carregar mais". */
+/** Meus pedidos: do mais novo ao mais antigo, com a situação em texto e páginas por cursor. */
 export default async function PedidosPage({ params, searchParams }: Props) {
   const { slug } = await params
   const visit = await requireCustomer(slug, `/${slug}/loja/pedidos`)
@@ -31,10 +31,13 @@ export default async function PedidosPage({ params, searchParams }: Props) {
   }
   const cursor = um((await searchParams).cursor)
   let pagina
+  // Cursor velho ou adulterado: recomeça do início (e a página não oferece "Voltar ao início").
+  let adiante = cursor !== undefined && cursor !== ''
   try {
     pagina = await listOrders(visit.ctx, cursor ? { cursor } : {})
   } catch (err) {
     if (!(err instanceof DomainError) || err.fields?.['cursor'] === undefined) throw err
+    adiante = false
     pagina = await listOrders(visit.ctx)
   }
   return (
@@ -76,11 +79,7 @@ export default async function PedidosPage({ params, searchParams }: Props) {
           ))}
         </ul>
       )}
-      {pagina.nextCursor ? (
-        <LinkButton href={`/${slug}/loja/pedidos?cursor=${encodeURIComponent(pagina.nextCursor)}`} variant="secondary">
-          Carregar mais
-        </LinkButton>
-      ) : null}
+      <Pagination basePath={`/${slug}/loja/pedidos`} params={{}} cursor={adiante ? (cursor ?? null) : null} nextCursor={pagina.nextCursor} />
     </ClientePagina>
   )
 }

@@ -35,7 +35,7 @@ function toView(row: ProductCategory, productCount: number): CategoryView {
 
 /**
  * Categorias em ordem. A equipe (`manage_store`) conta os produtos não arquivados da categoria e pode pedir as arquivadas;
- * o app (cliente e visitante) vê só as não arquivadas e conta só os produtos à venda.
+ * o app (cliente e visitante) vê só as não arquivadas que têm produto à venda, e conta só os produtos à venda.
  */
 export async function listCategories(ctx: TenantContext, q: { includeArchived?: boolean } = {}): Promise<CategoryView[]> {
   await requireModule(ctx, 'store')
@@ -51,7 +51,8 @@ export async function listCategories(ctx: TenantContext, q: { includeArchived?: 
     _count: { _all: true },
   })
   const byId = new Map(counts.map((c) => [c.categoryId, c._count._all]))
-  return rows.map((r) => toView(r, byId.get(r.id) ?? 0))
+  const views = rows.map((r) => toView(r, byId.get(r.id) ?? 0))
+  return forApp ? views.filter((v) => v.productCount > 0) : views
 }
 
 export async function createCategory(ctx: TenantContext, i: { name: string }): Promise<CategoryView> {

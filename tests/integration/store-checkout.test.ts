@@ -23,6 +23,7 @@ describe('startCheckout', () => {
     expect(e.code).toBe('conflict')
     expect(e.reason).toBe('payment_unavailable')
     expect(e.message).toBe('O pagamento pela loja não está disponível agora. Fale com o estabelecimento.')
+    expect(e.details?.['temporary']).toBeUndefined()
   })
 
   describe('com o Mercado Pago falso', () => {
@@ -118,6 +119,9 @@ describe('startCheckout', () => {
       c.fake.failWith('unavailable')
       const e = await domainError(startCheckout(c.ctxCliente, c.pedido.id))
       expect(e.reason).toBe('payment_unavailable')
+      // Falha passageira: a mensagem convida a tentar de novo (a loja recebe pagamento; foi o Mercado Pago que não respondeu).
+      expect(e.details?.['temporary']).toBe(true)
+      expect(e.message).toBe('Não deu para abrir o pagamento agora. Tente de novo em instantes.')
       expect(e.message).not.toContain(mpTokenDe(c.b.id))
       const linha = await prisma.order.findUniqueOrThrow({ where: { id: c.pedido.id } })
       expect(linha.mpPreferenceId).toBeNull()

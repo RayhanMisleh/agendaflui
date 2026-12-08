@@ -30,7 +30,7 @@ export default async function FinalizarPage({ params }: Props) {
       </ClientePagina>
     )
   }
-  const linhas = await readCart()
+  const linhas = await readCart(visit.customerId)
   if (linhas.length === 0) redirect(`/${slug}/loja/carrinho`)
   const resumo = await resumirCarrinho(visit.ctx, linhas)
   if (!resumo.podeContinuar) redirect(`/${slug}/loja/carrinho`)
