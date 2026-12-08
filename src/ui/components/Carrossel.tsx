@@ -29,14 +29,12 @@ export function Carrossel({
   variant,
   dots = false,
   autoplay,
-  className,
 }: {
   label: string
   items: CarrosselItem[]
   variant: 'banner' | 'card' | 'chip'
   dots?: boolean
   autoplay?: number
-  className?: string
 }) {
   const trilho = useRef<HTMLDivElement>(null)
   const [ativo, setAtivo] = useState(0)
@@ -108,7 +106,7 @@ export function Carrossel({
       role="region"
       aria-roledescription="carrossel"
       aria-label={label}
-      className={cx('af-cl-carousel', `af-cl-carousel--${variant}`, className)}
+      className={cx('af-cl-carousel', `af-cl-carousel--${variant}`)}
       onKeyDown={teclado}
       onPointerEnter={() => setPausa((p) => ({ ...p, mouse: true }))}
       onPointerLeave={() => setPausa((p) => ({ ...p, mouse: false }))}

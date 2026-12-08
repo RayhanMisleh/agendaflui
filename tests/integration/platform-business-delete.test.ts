@@ -252,22 +252,20 @@ describe('bloqueios', () => {
     await expect(deleteBusiness(actor, b.id, { confirmName: b.name })).resolves.toMatchObject({ peopleDeleted: 0 })
   })
 
-  test('pedido aguardando pagamento com pagamento em andamento no Mercado Pago → conflito', async () => {
+  test('pedido aguardando pagamento (com ou sem pagamento registrado) → conflito; vencido, a conta pode ir', async () => {
     const b = await arquivada()
     const cliente = await makeCustomer(b.id)
     const pedido = await prisma.order.create({
       data: { businessId: b.id, number: 1001, customerId: cliente.id, deliveryMethod: 'PICKUP', itemsCents: 1000, totalCents: 1000, expiresAt: new Date(AGORA.getTime() + 3_600_000) },
     })
-    const pagamento = await prisma.payment.create({
-      data: { businessId: b.id, orderId: pedido.id, providerPaymentId: 'mp-1', status: 'IN_PROCESS', amountCents: 1000, currency: 'BRL', lastSyncedAt: AGORA },
+    // Sem linha de pagamento ainda: o link do Mercado Pago já vale, então trava.
+    expect(await domainError(deleteBusiness(actor, b.id, { confirmName: b.name }))).toMatchObject({ code: 'conflict', message: expect.stringMatching(/aguardando pagamento/) })
+    await prisma.payment.create({
+      data: { businessId: b.id, orderId: pedido.id, providerPaymentId: 'mp-1', status: 'REJECTED', amountCents: 1000, currency: 'BRL', lastSyncedAt: AGORA },
     })
-    for (const status of ['PENDING', 'IN_PROCESS'] as const) {
-      await prisma.payment.update({ where: { id: pagamento.id }, data: { status } })
-      const e = await domainError(deleteBusiness(actor, b.id, { confirmName: b.name }))
-      expect(e).toMatchObject({ code: 'conflict', message: expect.stringMatching(/pagamento em andamento/) })
-    }
-    // Pagamento recusado: o pedido não recebe mais nada por ele, a conta pode ir.
-    await prisma.payment.update({ where: { id: pagamento.id }, data: { status: 'REJECTED' } })
+    // Pagamento recusado não libera: o cliente ainda pode tentar de novo no mesmo pedido.
+    expect(await domainError(deleteBusiness(actor, b.id, { confirmName: b.name }))).toMatchObject({ code: 'conflict' })
+    await prisma.order.update({ where: { id: pedido.id }, data: { status: 'EXPIRED' } })
     await deleteBusiness(actor, b.id, { confirmName: b.name })
     expect(await prisma.business.count({ where: { id: b.id } })).toBe(0)
   })

@@ -699,18 +699,16 @@ export async function deleteBusiness(
         reason: 'billing_invalid_state',
       })
     }
-    const pedidosPagando = await tx.order.count({
-      where: { businessId: id, status: 'AWAITING_PAYMENT', payments: { some: { status: { in: ['PENDING', 'IN_PROCESS'] } } } },
-    })
+    // O link do Mercado Pago vale antes de existir linha de pagamento: qualquer pedido aguardando pagamento trava.
+    const pedidosPagando = await tx.order.count({ where: { businessId: id, status: 'AWAITING_PAYMENT' } })
     if (pedidosPagando > 0) {
       throw new DomainError(
         'conflict',
-        'A loja tem pedido com pagamento em andamento no Mercado Pago. Espere o pagamento ser aprovado ou recusado e tente de novo.',
+        'A loja tem pedido aguardando pagamento no Mercado Pago. Espere o pedido ser pago ou vencer e tente de novo.',
         { reason: 'invalid_status' },
       )
     }
-    const [uploads, vinculos, clientesComConta, clientes, agendamentos, pedidos, mesesPagos] = await Promise.all([
-      tx.upload.findMany({ where: { businessId: id }, select: { path: true } }),
+    const [vinculos, clientesComConta, clientes, agendamentos, pedidos, mesesPagos] = await Promise.all([
       tx.membership.findMany({ where: { businessId: id }, select: { userId: true } }),
       tx.customer.findMany({ where: { businessId: id, userId: { not: null } }, select: { userId: true } }),
       tx.customer.count({ where: { businessId: id } }),
@@ -737,13 +735,11 @@ export async function deleteBusiness(
     await tx.emailCode.deleteMany({ where: { purpose: 'SIGNUP', subject: id } })
     const r = await tx.business.deleteMany({ where: { id, status: 'ARCHIVED' } })
     if (r.count !== 1) throw naoArquivada()
-    return { paths: uploads.map((u) => u.path), pessoas }
+    return { pessoas }
   })
 
-  const arquivos = await Promise.all(lido.paths.map((p) => removeUploadFile(p)))
-  // A pasta da conta pega o que não tinha registro (ou que nasceu no meio do caminho).
-  const pasta = await removeBusinessFolder(id)
-  const filesRemoved = pasta.folderRemoved && arquivos.every((a) => a.fileRemoved)
+  // Todo arquivo da conta mora em <businessId>/ (storage/images.ts): apagar a pasta leva todos.
+  const filesRemoved = (await removeBusinessFolder(id)).folderRemoved
   if (!filesRemoved) console.warn(JSON.stringify({ level: 'warn', event: 'business_delete_files_failed', businessId: id }))
 
   let peopleDeleted = 0
@@ -755,7 +751,7 @@ export async function deleteBusiness(
         deletePersonIfUnlinked(tx, userId, async (p) => (await tx.platformAdmin.count({ where: { email: { equals: p.email, mode: 'insensitive' } } })) > 0),
       )
     } catch (err) {
-      console.warn(JSON.stringify({ level: 'warn', event: 'business_delete_person_failed', error: err instanceof Error ? err.name : 'unknown' }))
+      console.warn(JSON.stringify({ level: 'warn', event: 'business_delete_person_failed', userId, error: err instanceof Error ? err.name : 'unknown' }))
       continue
     }
     if (apagada === null) continue

@@ -3,7 +3,6 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Inicio } from '@/app/app/[slug]/(area)/_inicio/Inicio'
 import { linkSeguro } from '@/app/app/[slug]/(area)/_inicio/Banners'
-import { ultimasUnidades } from '@/app/app/[slug]/(area)/_inicio/PremioDoInicio'
 import { precoDoServico } from '@/app/app/[slug]/(area)/_inicio/Servicos'
 import type { AppointmentView } from '@/server/domain/scheduling/appointments'
 import { orderHomePrizes, type CustomerHome, type HomePrize } from '@/server/domain/scheduling/customer-home'
@@ -142,19 +141,19 @@ describe('banners', () => {
 })
 
 describe('prêmios', () => {
-  test('cartões com custo, barra do saldo, "Faltam X pontos" e "Últimas unidades"', () => {
+  test('cartões com custo, barra do saldo, "Faltam X pontos" e o aviso de estoque', () => {
     ver(home({ points: 40, prizes: [premio('p1', 'Laço', 30, 2), premio('p2', 'Mochila', 100)] }))
     const r = regiao('Prêmios') as HTMLElement
     expect(r).toHaveAttribute('aria-roledescription', 'carrossel')
     expect(screen.getByRole('link', { name: 'Ver tudo: Prêmios' })).toHaveAttribute('href', '/a/premios')
     const [laco, mochila] = within(r).getAllByRole('article')
-    expect(within(laco as HTMLElement).getByText('Últimas unidades')).toBeInTheDocument()
+    expect(within(laco as HTMLElement).getByText('Últimas 2 unidades')).toBeInTheDocument()
     expect(within(laco as HTMLElement).getByRole('button', { name: 'Resgatar' })).toBeInTheDocument()
     expect(within(laco as HTMLElement).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '30')
     expect(within(mochila as HTMLElement).queryByRole('button', { name: 'Resgatar' })).toBeNull()
     expect(within(mochila as HTMLElement).getByText('Faltam 60 pontos')).toBeInTheDocument()
     expect(within(mochila as HTMLElement).getByRole('progressbar')).toHaveAttribute('aria-valuetext', '40 pontos de 100 pontos')
-    expect(within(mochila as HTMLElement).queryByText('Últimas unidades')).toBeNull()
+    expect(within(mochila as HTMLElement).queryByText(/Últimas? .*unidade/)).toBeNull()
   })
 
   test('Resgatar abre a confirmação e usa a mesma ação da tela Prêmios, com custo esperado e chave', async () => {
@@ -182,9 +181,6 @@ describe('prêmios', () => {
     expect(orderHomePrizes([premio('x', 'X', 10), premio('y', 'Y', 600)], 600).map((p) => p.id)).toEqual(['x', 'y'])
   })
 
-  test('selo "Últimas unidades" só de 1 a 3', () => {
-    expect([null, 0, 1, 3, 4].map(ultimasUnidades)).toEqual([false, false, true, true, false])
-  })
 })
 
 describe('próximo horário', () => {

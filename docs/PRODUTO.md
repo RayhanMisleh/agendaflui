@@ -166,8 +166,8 @@ Detalhes técnicos em `docs/ARQUITETURA.md`.
   ser reativada. Só a arquivada pode ser **apagada de vez** ("Apagar de vez"): some tudo da conta (equipe, clientes, pets,
   agendamentos, fidelidade, banners, produtos, pedidos, endereços, cobrança e os arquivos no disco), e a pessoa que só tinha
   vínculo com ela perde o cadastro (quem é de outra loja, mesmo com acesso inativo, fica). Não tem volta. É recusado com
-  mensalidade aberta (inclusive cancelamento que o Asaas não confirmou) e com pedido cujo pagamento ainda está em andamento
-  no Mercado Pago. Fica só a auditoria, sem a conta, com um registro da exclusão (nome, identificador e quantos clientes,
+  mensalidade aberta (inclusive cancelamento que o Asaas não confirmou) e com pedido aguardando pagamento (o link do Mercado
+  Pago vale até o pedido vencer). Fica só a auditoria, sem a conta, com um registro da exclusão (nome, identificador e quantos clientes,
   agendamentos, pedidos e meses pagos havia); o identificador fica livre para outra conta. Os eventos já enviados ao Google
   Agenda da equipe e dos clientes não são apagados, e o cliente da loja no Asaas continua lá.
 - **Cobrança** (`/cobranca`): cobra a mensalidade de cada loja pelo Asaas (PIX, boleto ou os dois; sem cartão). O admin ativa a mensalidade na aba Cobrança da loja (valor, forma, primeiro vencimento; o dia fica fixo de 1 a 28), recebe em dinheiro e desfaz, cancela e estorna. Suspender a loja não cancela a mensalidade; arquivar cancela. Seis números (a receber no mês, recebido no mês, vencido, MRR, inadimplência, próximos 7 dias;
