@@ -12,6 +12,7 @@ import { todayIn } from '@/server/time'
 import { ClientePagina } from '@/ui/shells'
 import { metadataDaLoja } from '../../_lib/loja'
 import { AgendarFluxo } from './AgendarFluxo'
+import { filtrarPedidos, type ServicoPedido } from './fluxo'
 import type { PetDoFluxo } from './tipos'
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }
@@ -24,7 +25,9 @@ const uuid = z.uuid()
 
 /**
  * Agendar. Loja de pet shop sem pet leva ao quiz (e volta aqui). A pré-seleção (`?pet=&servicos=&profissional=`, de "Agendar
- * de novo" e dos cartões de pet) só vale para o que é deste cliente e é oferecido ao pet: o resto é ignorado.
+ * de novo", dos cartões de serviço do Início e dos cartões de pet) só vale para o que é deste cliente e é oferecido ao pet: o
+ * resto cai (com aviso, no caso dos serviços). Com um pet só (ou loja sem nicho) o fluxo abre no passo seguinte aos serviços;
+ * com 2+ pets abre no pet e guarda os serviços pedidos. Quem decide no fim é o domínio, ao marcar.
  */
 export default async function AgendarPage({ params, searchParams }: Props) {
   const { slug } = await params
@@ -47,12 +50,29 @@ export default async function AgendarPage({ params, searchParams }: Props) {
   const pedidoPet = um(sp.pet)
   const petId = pets.find((p) => p.id === pedidoPet && p.bookable)?.id ?? (pets.filter((p) => p.bookable).length === 1 ? (pets.find((p) => p.bookable)?.id ?? null) : null)
 
-  // Serviços pedidos que existem para este pet (e só entre os que ele pode receber).
+  // Serviços pedidos (de "Agendar de novo", dos cartões de serviço do Início): só os do catálogo ativo. Sem o pet decidido (2+
+  // pets), ficam guardados para quando o pet for escolhido; com o pet (ou sem nicho), só ficam os que ele pode receber, e um
+  // aviso curto diz o que caiu.
   const pedidos = um(sp.servicos).split(',').filter((id) => uuid.safeParse(id).success).slice(0, 10)
   let serviceIds: string[] = []
-  if (pedidos.length > 0 && (nicho.niche === null || petId !== null)) {
-    const ofertados = nicho.niche === null ? (await listServices(ctx)).map((s) => s.id) : (await listServicesForPet(ctx, petId ?? '')).filter((o) => o.offered).map((o) => o.service.id)
-    serviceIds = pedidos.filter((id) => ofertados.includes(id))
+  let pedidosDoFluxo: ServicoPedido[] = []
+  let aviso: string | null = null
+  if (pedidos.length > 0) {
+    const catalogo = await listServices(ctx)
+    const conhecidos = pedidos.flatMap((id) => catalogo.filter((c) => c.id === id).map((c) => ({ id: c.id, name: c.name })))
+    if (nicho.niche !== null && petId === null) {
+      pedidosDoFluxo = conhecidos
+    } else if (conhecidos.length > 0) {
+      const [livres, cliente] = await Promise.all([
+        nicho.niche === null ? catalogo.map((c) => c.id) : listServicesForPet(ctx, petId ?? '').then((ofs) => ofs.filter((o) => o.offered).map((o) => o.service.id)),
+        ctx.db.customer.findUnique({ where: { id: visit.customerId }, select: { isClubMember: true } }),
+      ])
+      const doClube = cliente?.isClubMember === true
+      const servicos = livres.map((id) => ({ id, locked: !doClube && catalogo.some((c) => c.id === id && c.clubOnly) }))
+      const filtro = filtrarPedidos(conhecidos, servicos, pets.find((p) => p.id === petId)?.name ?? null)
+      serviceIds = filtro.ids
+      aviso = filtro.aviso
+    }
   }
   let professionalId: string | null | undefined
   let single = false
@@ -74,7 +94,7 @@ export default async function AgendarPage({ params, searchParams }: Props) {
         today={todayIn(ctx.timeZone, ctx.clock())}
         pets={pets}
         modo="novo"
-        inicial={{ petId, serviceIds, ...(professionalId !== undefined ? { professionalId } : {}), singleProfessional: single }}
+        inicial={{ petId, serviceIds, ...(professionalId !== undefined ? { professionalId } : {}), singleProfessional: single, pedidos: pedidosDoFluxo, aviso }}
       />
     </ClientePagina>
   )

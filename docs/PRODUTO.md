@@ -105,10 +105,21 @@ Menu conforme capacidade e módulos (`src/ui/shells/painel-nav.ts`):
 - **Cadastro** (`/<slug>/cadastro`), em quiz: nome → e-mail e senha → código enviado por e-mail → WhatsApp. Ou "Continuar com Google".
 - **Quiz do pet** (`/<slug>/boas-vindas`): depois de entrar, loja pet sem pet ativo leva ao quiz (nome, espécie se a loja
   atende gatos, porte, raça, idade, pelagem, cuidados, foto).
-- **Início**: próximo horário, banners, atalhos. **Agendar**: serviço, pet, profissional (ou "Qualquer um"), horário (grade de 4 semanas com os dias em 7 colunas e os horários do dia em 3 colunas; uma consulta por bloco de 4 semanas); sucesso e detalhe com "Conectar Google Agenda" (uma vez só; depois mostram "Na sua Google Agenda").
+- **Menu** (barra de baixo no celular, do topo no computador): **Início**, **Loja** (só com o módulo Loja) e **Mais**. Mais fica
+  marcado em tudo o que não é Início nem Loja. Agendar, remarcar e o quiz do pet escondem a barra de baixo; a tela de sucesso
+  do agendamento não.
+- **Início**, de cima para baixo, cada bloco só quando tem o que mostrar: "Oi, {nome}" com a pílula de pontos (Fidelidade);
+  banners em carrossel 16:9 (avança sozinho a cada 5 s só para quem não pediu menos movimento; para ao tocar, rolar, passar
+  o mouse ou com a aba oculta); prêmios em carrossel (os que o saldo paga primeiro, depois do mais barato; barra do saldo até
+  o custo, "Faltam X pontos" ou "Resgatar", com a mesma confirmação da tela Prêmios; "Últimas unidades" com estoque de 1 a 3);
+  o próximo horário (leva ao detalhe; "Ver todos" leva a Meus horários); os pets (loja pet) com "Adicionar"; e "Agende um
+  serviço": "De novo" (repete o último atendimento) e um cartão por serviço da loja, que abre o Agendar com ele escolhido.
+- **Link de banner**: `https://` abre em nova aba; um caminho da loja (`/loja`, `/premios`, `/servicos`) vale dentro dela
+  (`/<slug>/loja`); `/<slug>/...` também vale. `/<slug>/servicos` leva ao bloco de serviços.
+- **Agendar**: pet, serviço, profissional (ou "Qualquer um"), horário (grade de 4 semanas com os dias em 7 colunas e os horários do dia em 3 colunas; uma consulta por bloco de 4 semanas); sucesso e detalhe com "Conectar Google Agenda" (uma vez só; depois mostram "Na sua Google Agenda"). Vindo de um cartão de serviço (`?servicos=`): com um pet só (ou loja sem nicho) abre no passo seguinte, com o serviço marcado; com 2+ pets abre no pet e, escolhido o pet, segue ao profissional com o serviço, ou para na lista de serviços com o aviso "X não é oferecido para {pet}" (serviço do Clube para quem não é: "X é só para quem é do Clube"). A tela de sucesso de um horário que não está mais aberto (cancelado, concluído, falta) leva ao detalhe. Remarcar com um profissional que não faz mais o serviço volta ao passo do profissional, com o aviso.
 - **Horários**: lista, detalhe, remarcar e cancelar dentro do prazo (fora do prazo, mostra o telefone da loja).
-- **Pets**, **Prêmios** (Fidelidade) e **Loja** (Loja), estes dois dentro de **Mais**. Mais também tem avisos por e-mail,
-  Minha conta e excluir a conta na loja.
+- **Mais**: Meus horários, Meus pets (loja pet), Prêmios (Fidelidade, com o saldo); Minha conta, trocar de loja (2+ lojas),
+  abrir o painel (equipe); avisos por e-mail; Sair (volta à entrada da loja, `/<slug>/entrar`); excluir a conta na loja.
 - O tema segue a marca da loja (cores, logo, símbolo).
 
 ## Módulos opcionais
