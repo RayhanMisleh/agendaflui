@@ -6,17 +6,19 @@ import { ESTADO_CONTA } from '../_lib/estado'
 
 type Props = {
   state: 'off' | 'on' | 'revoked'
-  /** Google configurado na plataforma e vinculado à conta da pessoa: sem isso não dá para ligar. */
+  /** Google configurado na plataforma: sem isso não dá para ligar. */
   available: boolean
-  hasGoogle: boolean
   /** "Atualizada em ..." no fuso da loja; `null` enquanto nada foi enviado. */
   syncedLabel: string | null
   /** O resultado do último retorno do Google (`?google=`), já como componente. */
   aviso?: React.ReactNode
 }
 
-/** "Google Agenda": os atendimentos da pessoa na agenda principal do Google dela (só enviar). Ligada, desligada ou recusada pelo Google. */
-export function AgendaGoogleSecao({ state, available, hasGoogle, syncedLabel, aviso }: Props) {
+/**
+ * "Google Agenda": os horários da pessoa (os que ela atende e os que ela marcou como cliente) na agenda principal do Google dela
+ * (só enviar). Ligada, desligada ou recusada pelo Google.
+ */
+export function AgendaGoogleSecao({ state, available, syncedLabel, aviso }: Props) {
   const [aberto, setAberto] = useState(false)
   const ligar = (label: string) => (available ? <GoogleButton enabled fluxo="agenda" label={label} /> : null)
   return (
@@ -31,7 +33,7 @@ export function AgendaGoogleSecao({ state, available, hasGoogle, syncedLabel, av
       {aviso}
       {state === 'on' ? (
         <>
-          <p className="af-conta__muted">{syncedLabel ? `Atualizada em ${syncedLabel}.` : 'Enviando seus atendimentos…'}</p>
+          <p className="af-conta__muted">{syncedLabel ? `Atualizada em ${syncedLabel}.` : 'Enviando seus horários…'}</p>
           <p className="af-conta__muted">Remarcações e cancelamentos acompanham a sua agenda do Google.</p>
           <div className="af-conta__actions">
             <Button variant="secondary" onClick={() => setAberto(true)}>
@@ -55,10 +57,8 @@ export function AgendaGoogleSecao({ state, available, hasGoogle, syncedLabel, av
         </>
       ) : (
         <>
-          <p className="af-conta__muted">Seus atendimentos aparecem na agenda principal do seu Google e acompanham remarcações e cancelamentos.</p>
-          {!hasGoogle ? (
-            <p className="af-conta__muted">Vincule o Google acima para ligar a agenda.</p>
-          ) : !available ? (
+          <p className="af-conta__muted">Seus horários aparecem na agenda principal do seu Google e acompanham remarcações e cancelamentos.</p>
+          {!available ? (
             <p className="af-conta__muted">A agenda do Google não está disponível agora.</p>
           ) : (
             ligar('Ligar Google Agenda')

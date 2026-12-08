@@ -44,3 +44,22 @@ export async function enqueueCalendarForCustomerUserRaw(tx: Prisma.TransactionCl
       FOR UPDATE OF s
     )`
 }
+
+/**
+ * Enfileira, com o cliente cru, os agendamentos futuros em que a pessoa é o cliente (em qualquer loja): ao ligar a agenda, a
+ * cópia dela de cada horário entra. Mesma soma segura de gerações que `enqueueCalendarForProfessionalsRaw`.
+ */
+export async function enqueueCalendarForCustomerAppointmentsRaw(tx: Prisma.TransactionClient, i: { userId: string; now: Date }): Promise<number> {
+  const agora = toIsoInstant(i.now)
+  return tx.$executeRaw`
+    INSERT INTO calendar_syncs (id, business_id, appointment_id, generation, synced_generation, updated_at)
+    SELECT gen_random_uuid(), a.business_id, a.id, 1, 0, ${agora}::timestamptz
+    FROM appointments a
+    JOIN customers c ON c.business_id = a.business_id AND c.id = a.customer_id
+    WHERE c.user_id = ${i.userId}::uuid
+      AND a.ends_at >= ${agora}::timestamptz
+    ORDER BY a.id
+    ON CONFLICT (business_id, appointment_id) DO UPDATE SET
+      generation = calendar_syncs.generation + 1, attempts = 0, next_attempt_at = NULL, failed_at = NULL, last_error = NULL,
+      updated_at = EXCLUDED.updated_at`
+}

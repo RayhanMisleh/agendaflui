@@ -7,6 +7,8 @@ import { getAppointment } from '@/server/domain/scheduling/appointments'
 import { formatLongDate } from '@/ui/format'
 import { ClientePagina } from '@/ui/shells'
 import { metadataDaLoja } from '../../../../_lib/loja'
+import { agendaDoCliente } from '../../../horarios/_lib/agenda'
+import { GoogleAgenda } from '../../../horarios/_lib/GoogleAgenda'
 import { Sucesso } from './Sucesso'
 
 type Props = { params: Promise<{ slug: string; id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }
@@ -19,10 +21,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function FeitoPage({ params, searchParams }: Props) {
   const { slug, id } = await params
   const visit = await requireCustomer(slug, `/${slug}/agendar/feito/${id}`)
-  const a = await getAppointment(visit.ctx, id).catch((err: unknown) => {
-    if (err instanceof DomainError && (err.code === 'not_found' || err.code === 'forbidden')) return notFound()
-    throw err
-  })
+  const [a, agenda, sp] = await Promise.all([
+    getAppointment(visit.ctx, id).catch((err: unknown) => {
+      if (err instanceof DomainError && (err.code === 'not_found' || err.code === 'forbidden')) return notFound()
+      throw err
+    }),
+    agendaDoCliente(visit.person.userId),
+    searchParams,
+  ])
+  const aberto = a.status === 'PENDING' || a.status === 'CONFIRMED'
   return (
     <ClientePagina title="Horário marcado" hideTitle>
       <Sucesso
@@ -30,7 +37,7 @@ export default async function FeitoPage({ params, searchParams }: Props) {
         d={{
           id: a.id,
           status: a.status,
-          remarcado: um((await searchParams).remarcado) === '1',
+          remarcado: um(sp.remarcado) === '1',
           dia: formatLongDate(a.local.date),
           hora: a.local.start,
           pet: a.pet?.name ?? null,
@@ -38,6 +45,7 @@ export default async function FeitoPage({ params, searchParams }: Props) {
           profissional: a.professional.name,
           totalCents: a.totalCents,
         }}
+        agenda={aberto ? <GoogleAgenda agenda={agenda} slug={slug} volta={`/${slug}/agendar/feito/${id}`} codigo={um(sp.google)} /> : null}
       />
     </ClientePagina>
   )

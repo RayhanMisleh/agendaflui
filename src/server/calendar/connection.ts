@@ -5,12 +5,12 @@ import { prisma } from '@/server/db/client'
 import type { Prisma } from '@/server/db/generated/client'
 import { DomainError } from '@/server/domain/errors'
 import { integrations } from '@/server/integrations'
-import { enqueueCalendarForProfessionalsRaw } from './backfill'
+import { enqueueCalendarForCustomerAppointmentsRaw, enqueueCalendarForProfessionalsRaw } from './backfill'
 import { openSealedCalendarToken, sealCalendarToken } from './token'
 
 /*
- * Ligar e desligar o Google Agenda de uma pessoa. A ligação guarda o token de renovação selado; ligar enfileira os
- * agendamentos futuros dos profissionais ligados ao vínculo ativo dela; desligar apaga a ligação e esquece onde cada evento
+ * Ligar e desligar o Google Agenda de uma pessoa (equipe ou cliente). A ligação guarda o token de renovação selado; ligar
+ * enfileira os agendamentos futuros dos profissionais ligados ao vínculo ativo dela e os horários em que ela é o cliente; desligar apaga a ligação e esquece onde cada evento
  * estava (os eventos já enviados ficam na agenda dela). Revogar o token no Google é melhor esforço, depois do commit.
  */
 
@@ -43,7 +43,9 @@ export async function connectCalendar(i: { userId: string; googleSub: string; re
   const queued = await prisma.$transaction(async (tx) => {
     await lockUserAccess(tx, i.userId)
     const pessoa = await tx.user.findUnique({ where: { id: i.userId }, select: { googleSub: true } })
-    if (pessoa === null || pessoa.googleSub === null || pessoa.googleSub !== i.googleSub) {
+    // Com Google vinculado, a agenda é a dele. Sem, vale outro Google, desde que não seja o login de outra pessoa.
+    const dono = pessoa !== null && pessoa.googleSub === null ? await tx.user.findUnique({ where: { googleSub: i.googleSub }, select: { id: true } }) : null
+    if (pessoa === null || (pessoa.googleSub !== null && pessoa.googleSub !== i.googleSub) || (dono !== null && dono.id !== i.userId)) {
       throw new DomainError('conflict', 'Use a mesma conta Google vinculada à sua conta.', { reason: 'calendar_wrong_google' })
     }
     const anterior = await tx.calendarConnection.findUnique({ where: { userId: i.userId }, select: { refreshTokenEnc: true } })
@@ -66,6 +68,8 @@ export async function connectCalendar(i: { userId: string; googleSub: string; re
         now: i.now,
       })
     }
+    // Os horários futuros em que a pessoa é o cliente (em qualquer loja) ganham a cópia dela.
+    total += await enqueueCalendarForCustomerAppointmentsRaw(tx, { userId: i.userId, now: i.now })
     return total
   })
   if (antigo !== selo) revokeSealedLater(i.userId, antigo)
@@ -81,6 +85,7 @@ export async function disconnectCalendarIn(tx: Prisma.TransactionClient, userId:
   if (atual === null) return null
   await tx.calendarConnection.delete({ where: { userId } })
   await tx.calendarSync.updateMany({ where: { placedUserId: userId }, data: { placedUserId: null } })
+  await tx.calendarSync.updateMany({ where: { customerPlacedUserId: userId }, data: { customerPlacedUserId: null } })
   return atual.refreshTokenEnc
 }
 

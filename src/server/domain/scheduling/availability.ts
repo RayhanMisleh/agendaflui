@@ -435,17 +435,37 @@ export type AvailableDay = { date: string; weekday: Weekday; available: boolean 
  * escolhidos. A ocupação e os fechamentos do intervalo inteiro são carregados de uma vez: o número de
  * consultas não depende da quantidade de dias.
  */
-export async function listAvailableDays(
-  ctx: TenantContext,
-  q: {
-    from: string
-    to: string
-    serviceIds?: string[]
-    professionalId?: string | null
-    petId?: string | null
-    rescheduling?: string | null
-  },
-): Promise<AvailableDay[]> {
+type DaysQuery = {
+  from: string
+  to: string
+  serviceIds?: string[]
+  professionalId?: string | null
+  petId?: string | null
+  rescheduling?: string | null
+}
+
+export async function listAvailableDays(ctx: TenantContext, q: DaysQuery): Promise<AvailableDay[]> {
+  return (await freeStartsByDay(ctx, q)).map(({ date, weekday, starts }) => ({ date, weekday, available: starts.size > 0 }))
+}
+
+export type AvailableDayWithSlots = AvailableDay & { slots: { startsAt: Date; label: string }[] }
+
+/**
+ * Como `listAvailableDays`, e cada dia já traz os inícios livres (instante e rótulo local, como em `getAvailability`). A tela
+ * do cliente lê o intervalo inteiro numa chamada e troca de dia sem ir ao servidor.
+ */
+export async function listAvailableDaysWithSlots(ctx: TenantContext, q: DaysQuery): Promise<AvailableDayWithSlots[]> {
+  return (await freeStartsByDay(ctx, q)).map(({ date, weekday, starts }) => ({
+    date,
+    weekday,
+    available: starts.size > 0,
+    slots: [...starts.values()]
+      .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
+      .map((s) => ({ startsAt: s.startsAt, label: formatTimeDistinct(s.startsAt, ctx.timeZone) })),
+  }))
+}
+
+async function freeStartsByDay(ctx: TenantContext, q: DaysQuery): Promise<{ date: string; weekday: Weekday; starts: Map<number, FreeStart> }[]> {
   const { from, to, professionalId, petId } = parse(daysSchema, { from: q.from, to: q.to, professionalId: q.professionalId, petId: q.petId })
   const dates: string[] = []
   for (let date = from; compareLocalDates(date, to) <= 0 && dates.length <= MAX_AVAILABLE_DAYS; date = addDays(date, 1)) {
@@ -480,10 +500,9 @@ export async function listAvailableDays(
   return dates.map((date) => {
     const weekday = weekdayOf(date)
     if (chosen.length === 0 || compareLocalDates(date, today) < 0 || closed(date)) {
-      return { date, weekday, available: false }
+      return { date, weekday, starts: new Map<number, FreeStart>() }
     }
     const occupancy = dayOccupancyFrom(ctx, rows, chosen, date, rules.bufferMin)
-    const starts = startsFromOccupancy(ctx, { date, durationMin, professionalIds: chosen, rules }, occupancy)
-    return { date, weekday, available: starts.size > 0 }
+    return { date, weekday, starts: startsFromOccupancy(ctx, { date, durationMin, professionalIds: chosen, rules }, occupancy) }
   })
 }

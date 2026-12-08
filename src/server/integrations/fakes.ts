@@ -110,11 +110,16 @@ export type FakeGoogle = GoogleGateway & {
   reset(): void
 }
 
-let googleFalso: FakeGoogle | null = null
+/*
+ * Guardado em `globalThis`: em desenvolvimento a tela falsa (ação) e o retorno (rota) podem carregar cópias separadas deste
+ * módulo, e o código emitido por uma tem de valer na outra.
+ */
+const GLOBAL_GOOGLE = globalThis as typeof globalThis & { __agendafluiGoogleFalso?: FakeGoogle }
 
 /** O Google falso do processo (o mesmo que `integrations().google` usa no modo `fake`): uma chave gerada uma vez. */
 export function fakeGoogleAuthority(): FakeGoogle {
-  if (googleFalso !== null) return googleFalso
+  const existente = GLOBAL_GOOGLE.__agendafluiGoogleFalso
+  if (existente !== undefined) return existente
   const KID = 'fake-google-key'
   const par = generateKeyPair('RS256', { extractable: true })
   // `par` é uma promessa: sem ouvinte, uma falha de geração viraria rejeição não tratada antes do primeiro uso.
@@ -174,7 +179,7 @@ export function fakeGoogleAuthority(): FakeGoogle {
     if (sub === null) throw new IntegrationError('revoked', 'O Google recusou o acesso (falso).')
     return sub
   }
-  googleFalso = {
+  const googleFalso: FakeGoogle = {
     authorizationEndpoint: () => areaLink('app', '/google/falso'),
     keys: () => chaves,
     sign,
@@ -238,5 +243,6 @@ export function fakeGoogleAuthority(): FakeGoogle {
       accessRevoked.clear()
     },
   }
+  GLOBAL_GOOGLE.__agendafluiGoogleFalso = googleFalso
   return googleFalso
 }

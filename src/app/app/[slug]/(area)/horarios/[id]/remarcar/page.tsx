@@ -40,6 +40,7 @@ export default async function RemarcarPage({ params }: Props) {
           totalCents: a.totalCents,
           professionalId: a.professional.id,
           professionalName: a.professional.name,
+          date: a.local.date,
         }}
       />
     </ClientePagina>

@@ -17,7 +17,7 @@ import { SenhaForm } from './_partes/SenhaForm'
 export const metadata: Metadata = { title: 'Minha conta | Agenda Flui' }
 
 /** Os resultados que pertencem ao cartão da agenda (o resto aparece no cartão do Google). */
-const CODIGOS_DA_AGENDA = new Set(['agenda_ligada', 'agenda_desligada', 'calendar_needs_google', 'calendar_wrong_google', 'calendar_staff_only', 'calendar_scope_missing'])
+const CODIGOS_DA_AGENDA = new Set(['agenda_ligada', 'agenda_desligada', 'calendar_wrong_google', 'calendar_staff_only', 'calendar_scope_missing'])
 const agendaAviso = (codigo: string): boolean => CODIGOS_DA_AGENDA.has(codigo)
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> }
@@ -52,7 +52,6 @@ export default async function ContaPage({ searchParams }: Props) {
         <AgendaGoogleSecao
           state={conta.calendar.state}
           available={conta.calendar.available}
-          hasGoogle={conta.calendar.hasGoogle}
           syncedLabel={conta.calendar.syncedLabel}
           aviso={agendaAviso(codigo) ? <GoogleAviso codigo={codigo} /> : null}
         />

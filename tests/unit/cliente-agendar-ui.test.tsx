@@ -7,7 +7,7 @@ import type { Consultas, PetDoFluxo } from '@/app/app/[slug]/(area)/agendar/tipo
 const acoes = vi.hoisted(() => ({ marcar: vi.fn(), remarcar: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@/app/app/[slug]/(area)/agendar/actions', () => ({ marcarHorario: acoes.marcar, remarcarHorario: acoes.remarcar }))
-vi.mock('@/app/app/[slug]/(area)/agendar/consultas', () => ({ servicosDoPet: vi.fn(), profissionaisPara: vi.fn(), diasLivres: vi.fn(), horariosLivres: vi.fn() }))
+vi.mock('@/app/app/[slug]/(area)/agendar/consultas', () => ({ servicosDoPet: vi.fn(), profissionaisPara: vi.fn(), semanasLivres: vi.fn() }))
 
 const thor: PetDoFluxo = { id: 'thor', name: 'Thor', typeLabel: 'Cão médio', rangeLabel: '10 a 25 kg', variant: 'DOG_MEDIUM', photoUrl: null, bookable: true }
 const mel: PetDoFluxo = { id: 'mel', name: 'Mel', typeLabel: 'Gato', rangeLabel: null, variant: 'CAT', photoUrl: null, bookable: false }
@@ -25,16 +25,15 @@ function consultas(o: Partial<Consultas> = {}): Consultas {
         { id: 'bia', name: 'Bia', avatarUrl: null },
       ],
     })),
-    dias: vi.fn(async () => ({
+    semanas: vi.fn(async () => ({
       ok: true as const,
       dias: [
-        { date: '2026-11-28', label: '28', weekdayShort: 'Sáb', available: true },
-        { date: '2026-11-29', label: '29', weekdayShort: 'Dom', available: false },
+        { date: '2026-11-28', horarios: [{ iso: '2026-11-28T12:00:00.000Z', label: '09:00' }, { iso: '2026-11-28T17:30:00.000Z', label: '14:30' }] },
+        { date: '2026-11-29', horarios: [] },
       ],
-      hasMore: false,
-      proximo: '2026-11-30',
+      anterior: null,
+      proximo: null,
     })),
-    horarios: vi.fn(async () => ({ ok: true as const, horarios: [{ iso: '2026-11-28T17:30:00.000Z', label: '14:30' }, { iso: '2026-11-28T12:00:00.000Z', label: '09:00' }] })),
     ...o,
   }
 }
@@ -107,10 +106,32 @@ test('escolher horário mostra a barra Continuar com o resumo; "Qualquer um" vem
   expect(screen.getByRole('button', { name: 'Continuar' })).toBeInTheDocument()
 })
 
-test('dia sem horário avisa', async () => {
-  const user = ver(consultas({ horarios: vi.fn(async () => ({ ok: true as const, horarios: [] })) }))
+test('grade de dias: dia da semana em cima, dia sem horário desabilitado e o título com o dia escolhido', async () => {
+  const user = ver(consultas())
   await ateOHorario(user)
-  expect(await screen.findByText('Sem horários neste dia. Escolha outro.')).toBeInTheDocument()
+  expect(await screen.findByRole('radio', { name: 'sábado, 28 de novembro' })).toHaveAttribute('aria-checked', 'true')
+  expect(screen.getByRole('radio', { name: 'domingo, 29 de novembro, sem horário' })).toHaveAttribute('aria-disabled', 'true')
+  expect(screen.getByRole('heading', { name: 'Horários disponíveis no dia 28 de novembro' })).toBeInTheDocument()
+  expect(screen.getByText('Novembro de 2026')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Próximas semanas' })).toBeDisabled()
+})
+
+test('semanas sem nenhum horário avisam', async () => {
+  const user = ver(consultas({ semanas: vi.fn(async () => ({ ok: true as const, dias: [{ date: '2026-11-28', horarios: [] }], anterior: null, proximo: '2026-12-26' })) }))
+  await ateOHorario(user)
+  expect(await screen.findByText('Sem horários livres nestes dias. Veja as próximas semanas.')).toBeInTheDocument()
+})
+
+test('próximas semanas pedem o bloco seguinte ao servidor', async () => {
+  const semanas = vi
+    .fn()
+    .mockResolvedValueOnce({ ok: true, dias: [{ date: '2026-11-28', horarios: [] }], anterior: null, proximo: '2026-12-23' })
+    .mockResolvedValue({ ok: true, dias: [{ date: '2026-12-23', horarios: [{ iso: '2026-12-23T12:00:00.000Z', label: '09:00' }] }], anterior: '2026-11-25', proximo: null })
+  const user = ver(consultas({ semanas }))
+  await ateOHorario(user)
+  await user.click(await screen.findByRole('button', { name: 'Próximas semanas' }))
+  expect(await screen.findByRole('heading', { name: 'Horários disponíveis no dia 23 de dezembro' })).toBeInTheDocument()
+  expect(semanas).toHaveBeenLastCalledWith(expect.objectContaining({ from: '2026-12-23' }))
 })
 
 test('só um profissional faz os serviços: o passo some e vai direto ao horário', async () => {

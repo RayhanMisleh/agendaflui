@@ -28,6 +28,8 @@ export type CalendarEventBody = {
   status: 'confirmed'
   summary: string
   description: string
+  /** Só na cópia do cliente: o endereço da loja. */
+  location?: string
   start: { dateTime: string; timeZone: string }
   end: { dateTime: string; timeZone: string }
   extendedProperties: { private: { agendafluiAppointmentId: string } }
@@ -76,6 +78,48 @@ export function buildCalendarEvent(a: CalendarAppointment, o: { timeZone: string
     status: 'confirmed',
     summary: formatEventTitle({ services: a.serviceNames, customerName: a.customerName, petLabel: a.petLabel }),
     description: linhas.join('\n'),
+    start: { dateTime: localDateTime(a.startsAt, o.timeZone), timeZone: o.timeZone },
+    end: { dateTime: localDateTime(a.endsAt, o.timeZone), timeZone: o.timeZone },
+    extendedProperties: { private: { agendafluiAppointmentId: a.id } },
+    reminders: { useDefault: true },
+  }
+}
+
+/** A cópia do cliente tem outro id (`ac` + o id do agendamento): a mesma pessoa pode ser da equipe e cliente na mesma agenda. */
+export function customerCalendarEventId(appointmentId: string): string {
+  return `ac${appointmentId.replaceAll('-', '').toLowerCase()}`
+}
+
+export type CustomerCalendarAppointment = {
+  id: string
+  status: AppointmentStatus
+  startsAt: Date
+  endsAt: Date
+  storeName: string
+  address: string | null
+  professionalName: string
+  petName: string | null
+  serviceNames: string[]
+}
+
+/** "Banho + Tosa · Rex — Focinho Feliz"; sem pet, só serviços e loja. Passou de 200 caracteres, termina em "…". */
+export function formatCustomerEventTitle(i: { services: string[]; petName: string | null; storeName: string }): string {
+  const servicos = i.services.join(' + ')
+  const titulo = `${i.petName === null ? servicos : `${servicos} · ${i.petName}`} — ${i.storeName}`
+  return titulo.length <= TITLE_MAX ? titulo : `${titulo.slice(0, TITLE_MAX - 1).trimEnd()}…`
+}
+
+/** O evento na agenda do cliente: o que foi marcado, com quem, onde e o link do horário (para remarcar ou cancelar). */
+export function buildCustomerCalendarEvent(a: CustomerCalendarAppointment, o: { timeZone: string; horarioUrl: string }): CalendarEventBody {
+  const linhas = [`Com ${a.professionalName}`]
+  if (a.status === 'PENDING') linhas.push('Aguardando a loja confirmar.')
+  linhas.push(`Ver, remarcar ou cancelar: ${o.horarioUrl}`)
+  return {
+    id: customerCalendarEventId(a.id),
+    status: 'confirmed',
+    summary: formatCustomerEventTitle({ services: a.serviceNames, petName: a.petName, storeName: a.storeName }),
+    description: linhas.join('\n'),
+    ...(a.address !== null && a.address !== '' ? { location: a.address } : {}),
     start: { dateTime: localDateTime(a.startsAt, o.timeZone), timeZone: o.timeZone },
     end: { dateTime: localDateTime(a.endsAt, o.timeZone), timeZone: o.timeZone },
     extendedProperties: { private: { agendafluiAppointmentId: a.id } },

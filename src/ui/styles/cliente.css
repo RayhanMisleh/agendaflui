@@ -107,133 +107,177 @@
     }
   }
 
-  /* ---- Faixa de dias ---- */
-  .af-cl-days {
-    margin-inline: -1rem;
+  /* ---- Quando: grade de dias e horários do dia ---- */
+  .af-cl-when {
+    display: grid;
+    gap: 1.25rem;
+    padding: 1.25rem 1rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-block);
+    background-color: var(--surface);
   }
-  .af-cl-days__strip {
-    display: flex;
+  .af-cal {
+    display: grid;
     gap: 0.5rem;
-    padding: 0.25rem 1rem 0.5rem;
-    overflow-x: auto;
-    scroll-snap-type: x proximity;
-    scroll-padding-inline: 1rem;
-    scrollbar-width: none;
   }
-  .af-cl-days__strip::-webkit-scrollbar {
-    display: none;
+  .af-cal.is-loading .af-cal__grid {
+    opacity: 0.5;
   }
-  .af-cl-day {
+  .af-cal__head {
     display: flex;
-    flex: none;
-    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .af-cal__month {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 1.0625rem;
+    font-weight: 700;
+    text-align: center;
+  }
+  .af-cal__nav {
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.125rem;
-    box-sizing: border-box;
-    width: 3.5rem;
-    min-height: 4.5rem;
-    padding: 0.5rem 0.25rem;
-    border: 1.5px solid var(--line);
-    border-radius: var(--radius-card);
-    background-color: var(--surface);
-    color: var(--ink);
-    font-family: var(--font-sans);
-    scroll-snap-align: start;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background-color: var(--brand-tint);
+    color: var(--brand-text);
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
   }
-  .af-cl-day__week {
+  .af-cal__nav:disabled {
+    background-color: transparent;
+    color: var(--line);
+    cursor: default;
+  }
+  .af-cal__week,
+  .af-cal__grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 0.375rem;
+  }
+  .af-cal__week {
     color: var(--ink-muted);
     font-size: var(--text-small);
     font-weight: 600;
-    line-height: 1.1;
+    text-align: center;
   }
-  .af-cl-day__num {
-    font-family: var(--font-display);
-    font-size: 1.375rem;
+  .af-cal__day {
+    position: relative;
+    min-width: 0;
+    min-height: 44px;
+    height: 2.875rem;
+    padding: 0;
+    border: 1.5px solid transparent;
+    border-radius: var(--radius-chip);
+    background-color: var(--ground);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 1rem;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
-    line-height: 1.1;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
   }
-  .af-cl-day.is-selected {
+  .af-cal__day.is-today::after {
+    content: '';
+    position: absolute;
+    bottom: 0.3125rem;
+    left: 50%;
+    width: 0.3125rem;
+    height: 0.3125rem;
+    border-radius: var(--radius-pill);
+    background-color: var(--accent);
+    transform: translateX(-50%);
+  }
+  .af-cal__day.is-selected {
+    border-color: var(--brand);
+    background-color: var(--brand-tint);
+    color: var(--brand-text);
+  }
+  .af-cal__day.is-off {
+    background-color: color-mix(in srgb, var(--line) 70%, var(--ground));
+    color: color-mix(in srgb, var(--ink-muted) 75%, transparent);
+    font-weight: 600;
+    cursor: not-allowed;
+  }
+  .af-slots {
+    display: grid;
+    gap: 0.75rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--line);
+  }
+  .af-slots__title {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    font-weight: 600;
+    text-align: center;
+    text-wrap: balance;
+  }
+  .af-slots__grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+  .af-slots__time {
+    min-width: 0;
+    min-height: 48px;
+    padding: 0 0.25rem;
+    border: 1.5px solid var(--line);
+    border-radius: var(--radius-chip);
+    background-color: var(--surface);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .af-slots__time.is-selected {
     border-color: var(--brand);
     background-color: var(--brand);
     color: var(--on-brand);
   }
-  .af-cl-day.is-selected .af-cl-day__week {
-    color: var(--on-brand);
-  }
-  .af-cl-day.is-off {
-    border-style: dashed;
-    background-color: var(--ground);
-    cursor: not-allowed;
-    opacity: 0.55;
-  }
-  .af-cl-day--more {
-    width: 4.5rem;
-    border-style: dashed;
-    background-color: transparent;
-    color: var(--brand-text);
-  }
-  .af-cl-day--more .af-cl-day__week {
-    color: var(--brand-text);
-  }
-  .af-cl-day:active:not(.is-off) {
-    transform: scale(0.98);
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .af-cl-day {
-      transition: transform var(--af-dur-fast) var(--af-ease);
-    }
-  }
-
-  /* ---- Horários do dia ---- */
-  .af-cl-times {
-    display: grid;
-    gap: 1rem;
-  }
-  .af-cl-times__label {
-    margin: 0 0 0.5rem;
-    color: var(--ink-muted);
-    font-family: var(--font-sans);
-    font-size: var(--text-small);
-    font-weight: 600;
-  }
-  .af-cl-times__row {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr));
-    gap: 0.5rem;
-  }
-  .af-cl-time {
-    min-height: 44px;
-    padding: 0 0.5rem;
-    border: 1px solid transparent;
-    border-radius: var(--radius-chip);
-    background-color: var(--brand-tint);
-    color: var(--ink);
-    font-family: var(--font-sans);
-    font-size: 0.9375rem;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .af-cl-time.is-selected {
-    background-color: var(--brand);
-    color: var(--on-brand);
-  }
-  .af-cl-time:active {
-    transform: scale(0.98);
+  .af-cal__day:focus-visible,
+  .af-cal__nav:focus-visible,
+  .af-slots__time:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
   }
   @media (hover: hover) {
-    .af-cl-time:hover:not(.is-selected) {
+    .af-cal__day:hover:not(.is-off, .is-selected),
+    .af-slots__time:hover:not(.is-selected) {
+      border-color: var(--brand);
+    }
+    .af-cal__nav:hover:not(:disabled) {
       background-color: color-mix(in srgb, var(--brand-tint) 80%, var(--brand));
     }
   }
   @media (prefers-reduced-motion: no-preference) {
-    .af-cl-time {
+    .af-cal__day,
+    .af-slots__time {
       transition: transform var(--af-dur-fast) var(--af-ease);
+    }
+    .af-cal__day:active:not(.is-off),
+    .af-slots__time:active {
+      transform: scale(0.97);
+    }
+    .af-cal__grid {
+      transition: opacity var(--af-dur-fast) var(--af-ease);
+    }
+  }
+  @media (min-width: 30rem) {
+    .af-cl-when {
+      padding: 1.5rem;
+    }
+    .af-cal__day {
+      height: 3rem;
     }
   }
 
@@ -554,8 +598,19 @@
     .af-cl-main {
       padding: 2rem 2rem 3rem;
     }
+    /* O conteúdo fica no meio da tela, alinhado com a barra do topo. */
+    .af-cl-top {
+      padding-inline: max(2rem, calc((100% - 72rem) / 2));
+    }
+    .af-cl-inner {
+      margin-inline: auto;
+    }
+    /* Telas de uma coluna (agendar, horário, pet, pedido, endereços): a moldura inteira estreita junto, título incluído. */
+    .af-cl-inner:has(.af-cl-quiz, .af-cl-pet, .af-cl-done, .af-cl-checkout, .af-cl-addresses, .af-cl-order-page) {
+      max-width: 40rem;
+    }
     .af-cl-made {
-      text-align: start;
+      text-align: center;
     }
   }
 

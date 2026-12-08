@@ -54,8 +54,12 @@ export async function POST(request: Request): Promise<Response> {
       break
     case 'agenda': {
       // Ligar a agenda é da pessoa que já entrou: a sessão vem do cookie, nunca do formulário.
-      const inicioAgenda = await beginGoogleCalendar(await readCookie(APP_COOKIE), (await requestInfo()).ip, agora)
-      if ('failure' in inicioAgenda) return voltar({ kind: 'calendar' }, inicioAgenda.failure)
+      // `slug` + `volta`: veio da área do cliente e volta para lá (caminho fora da loja é descartado).
+      const slug = texto(form, 'slug', 40)
+      const back = slug === '' ? null : safeReturnPath(slug, texto(form, 'volta', 300))
+      const volta = back === null ? {} : { slug, back }
+      const inicioAgenda = await beginGoogleCalendar(await readCookie(APP_COOKIE), (await requestInfo()).ip, agora, volta)
+      if ('failure' in inicioAgenda) return voltar({ kind: 'calendar', ...volta }, inicioAgenda.failure)
       return irAoGoogle(inicioAgenda)
     }
     default:

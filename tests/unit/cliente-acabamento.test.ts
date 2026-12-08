@@ -59,7 +59,7 @@ test('as ações de fora da regra existem e resolvem a visita da loja', () => {
 
 test('toda rota de arquivo da área do cliente confere a visita', () => {
   const rotas = arquivos(join(RAIZ, LOJA), /route\.ts$/)
-  expect(rotas.length).toBeGreaterThanOrEqual(2)
+  expect(rotas.length).toBeGreaterThanOrEqual(1)
   for (const f of rotas) expect(semComentarios(readFileSync(f, 'utf8')), relative(RAIZ, f)).toMatch(/readStoreVisit\(|requireCustomer\(/)
 })
 

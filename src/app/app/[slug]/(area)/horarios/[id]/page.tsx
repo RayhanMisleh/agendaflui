@@ -1,33 +1,43 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-import { CalendarPlus, RefreshCw } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import { requireCustomer } from '@/server/auth/guards'
 import { DomainError } from '@/server/domain/errors'
 import { getAppointment } from '@/server/domain/scheduling/appointments'
 import { getStorefront } from '@/server/domain/storefront/storefront'
+import { um } from '@/app/_lib/params'
 import { AppointmentStatusBadge, LinkButton } from '@/ui/components'
 import { formatLongDate, formatMoney } from '@/ui/format'
 import { ClientePagina } from '@/ui/shells'
 import { metadataDaLoja } from '../../../_lib/loja'
+import { agendaDoCliente } from '../_lib/agenda'
+import { GoogleAgenda } from '../_lib/GoogleAgenda'
 import { CancelarHorario } from '../_lib/CancelarHorario'
 
-type Props = { params: Promise<{ slug: string; id: string }> }
+type Props = { params: Promise<{ slug: string; id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return metadataDaLoja((await params).slug, 'Horário')
 }
 
 /** O horário do próprio cliente: detalhes, total, recado e, dentro do prazo, remarcar e cancelar. O de outro cliente é 404. */
-export default async function HorarioPage({ params }: Props) {
+export default async function HorarioPage({ params, searchParams }: Props) {
   const { slug, id } = await params
   const visit = await requireCustomer(slug, `/${slug}/horarios/${id}`)
-  const a = await getAppointment(visit.ctx, id).catch((err: unknown) => {
-    if (err instanceof DomainError && (err.code === 'not_found' || err.code === 'forbidden')) return notFound()
-    throw err
-  })
+  // O horário, a vitrine (telefone) e a Google Agenda do cliente não dependem um do outro: lidos juntos.
+  const [a, vitrine, conexao, sp] = await Promise.all([
+    getAppointment(visit.ctx, id).catch((err: unknown) => {
+      if (err instanceof DomainError && (err.code === 'not_found' || err.code === 'forbidden')) return notFound()
+      throw err
+    }),
+    getStorefront(visit.ctx),
+    agendaDoCliente(visit.person.userId),
+    searchParams,
+  ])
   const aberto = a.status === 'PENDING' || a.status === 'CONFIRMED'
   const futuro = a.endsAt.getTime() > visit.ctx.clock().getTime()
-  const telefone = (await getStorefront(visit.ctx)).phone
+  const telefone = vitrine.phone
+  const agenda = aberto && futuro ? <GoogleAgenda agenda={conexao} slug={slug} volta={`/${slug}/horarios/${a.id}`} codigo={um(sp.google)} /> : null
   return (
     <ClientePagina title={a.pet ? `Horário de ${a.pet.name}` : 'Horário'} back={{ href: `/${slug}/horarios`, label: 'Meus horários' }}>
       <div className="af-cl-pet">
@@ -79,14 +89,6 @@ export default async function HorarioPage({ params }: Props) {
               <LinkButton href={`/${slug}/horarios/${a.id}/remarcar`} variant="primary" size="lg" icon={<RefreshCw size={18} />}>
                 Remarcar
               </LinkButton>
-              <a href={`/${slug}/horarios/${a.id}/agenda.ics`} download className="af-button af-button--secondary af-button--md">
-                <span className="af-button__label">
-                  <span className="af-button__icon" aria-hidden="true">
-                    <CalendarPlus size={16} />
-                  </span>
-                  Adicionar à minha agenda
-                </span>
-              </a>
               <CancelarHorario slug={slug} appointmentId={a.id} petName={a.pet?.name ?? null} variant="ghost" />
             </div>
           ) : (
@@ -100,17 +102,10 @@ export default async function HorarioPage({ params }: Props) {
                 ) : null}
                 .
               </p>
-              <a href={`/${slug}/horarios/${a.id}/agenda.ics`} download className="af-button af-button--secondary af-button--md">
-                <span className="af-button__label">
-                  <span className="af-button__icon" aria-hidden="true">
-                    <CalendarPlus size={16} />
-                  </span>
-                  Adicionar à minha agenda
-                </span>
-              </a>
             </>
           )
         ) : null}
+        {agenda}
       </div>
     </ClientePagina>
   )

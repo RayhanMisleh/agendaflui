@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { setAfterScheduler } from '@/server/after'
-import { calendarEventId } from '@/server/calendar/event'
+import { calendarEventId, customerCalendarEventId } from '@/server/calendar/event'
 import { sealCalendarToken } from '@/server/calendar/token'
 import { processCalendarSyncs } from '@/server/calendar/worker'
 import { connectCalendar, disconnectCalendar } from '@/server/calendar/connection'
@@ -380,5 +380,67 @@ describe('o evento muda de dono', () => {
     await alterarVinculo(autor, s.b.id, s.vinculo.id, (a) => ({ role: a.role, active: true }), AGORA)
     await rodar()
     expect(agenda().has(calendarEventId(v.id))).toBe(true)
+  })
+})
+
+describe('cópia do cliente', () => {
+  /** Cliente com conta, ficha nesta loja e Google Agenda ligada (outro Google). */
+  async function clienteLigado(s: S) {
+    const u = await makeUser()
+    const ficha = await makeCustomer(s.b.id, { name: 'Marina Souza', userId: u.id })
+    await makeCalendarConnection(u.id, { googleSub: 'g-marina' })
+    return { u, ficha }
+  }
+
+  test('marcado → evento na agenda do cliente com serviço, loja e link do horário; o da equipe segue igual', async () => {
+    const s = await montar()
+    await prisma.business.update({ where: { id: s.b.id }, data: { addressLine: 'Rua das Flores, 10', city: 'São Paulo', state: 'SP' } })
+    const { u, ficha } = await clienteLigado(s)
+    const v = await marcar(s, hora(10), ficha.id)
+    await rodar()
+    const evento = agenda('g-marina').get(customerCalendarEventId(v.id))
+    expect(evento?.summary).toMatch(/^Banho — /)
+    expect(evento?.location).toBe('Rua das Flores, 10, São Paulo - SP')
+    expect(evento?.description).toContain('Com Ana')
+    expect(evento?.description).toMatch(new RegExp(`Ver, remarcar ou cancelar: http\\S+/${s.b.slug}/horarios/${v.id}`))
+    expect(evento?.start.dateTime).toBe('2026-11-16T10:00:00-03:00')
+    expect(agenda().get(calendarEventId(v.id))?.summary).toBe('Banho · Marina Souza')
+    expect(await linha(v.id)).toMatchObject({ customerPlacedUserId: u.id, placedUserId: s.pessoa.id })
+  })
+
+  test('remarcado muda o evento do cliente; cancelado apaga', async () => {
+    const s = await montar()
+    const { ficha } = await clienteLigado(s)
+    const v = await marcar(s, hora(10), ficha.id)
+    await rodar()
+    await rescheduleAppointment(s.gerente, v.id, { startsAt: hora(14) })
+    await rodar()
+    expect(agenda('g-marina').get(customerCalendarEventId(v.id))?.start.dateTime).toBe('2026-11-16T14:00:00-03:00')
+    await cancelAppointment(s.gerente, v.id)
+    await rodar()
+    expect(agenda('g-marina').has(customerCalendarEventId(v.id))).toBe(false)
+    expect(await linha(v.id)).toMatchObject({ customerPlacedUserId: null })
+  })
+
+  test('cliente sem agenda ligada não recebe nada; ligar depois envia os horários futuros dele', async () => {
+    const s = await montar()
+    const u = await makeUser()
+    const ficha = await makeCustomer(s.b.id, { userId: u.id })
+    const v = await marcar(s, hora(10), ficha.id)
+    await rodar()
+    expect(chamadas('upsert').filter((c) => c.sub !== 'g-ana')).toHaveLength(0)
+    await connectCalendar({ userId: u.id, googleSub: 'g-cli', refreshToken: 'rt-g-cli-1', now: AGORA })
+    await rodar()
+    expect(agenda('g-cli').has(customerCalendarEventId(v.id))).toBe(true)
+  })
+
+  test('desligar a agenda do cliente esquece onde estava a cópia', async () => {
+    const s = await montar()
+    const { u, ficha } = await clienteLigado(s)
+    const v = await marcar(s, hora(10), ficha.id)
+    await rodar()
+    setAfterScheduler(() => undefined)
+    await disconnectCalendar(u.id)
+    expect(await linha(v.id)).toMatchObject({ customerPlacedUserId: null, placedUserId: s.pessoa.id })
   })
 })

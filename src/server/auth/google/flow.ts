@@ -26,7 +26,8 @@ export type GoogleIntent =
   | { kind: 'store_signup'; slug: string; back?: string }
   | { kind: 'invite'; token: string }
   | { kind: 'link' }
-  | { kind: 'calendar' }
+  /** `back`: caminho da área do cliente para onde voltar (só com `slug`, validado por `safeReturnPath`). */
+  | { kind: 'calendar'; slug?: string; back?: string }
 
 export type GoogleFlow = { v: 1; state: string; nonce: string; verifier: string; intent: GoogleIntent }
 
@@ -35,7 +36,7 @@ const intentSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('store_signup'), slug: z.string().min(1).max(40), back: z.string().max(300).optional() }),
   z.object({ kind: z.literal('invite'), token: z.string().min(1).max(200) }),
   z.object({ kind: z.literal('link') }),
-  z.object({ kind: z.literal('calendar') }),
+  z.object({ kind: z.literal('calendar'), slug: z.string().min(1).max(40).optional(), back: z.string().max(300).optional() }),
 ])
 
 const flowSchema = z.object({
@@ -48,6 +49,10 @@ const flowSchema = z.object({
 
 /** `back` fora do formato (ou de outra loja) é descartado: a intenção segue sem ele. */
 function cleanIntent(intent: GoogleIntent): GoogleIntent {
+  if (intent.kind === 'calendar') {
+    const volta = intent.slug === undefined ? null : safeReturnPath(intent.slug, intent.back)
+    return volta === null || intent.slug === undefined ? { kind: 'calendar' } : { kind: 'calendar', slug: intent.slug, back: volta }
+  }
   if (intent.kind !== 'store_signup') return intent
   const back = safeReturnPath(intent.slug, intent.back)
   return back === null ? { kind: 'store_signup', slug: intent.slug } : { kind: 'store_signup', slug: intent.slug, back }

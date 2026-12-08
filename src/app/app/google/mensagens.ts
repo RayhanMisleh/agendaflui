@@ -17,12 +17,11 @@ export const GOOGLE_MESSAGES: Record<GoogleFailure | GoogleSuccess, string> = {
   canceled: 'Entrada com Google cancelada.',
   provider_error: 'O Google não respondeu. Tente de novo em instantes.',
   rate_limited: 'Muitas tentativas. Tente de novo em alguns minutos.',
-  calendar_needs_google: 'Vincule o Google na sua conta antes de ligar a agenda.',
   calendar_wrong_google: 'Use a mesma conta Google vinculada à sua conta.',
-  calendar_staff_only: 'A agenda do Google é para quem é da equipe de uma loja.',
+  calendar_staff_only: 'A agenda do Google é para quem é da equipe ou cliente de uma loja.',
   calendar_scope_missing: 'Marque a permissão da agenda na tela do Google para ligar.',
   vinculado: 'Google vinculado.',
-  agenda_ligada: 'Google Agenda ligada. Seus próximos atendimentos aparecem nela em instantes.',
+  agenda_ligada: 'Google Agenda ligada. Seus próximos horários aparecem nela em instantes.',
   agenda_desligada: 'Google Agenda desligada.',
 }
 

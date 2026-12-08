@@ -2,11 +2,11 @@
 import { assertCustomerRate, type CustomerVisit } from '@/server/auth/customer-access'
 import { listServicesForPet } from '@/server/domain/catalog/pet-services'
 import { listServices } from '@/server/domain/catalog/services'
-import { getAvailability, listAvailableDays } from '@/server/domain/scheduling/availability'
+import { listAvailableDaysWithSlots } from '@/server/domain/scheduling/availability'
 import { getSchedulingRules } from '@/server/domain/settings/scheduling-rules'
 import { getNicheSettings } from '@/server/domain/settings/niche-settings'
 import { listProfessionals } from '@/server/domain/team/professionals'
-import { addDays, compareLocalDates, todayIn, toIsoInstant, weekdayOf } from '@/server/time'
+import { addDays, compareLocalDates, todayIn, toIsoInstant } from '@/server/time'
 import { formatDuration } from '@/shared/duration'
 import { SERVICE_ICON_NAMES, type ServiceIconName } from '@/shared/service-icons'
 import { consultar, type Pedido } from '../../_lib/consulta'
@@ -14,7 +14,7 @@ import { consultar, type Pedido } from '../../_lib/consulta'
 /*
  * Consultas do Agendar (horários, serviços, profissionais): server actions que o cliente chama conforme escolhe. Cada uma
  * relê a visita (`consultar`): sem vínculo ativo com ESTA loja nada roda. Quem decide é o domínio, que só entrega o pet e o
- * agendamento do próprio cliente. As de horário contam no limite `availability` (por cliente).
+ * agendamento do próprio cliente. A de horários conta no limite `availability` (por cliente).
  */
 
 export type ServicoDoPet = {
@@ -31,11 +31,13 @@ export type ServicoDoPet = {
 }
 
 export type ProfissionalDaLista = { id: string; name: string; avatarUrl: string | null }
-export type DiaLivre = { date: string; label: string; weekdayShort: string; available: boolean }
 export type HorarioLivre = { iso: string; label: string }
+/** Um dia da grade com os horários livres dele (vazio: dia cinza, sem toque). */
+export type DiaLivre = { date: string; horarios: HorarioLivre[] }
+export type SemanasLivres = { dias: DiaLivre[]; anterior: string | null; proximo: string | null }
 
-const DIAS_POR_VEZ = 14
-const SEMANA = { SUNDAY: 'Dom', MONDAY: 'Seg', TUESDAY: 'Ter', WEDNESDAY: 'Qua', THURSDAY: 'Qui', FRIDAY: 'Sex', SATURDAY: 'Sáb' } as const
+/** Quatro semanas por vez: a grade de 7 colunas fecha em 4 linhas. */
+const DIAS_POR_VEZ = 28
 
 const icone = (nome: string): ServiceIconName => (SERVICE_ICON_NAMES as readonly string[]).includes(nome) ? (nome as ServiceIconName) : SERVICE_ICON_NAMES[0]
 
@@ -93,34 +95,26 @@ function escopo(q: ConsultaDeHorario) {
   }
 }
 
-/** 14 dias a partir de `from`, só até o alcance máximo da loja; `hasMore` diz se há mais dias depois. */
-export async function diasLivres(slug: string, q: ConsultaDeHorario & { from: string }): Promise<Pedido<{ dias: DiaLivre[]; hasMore: boolean; proximo: string }>> {
+/**
+ * Até 28 dias a partir de `from` (nunca antes de hoje nem depois do alcance máximo da loja), cada um com os horários livres.
+ * Uma consulta só para a grade inteira: trocar de dia não vai ao servidor. `anterior`/`proximo` dizem de onde vêm as 4 semanas
+ * vizinhas (`null`: não há).
+ */
+export async function semanasLivres(slug: string, q: ConsultaDeHorario & { from: string }): Promise<Pedido<SemanasLivres>> {
   return consultar(slug, async (v) => {
     await assertCustomerRate(v, 'availability', v.ctx.clock())
     const hoje = todayIn(v.ctx.timeZone, v.ctx.clock())
     const limite = addDays(hoje, (await getSchedulingRules(v.ctx)).maxAdvanceDays)
     const from = compareLocalDates(q.from, hoje) < 0 ? hoje : q.from
     const to = [addDays(from, DIAS_POR_VEZ - 1), limite].sort(compareLocalDates)[0] ?? limite
-    if (compareLocalDates(from, to) > 0) return { dias: [], hasMore: false, proximo: from }
-    const dias = await listAvailableDays(v.ctx, { from, to, ...escopo(q) })
+    const antes = addDays(from, -DIAS_POR_VEZ)
+    const anterior = compareLocalDates(from, hoje) > 0 ? (compareLocalDates(antes, hoje) < 0 ? hoje : antes) : null
+    if (compareLocalDates(from, to) > 0) return { dias: [], anterior, proximo: null }
+    const dias = await listAvailableDaysWithSlots(v.ctx, { from, to, ...escopo(q) })
     return {
-      dias: dias.map((d) => ({
-        date: d.date,
-        label: d.date.slice(8, 10).replace(/^0/, ''),
-        weekdayShort: d.date === hoje ? 'Hoje' : d.date === addDays(hoje, 1) ? 'Amanhã' : SEMANA[weekdayOf(d.date)],
-        available: d.available,
-      })),
-      hasMore: compareLocalDates(addDays(to, 1), limite) <= 0,
-      proximo: addDays(to, 1),
+      dias: dias.map((d) => ({ date: d.date, horarios: d.slots.map((s) => ({ iso: toIsoInstant(s.startsAt), label: s.label })) })),
+      anterior,
+      proximo: compareLocalDates(to, limite) < 0 ? addDays(to, 1) : null,
     }
-  })
-}
-
-/** Os horários livres do dia (instante exato e rótulo local). */
-export async function horariosLivres(slug: string, q: ConsultaDeHorario & { date: string }): Promise<Pedido<{ horarios: HorarioLivre[] }>> {
-  return consultar(slug, async (v) => {
-    await assertCustomerRate(v, 'availability', v.ctx.clock())
-    const dia = await getAvailability(v.ctx, { date: q.date, ...escopo(q) })
-    return { horarios: dia.slots.map((s) => ({ iso: toIsoInstant(s.startsAt), label: s.label })) }
   })
 }

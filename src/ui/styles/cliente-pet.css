@@ -484,6 +484,7 @@
       position: sticky;
       bottom: 1rem;
       margin-inline: 0;
+      margin-top: auto;
       border: 1px solid var(--line);
       border-radius: var(--radius-block);
       padding-bottom: 0.75rem;
@@ -552,6 +553,39 @@
   .af-cl-done__actions {
     display: grid;
     gap: 0.75rem;
+  }
+
+  /* ---- Google Agenda do cliente ---- */
+  .af-cl-gcal {
+    display: grid;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+  .af-cl-gcal .af-google__form,
+  .af-cl-gcal .af-google {
+    width: 100%;
+  }
+  .af-cl-gcal .af-google {
+    min-height: 48px;
+  }
+  .af-cl-gcal__hint {
+    color: var(--ink-muted);
+    font-size: var(--text-small);
+  }
+  .af-cl-gcal__on {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    padding: 0.625rem 0.875rem;
+    border-radius: var(--radius-card);
+    background-color: var(--brand-tint);
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .af-cl-gcal__on > svg {
+    flex: none;
+    color: var(--brand);
   }
 
   /* ---- Início ---- */
@@ -669,6 +703,15 @@
   }
   .af-cl-banners__link {
     display: block;
+  }
+  @media (min-width: 60rem) {
+    .af-cl-banners__strip {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      margin: 0;
+      padding: 0;
+      overflow: visible;
+    }
   }
   .af-cl-banners__img {
     display: block;

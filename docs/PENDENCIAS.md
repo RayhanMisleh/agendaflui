@@ -38,7 +38,7 @@ Nada disso foi rodado contra o Asaas de verdade (só o `FakeAsaas`). Roteiro de 
 
 - Telas a 360–375 px, foco nos diálogos, movimento reduzido, cor de loja muito clara.
 - Agenda: arrastar a ficha (mouse, teclado, folha), confirmação de conflito e encaixe na grade.
-- Cadastro pela loja até o quiz do pet; agendar, remarcar, cancelar fora do prazo; `.ics` no celular.
+- Cadastro pela loja até o quiz do pet; agendar, remarcar, cancelar fora do prazo; "Conectar Google Agenda" com o Google de verdade no celular (Android e iPhone).
 - Loja até o Mercado Pago de teste; excluir a conta na loja (com senha e só com Google).
 - `/painel/comecar` completo; envio de logo, foto da equipe e imagens; CSV de relatórios.
 - Cobrança: página `/pagar/<token>` no celular (QR, copiar PIX e linha digitável, abrir o boleto, "Já paguei"); botão WhatsApp e "Copiar mensagem" da fila; as telas Sistema → Asaas e Cobrança (abas, tabelas e a faixa de aviso) em tela estreita.

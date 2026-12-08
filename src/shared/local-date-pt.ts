@@ -67,3 +67,20 @@ export function formatMonthYear(date: string): string {
   const { y, m } = partes(date)
   return `${MESES[m - 1]} de ${y}`
 }
+
+/** "08 de dezembro" (dia com dois dígitos, como na grade de horários). */
+export function formatDayMonth(date: string): string {
+  const { m, d } = partes(date)
+  return `${String(d).padStart(2, '0')} de ${MESES[m - 1]}`
+}
+
+/** O período de uma grade de dias, curto para caber numa linha: "Dezembro de 2026", "Nov. e dez. de 2026" ou "Dez. 2026 – jan. 2027". */
+export function formatMonthSpan(from: string, to: string): string {
+  const a = partes(from)
+  const b = partes(to)
+  const mes = (m: number) => MESES[m - 1] ?? ''
+  const inicial = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
+  if (a.y === b.y && a.m === b.m) return inicial(`${mes(a.m)} de ${a.y}`)
+  if (a.y === b.y) return inicial(`${MESES_CURTOS[a.m - 1] ?? ''} e ${MESES_CURTOS[b.m - 1] ?? ''} de ${b.y}`)
+  return inicial(`${MESES_CURTOS[a.m - 1] ?? ''} ${a.y} – ${MESES_CURTOS[b.m - 1] ?? ''} ${b.y}`)
+}

@@ -22,7 +22,7 @@ vi.mock('next/navigation', () => ({
 }))
 vi.mock('@/server/auth/request-info', () => ({ requestInfo: async () => ({ ip: '203.0.113.7', userAgent: 'teste' }) }))
 
-import { diasLivres, horariosLivres, profissionaisPara, servicosDoPet } from '@/app/app/[slug]/(area)/agendar/consultas'
+import { profissionaisPara, semanasLivres, servicosDoPet } from '@/app/app/[slug]/(area)/agendar/consultas'
 
 let c: CenaPet
 beforeEach(async () => {
@@ -63,40 +63,43 @@ describe('consultas do Agendar', () => {
     expect(r).toEqual({ ok: true, profissionais: [{ id: c.ana.id, name: 'Ana', avatarUrl: null }] })
   })
 
-  test('horariosLivres do dia de expediente e vazio no dia sem expediente', async () => {
-    const r = await horariosLivres(c.slug, { date: SEGUNDA, ...escopo() })
+  test('semanasLivres traz 4 semanas a partir de hoje, cada dia com os horários livres', async () => {
+    const r = await semanasLivres(c.slug, { from: '2026-11-16', ...escopo() })
     expect(r.ok).toBe(true)
     if (!r.ok) return
-    expect(r.horarios[0]).toEqual({ iso: '2026-11-23T12:00:00.000Z', label: '09:00' })
-    expect(r.horarios.length).toBeGreaterThan(10)
-    expect(await horariosLivres(c.slug, { date: '2026-11-24', ...escopo() })).toEqual({ ok: true, horarios: [] })
+    expect(r.dias).toHaveLength(28)
+    expect(r.dias[0]?.date).toBe('2026-11-16')
+    expect(r.dias.at(-1)?.date).toBe('2026-12-13')
+    const segunda = r.dias.find((d) => d.date === SEGUNDA)
+    expect(segunda?.horarios[0]).toEqual({ iso: '2026-11-23T12:00:00.000Z', label: '09:00' })
+    expect(segunda?.horarios.length).toBeGreaterThan(10)
+    expect(r.dias.find((d) => d.date === '2026-11-24')?.horarios).toEqual([])
+    expect(r.dias.filter((d) => d.horarios.length > 0).map((d) => d.date).slice(0, 2)).toEqual(['2026-11-16', '2026-11-23'])
+    expect(r.anterior).toBeNull()
+    expect(r.proximo).toBe('2026-12-14')
   })
 
-  test('diasLivres marca só as segundas como livres, dá 14 dias e diz hasMore', async () => {
-    const r = await diasLivres(c.slug, { from: '2026-11-16', ...escopo() })
-    expect(r.ok).toBe(true)
-    if (!r.ok) return
-    expect(r.dias).toHaveLength(14)
-    expect(r.dias[0]).toMatchObject({ date: '2026-11-16', weekdayShort: 'Hoje' })
-    expect(r.dias[1]).toMatchObject({ date: '2026-11-17', weekdayShort: 'Amanhã', label: '17' })
-    expect(r.dias.filter((d) => d.available).map((d) => d.date)).toEqual(['2026-11-16', '2026-11-23'])
-    expect(r.hasMore).toBe(true)
+  test('semanasLivres não começa antes de hoje e diz de onde vêm as semanas anteriores', async () => {
+    const passado = await semanasLivres(c.slug, { from: '2026-11-01', ...escopo() })
+    expect(passado.ok && passado.dias[0]?.date).toBe('2026-11-16')
+    const seguinte = await semanasLivres(c.slug, { from: '2026-12-01', ...escopo() })
+    expect(seguinte).toMatchObject({ ok: true, anterior: '2026-11-16' })
   })
 
-  test('diasLivres corta em maxAdvanceDays e diz hasMore falso', async () => {
+  test('semanasLivres corta em maxAdvanceDays e não oferece próximas semanas', async () => {
     await prisma.businessSettings.update({ where: { businessId: c.b.id }, data: { maxAdvanceDays: 10 } })
-    const r = await diasLivres(c.slug, { from: '2026-11-16', ...escopo() })
-    expect(r).toMatchObject({ ok: true, hasMore: false })
+    const r = await semanasLivres(c.slug, { from: '2026-11-16', ...escopo() })
+    expect(r).toMatchObject({ ok: true, proximo: null })
     if (r.ok) expect(r.dias.map((d) => d.date).at(-1)).toBe('2026-11-26')
-    expect(await diasLivres(c.slug, { from: '2026-11-27', ...escopo() })).toEqual({ ok: true, dias: [], hasMore: false, proximo: '2026-11-27' })
+    expect(await semanasLivres(c.slug, { from: '2026-11-27', ...escopo() })).toEqual({ ok: true, dias: [], anterior: '2026-11-16', proximo: null })
   })
 
-  test('horariosLivres com rescheduling de outro cliente → ok false', async () => {
+  test('semanasLivres com rescheduling de outro cliente → ok false', async () => {
     const outro = await makeCustomer(c.b.id)
     const alheiaPet = await makePet(c.b.id, outro.id, { name: 'Zeca' })
     const { makeAppointment } = await import('../setup/factories')
     const a = await makeAppointment(c.b.id, { customerId: outro.id, professionalId: c.ana.id, serviceId: c.banho.id, petId: alheiaPet.id, startsAt: new Date('2026-11-23T14:00:00Z') })
-    const r = await horariosLivres(c.slug, { date: SEGUNDA, serviceIds: [], petId: '', professionalId: null, rescheduling: a.id })
+    const r = await semanasLivres(c.slug, { from: SEGUNDA, serviceIds: [], petId: '', professionalId: null, rescheduling: a.id })
     expect(r.ok).toBe(false)
   })
 
@@ -106,8 +109,8 @@ describe('consultas do Agendar', () => {
   })
 
   test('61ª consulta de horários em 60 s → mensagem de muitas tentativas', async () => {
-    for (let i = 0; i < 60; i++) expect((await horariosLivres(c.slug, { date: SEGUNDA, ...escopo() })).ok).toBe(true)
-    const r = await horariosLivres(c.slug, { date: SEGUNDA, ...escopo() })
+    for (let i = 0; i < 60; i++) expect((await semanasLivres(c.slug, { from: SEGUNDA, ...escopo() })).ok).toBe(true)
+    const r = await semanasLivres(c.slug, { from: SEGUNDA, ...escopo() })
     expect(r).toMatchObject({ ok: false, message: 'Muitas tentativas seguidas. Espere um minuto e tente de novo.' })
   })
 })

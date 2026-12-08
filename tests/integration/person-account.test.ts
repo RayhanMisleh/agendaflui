@@ -340,14 +340,18 @@ describe('invariante', () => {
 })
 
 describe('getPersonAccount: Google Agenda', () => {
-  test('calendar é null para cliente e traz o estado para a equipe', async () => {
-    const cliente = await makeUser({ password: SENHA })
-    expect((await getPersonAccount(cliente.id, null)).calendar).toBeNull()
+  test('calendar é null para quem não é equipe nem cliente; traz o estado para a equipe e para o cliente', async () => {
+    const solto = await makeUser({ password: SENHA })
+    expect((await getPersonAccount(solto.id, null)).calendar).toBeNull()
 
     const b = await makeBusiness()
+    const cliente = await makeUser({ password: SENHA })
+    await makeCustomer(b.id, { userId: cliente.id })
+    expect((await getPersonAccount(cliente.id, null)).calendar).toMatchObject({ state: 'off', syncedLabel: null })
+
     const membro = await makeUser({ password: SENHA, google: GOOGLE })
     await makeMembership(b.id, membro.id, 'PROFESSIONAL')
-    expect((await getPersonAccount(membro.id, null)).calendar).toMatchObject({ state: 'off', hasGoogle: true, syncedLabel: null })
+    expect((await getPersonAccount(membro.id, null)).calendar).toMatchObject({ state: 'off', syncedLabel: null })
 
     await makeCalendarConnection(membro.id)
     await prisma.calendarConnection.update({ where: { userId: membro.id }, data: { lastSyncedAt: new Date('2026-11-24T15:30:00Z') } })
@@ -355,7 +359,8 @@ describe('getPersonAccount: Google Agenda', () => {
 
     const semGoogle = await makeUser({ password: SENHA })
     await makeMembership(b.id, semGoogle.id, 'PROFESSIONAL')
-    expect((await getPersonAccount(semGoogle.id, null)).calendar).toMatchObject({ hasGoogle: false, available: false })
+    // Sem Google vinculado ao login também liga a agenda (com outro Google); `available` depende só das chaves da plataforma.
+    expect((await getPersonAccount(semGoogle.id, null)).calendar).toMatchObject({ state: 'off' })
   })
 
   test('troca de e-mail apaga links de redefinição abertos e derruba as outras sessões, menos a atual', async () => {

@@ -8,7 +8,7 @@ const loja = { businessId: 'b-1', slug: 'pet-bom', name: 'Pet Bom' }
 const pessoa = (id: string, o: Partial<PersonFact> = {}): PersonFact => ({ id, email: 'ana@exemplo.test', state: 'active', googleSub: null, ...o })
 
 function fatos(o: Partial<GoogleFacts> = {}): GoogleFacts {
-  return { identity: identidade, bySub: null, byEmail: null, invite: null, store: loja, current: null, currentIsStaff: false, ...o }
+  return { identity: identidade, bySub: null, byEmail: null, invite: null, store: loja, current: null, currentIsStaff: false, currentIsCustomer: false, ...o }
 }
 
 const ENTRAR: GoogleIntent = { kind: 'sign_in' }
@@ -108,8 +108,18 @@ describe('decideGoogle: agenda', () => {
     expect(decideGoogle(AGENDA, { ...equipe(), identity: { ...identidade, email: 'outro@exemplo.test' } })).toEqual({ kind: 'calendar', userId: 'u-1' })
   })
 
-  test('agenda: sem Google vinculado, Google diferente, não é equipe, não entrado e e-mail não verificado são recusados', () => {
-    expect(decideGoogle(AGENDA, equipe({ googleSub: null }))).toEqual({ kind: 'refuse', reason: 'calendar_needs_google' })
+  test('agenda: cliente de uma loja também liga', () => {
+    const cliente = fatos({ current: pessoa('u-1', { googleSub: 'g-1' }), currentIsCustomer: true })
+    expect(decideGoogle(AGENDA, cliente)).toEqual({ kind: 'calendar', userId: 'u-1' })
+  })
+
+  test('agenda: sem Google vinculado, vale um Google que não é o login de outra pessoa', () => {
+    expect(decideGoogle(AGENDA, equipe({ googleSub: null }))).toEqual({ kind: 'calendar', userId: 'u-1' })
+    expect(decideGoogle(AGENDA, { ...equipe({ googleSub: null }), bySub: pessoa('u-1') })).toEqual({ kind: 'calendar', userId: 'u-1' })
+    expect(decideGoogle(AGENDA, { ...equipe({ googleSub: null }), bySub: pessoa('u-2', { googleSub: 'g-1' }) })).toEqual({ kind: 'refuse', reason: 'google_taken' })
+  })
+
+  test('agenda: Google diferente do vinculado, nem equipe nem cliente, não entrado e e-mail não verificado são recusados', () => {
     expect(decideGoogle(AGENDA, equipe({ googleSub: 'g-2' }))).toEqual({ kind: 'refuse', reason: 'calendar_wrong_google' })
     expect(decideGoogle(AGENDA, { ...equipe(), currentIsStaff: false })).toEqual({ kind: 'refuse', reason: 'calendar_staff_only' })
     expect(decideGoogle(AGENDA, fatos())).toEqual({ kind: 'refuse', reason: 'not_signed_in' })

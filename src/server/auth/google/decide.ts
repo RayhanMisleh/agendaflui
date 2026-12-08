@@ -23,8 +23,10 @@ export type GoogleFacts = {
   store: StoreRef | null
   /** A pessoa da sessão atual (para vincular). */
   current: PersonFact | null
-  /** A pessoa da sessão é da equipe de alguma loja (vínculo ativo): só ela liga a agenda. */
+  /** A pessoa da sessão é da equipe de alguma loja (vínculo ativo). */
   currentIsStaff: boolean
+  /** A pessoa da sessão é cliente de alguma loja aberta (ficha ativa): também liga a agenda, para receber os horários dela. */
+  currentIsCustomer: boolean
 }
 
 export type GoogleRefusal =
@@ -37,7 +39,6 @@ export type GoogleRefusal =
   | 'store_unavailable'
   | 'already_linked'
   | 'not_signed_in'
-  | 'calendar_needs_google'
   | 'calendar_wrong_google'
   | 'calendar_staff_only'
 
@@ -85,11 +86,12 @@ export function decideGoogle(intent: GoogleIntent, f: GoogleFacts): GoogleDecisi
       if (email !== f.current.email.toLowerCase()) return recusa('email_mismatch')
       return { kind: 'link', userId: f.current.id }
     case 'calendar':
-      // Ligar a agenda: o Google que respondeu tem de ser o vinculado à conta da pessoa (e ela, da equipe).
+      // Ligar a agenda (equipe ou cliente). Com Google vinculado, tem de ser ele. Sem, vale qualquer Google com e-mail
+      // verificado que não seja o login de outra pessoa; a agenda não vincula o login (só guarda o `sub` na ligação).
       if (f.current === null) return recusa('not_signed_in')
-      if (f.current.googleSub === null) return recusa('calendar_needs_google')
-      if (f.identity.sub !== f.current.googleSub) return recusa('calendar_wrong_google')
-      if (!f.currentIsStaff) return recusa('calendar_staff_only')
+      if (f.current.googleSub !== null && f.identity.sub !== f.current.googleSub) return recusa('calendar_wrong_google')
+      if (f.current.googleSub === null && f.bySub !== null && f.bySub.id !== f.current.id) return recusa('google_taken')
+      if (!f.currentIsStaff && !f.currentIsCustomer) return recusa('calendar_staff_only')
       return { kind: 'calendar', userId: f.current.id }
   }
 }

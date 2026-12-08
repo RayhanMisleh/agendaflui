@@ -1,4 +1,4 @@
-import { CalendarPlus, House, ListChecks } from 'lucide-react'
+import { House, ListChecks } from 'lucide-react'
 import type { AppointmentStatus } from '@/server/db/generated/client'
 import { Bubbles, Celebration, LinkButton } from '@/ui/components'
 import { formatMoney } from '@/ui/format'
@@ -22,7 +22,8 @@ export function tituloDoSucesso(d: Pick<DadosDoSucesso, 'status' | 'remarcado'>)
 }
 
 /** O momento de celebração depois de marcar: dia e hora em destaque, o resumo e os próximos passos. */
-export function Sucesso({ slug, d }: { slug: string; d: DadosDoSucesso }) {
+/** `agenda`: o bloco da Google Agenda (conectar ou "na sua agenda"), já montado pela página. */
+export function Sucesso({ slug, d, agenda = null }: { slug: string; d: DadosDoSucesso; agenda?: React.ReactNode }) {
   return (
     <section className="af-cl-done" aria-labelledby="sucesso-titulo">
       <div className="af-cl-done__hero">
@@ -60,14 +61,7 @@ export function Sucesso({ slug, d }: { slug: string; d: DadosDoSucesso }) {
         </div>
       </dl>
       <div className="af-cl-done__actions">
-        <a href={`/${slug}/horarios/${d.id}/agenda.ics`} download className="af-button af-button--primary af-button--lg">
-          <span className="af-button__label">
-            <span className="af-button__icon" aria-hidden="true">
-              <CalendarPlus size={18} />
-            </span>
-            Adicionar à minha agenda
-          </span>
-        </a>
+        {agenda}
         <LinkButton href={`/${slug}/horarios`} variant="secondary" size="lg" icon={<ListChecks size={18} />}>
           Ver meus horários
         </LinkButton>

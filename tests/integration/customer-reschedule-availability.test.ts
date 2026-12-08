@@ -1,5 +1,4 @@
 import { prisma } from '@/server/db/client'
-import { appointmentIcs } from '@/server/domain/scheduling/ics'
 import { rescheduleAppointment } from '@/server/domain/scheduling/appointments'
 import { getAvailability, listAvailableDays } from '@/server/domain/scheduling/availability'
 import { resetDb } from '../setup/db'
@@ -128,22 +127,8 @@ describe('remarcar com os horários livres', () => {
   })
 })
 
-describe('arquivo de agenda do agendamento', () => {
-  test('só o do próprio cliente; outro cliente → not_found', async () => {
-    const s = await montar()
-    const i = { storeName: 'Focinho Feliz', address: 'Rua das Flores, 10', url: 'https://app.exemplo.test/loja/horarios' }
-    const f = await appointmentIcs(s.ctxMarina, s.thor.id, i)
-    expect(f.filename).toBe('horario-2026-11-18.ics')
-    expect(f.body).toContain('SUMMARY:Banho em Focinho Feliz\r\n')
-    expect(f.body).toContain('DTSTART:20261118T170000Z\r\n')
-    expect(f.body.replace(/\r\n /g, '')).toContain('DESCRIPTION:Com Ana.\\nPara mudar\\, abra https://app.exemplo.test/loja/horarios.\r\n')
-    expect((await appointmentIcs(s.ctxMarina, s.thor.id, { ...i, petName: 'Thor' })).body).toContain('SUMMARY:Banho para Thor em Focinho Feliz')
-    expect((await domainError(appointmentIcs(s.ctxMarina, s.dele.id, i))).code).toBe('not_found')
-  })
-})
-
 describe('remarcar em loja de pet shop', () => {
-  test('sem serviços novos, a duração e o valor são os gravados (o porte de hoje não muda); o .ics leva o nome do pet', async () => {
+  test('sem serviços novos, a duração e o valor são os gravados (o porte de hoje não muda)', async () => {
     const s = await montar()
     await prisma.business.update({ where: { id: s.b.id }, data: { niche: 'PET' } })
     await makeServicePrice(s.b.id, s.banho.id, 'DOG_LARGE', { priceCents: 9000, durationMin: 90 })
@@ -155,7 +140,5 @@ describe('remarcar em loja de pet shop', () => {
     expect(novos).toMatchObject({ durationMin: 90, totalCents: 9000 })
     const dias = await listAvailableDays(s.ctxMarina, { from: QUARTA, to: QUARTA, rescheduling: s.thor.id })
     expect(dias.length).toBe(1)
-    const i = { storeName: 'Focinho Feliz', address: null, url: 'https://app.exemplo.test/loja/horarios' }
-    expect((await appointmentIcs(s.ctxMarina, s.thor.id, i)).body).toContain('SUMMARY:Banho para Rex em Focinho Feliz')
   })
 })

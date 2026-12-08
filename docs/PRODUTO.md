@@ -105,7 +105,7 @@ Menu conforme capacidade e módulos (`src/ui/shells/painel-nav.ts`):
 - **Cadastro** (`/<slug>/cadastro`), em quiz: nome → e-mail e senha → código enviado por e-mail → WhatsApp. Ou "Continuar com Google".
 - **Quiz do pet** (`/<slug>/boas-vindas`): depois de entrar, loja pet sem pet ativo leva ao quiz (nome, espécie se a loja
   atende gatos, porte, raça, idade, pelagem, cuidados, foto).
-- **Início**: próximo horário, banners, atalhos. **Agendar**: serviço, pet, profissional (ou "Qualquer um"), horário; sucesso com `.ics`.
+- **Início**: próximo horário, banners, atalhos. **Agendar**: serviço, pet, profissional (ou "Qualquer um"), horário (grade de 4 semanas com os dias em 7 colunas e os horários do dia em 3 colunas; uma consulta por bloco de 4 semanas); sucesso e detalhe com "Conectar Google Agenda" (uma vez só; depois mostram "Na sua Google Agenda").
 - **Horários**: lista, detalhe, remarcar e cancelar dentro do prazo (fora do prazo, mostra o telefone da loja).
 - **Pets**, **Prêmios** (Fidelidade) e **Loja** (Loja), estes dois dentro de **Mais**. Mais também tem avisos por e-mail,
   Minha conta e excluir a conta na loja.
@@ -131,9 +131,13 @@ e-mail convite, redefinição de senha e códigos.
 
 ## Google Agenda
 
-Só envio: os agendamentos de cada profissional viram eventos na agenda Google dele e acompanham remarcação e cancelamento.
-Nada é lido do Google. Quem liga é a pessoa da equipe, em Minha conta, com o mesmo Google vinculado à conta. Escopo
-`calendar.events`. Detalhes técnicos em `docs/ARQUITETURA.md`.
+Só envio: os agendamentos de cada profissional viram eventos na agenda Google dele, e os horários de cada cliente viram
+eventos na agenda Google do cliente (serviço, pet, loja, endereço, com quem e o link do horário). Os dois acompanham
+remarcação e cancelamento. Nada é lido do Google. Liga quem é da equipe ou cliente de uma loja: o cliente pelo botão
+"Conectar Google Agenda" no horário (sucesso e detalhe), que volta para a mesma tela; qualquer um em Minha conta, onde também
+desliga. Com Google vinculado ao login, a agenda tem de ser desse Google; sem, vale qualquer Google com e-mail verificado que
+não seja o login de outra pessoa (a agenda não vincula o login). Não há mais arquivo `.ics`. Escopo `calendar.events`.
+Detalhes técnicos em `docs/ARQUITETURA.md`.
 
 ## Painel dev
 

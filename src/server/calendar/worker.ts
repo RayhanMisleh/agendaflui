@@ -4,7 +4,7 @@ import { prisma } from '@/server/db/client'
 import { integrations, IntegrationError } from '@/server/integrations'
 import { addMinutes, localParts } from '@/server/time'
 import { claimCalendarSyncs, type ClaimedSync } from './claim'
-import { buildCalendarEvent, calendarEventId, isCalendarVisible, petEventLabel } from './event'
+import { buildCalendarEvent, buildCustomerCalendarEvent, calendarEventId, customerCalendarEventId, isCalendarVisible, petEventLabel, type CalendarEventBody } from './event'
 import { openCalendarToken } from './token'
 
 /*
@@ -180,10 +180,19 @@ async function giveUp(round: Round, line: ClaimedSync, code: string): Promise<vo
 }
 
 /** A linha ficou igual ao Google até a geração que se leu. */
-async function finishSynced(line: ClaimedSync, placedUserId: string | null): Promise<void> {
+async function finishSynced(line: ClaimedSync, placed: { staff: string | null; customer: string | null }): Promise<void> {
   await prisma.calendarSync.updateMany({
     where: { id: line.id, lockedBy: line.lockedBy },
-    data: { syncedGeneration: line.generation, placedUserId, attempts: 0, nextAttemptAt: null, lastError: null, lockedUntil: null, lockedBy: null },
+    data: {
+      syncedGeneration: line.generation,
+      placedUserId: placed.staff,
+      customerPlacedUserId: placed.customer,
+      attempts: 0,
+      nextAttemptAt: null,
+      lastError: null,
+      lockedUntil: null,
+      lockedBy: null,
+    },
   })
 }
 
@@ -206,6 +215,46 @@ async function stopped(round: Round, line: ClaimedSync, step: Step): Promise<boo
   }
 }
 
+/**
+ * Deixa UM evento (o da equipe ou a cópia do cliente) igual ao agendamento: sai da agenda de quem tinha se mudou de dono ou não
+ * vale mais, e é gravado na agenda de `target`. Devolve onde ficou, ou `null` se a linha já foi tratada (parou).
+ */
+async function reconcile(
+  round: Round,
+  line: ClaimedSync,
+  p: { placed: string | null; target: string | null; want: boolean; eventId: string; event: () => CalendarEventBody },
+): Promise<{ placed: string | null } | null> {
+  const google = integrations().google
+  const eventId = p.eventId
+  let placed = p.placed
+  // O evento mudou de dono ou não vale mais: sai da agenda de quem tinha (se ela ainda está ligada).
+  if (placed !== null && (placed !== p.target || !p.want)) {
+    const step = await withAccess(round, placed, (accessToken) => google.deleteEvent({ accessToken, eventId }))
+    if (await stopped(round, line, step)) return null
+    if (step.kind === 'done') round.result.deleted += 1
+    placed = null
+  } else if (placed === null && !p.want && p.target !== null) {
+    // Não se sabe onde o evento está (ligação desligada ou revogada no meio do caminho esquece o lugar): apaga na agenda atual.
+    // O Google responde 404/410 se não há evento, e isso já conta como feito.
+    const step = await withAccess(round, p.target, (accessToken) => google.deleteEvent({ accessToken, eventId }))
+    if (await stopped(round, line, step)) return null
+  }
+  if (p.want && p.target !== null) {
+    const event = p.event()
+    const target = p.target
+    const step = await withAccess(round, target, (accessToken) => google.upsertEvent({ accessToken, event }))
+    if (await stopped(round, line, step)) return null
+    // Acesso retirado: nada a fazer agora e o evento (se havia) continua onde está.
+    if (step.kind === 'done') {
+      round.result.upserted += 1
+      placed = target
+    } else if (p.placed === target) {
+      placed = target
+    }
+  }
+  return { placed }
+}
+
 async function processLine(round: Round, line: ClaimedSync): Promise<void> {
   const a = await prisma.appointment.findFirst({
     where: { id: line.appointmentId, businessId: line.businessId },
@@ -215,65 +264,87 @@ async function processLine(round: Round, line: ClaimedSync): Promise<void> {
       startsAt: true,
       endsAt: true,
       customerNote: true,
-      customer: { select: { name: true } },
+      customer: {
+        select: {
+          name: true,
+          archivedAt: true,
+          userId: true,
+          user: { select: { calendarConnection: { select: { status: true } } } },
+        },
+      },
       pet: { select: { name: true, species: true, size: true } },
       items: { select: { name: true }, orderBy: { position: 'asc' } },
-      business: { select: { timezone: true } },
-      professional: { select: { membership: { select: { active: true, userId: true, user: { select: { calendarConnection: { select: { status: true } } } } } } } },
+      business: { select: { slug: true, name: true, timezone: true, addressLine: true, city: true, state: true, branding: { select: { displayName: true } } } },
+      professional: {
+        select: {
+          name: true,
+          membership: { select: { active: true, userId: true, user: { select: { calendarConnection: { select: { status: true } } } } } },
+        },
+      },
     },
   })
   if (a === null) {
-    await finishSynced(line, null)
+    await finishSynced(line, { staff: null, customer: null })
     round.result.skipped += 1
     return
   }
-  const vinculo = a.professional.membership
-  const target = vinculo !== null && vinculo.active && vinculo.user.calendarConnection?.status === 'CONNECTED' ? vinculo.userId : null
   const want = isCalendarVisible(a.status)
-  const google = integrations().google
-  const eventId = calendarEventId(a.id)
-  let placed = line.placedUserId
+  const tz = a.business.timezone
 
-  // O evento mudou de dono ou não vale mais: sai da agenda de quem tinha (se ela ainda está ligada).
-  if (placed !== null && (placed !== target || !want)) {
-    const anterior = placed
-    const step = await withAccess(round, anterior, (accessToken) => google.deleteEvent({ accessToken, eventId }))
-    if (await stopped(round, line, step)) return
-    if (step.kind === 'done') round.result.deleted += 1
-    placed = null
-  } else if (placed === null && !want && target !== null) {
-    // Não se sabe onde o evento está (ligação desligada ou revogada no meio do caminho esquece o lugar): apaga na agenda atual.
-    // O Google responde 404/410 se não há evento, e isso já conta como feito.
-    const step = await withAccess(round, target, (accessToken) => google.deleteEvent({ accessToken, eventId }))
-    if (await stopped(round, line, step)) return
-  }
+  // 1. A agenda de quem atende.
+  const vinculo = a.professional.membership
+  const equipe = vinculo !== null && vinculo.active && vinculo.user.calendarConnection?.status === 'CONNECTED' ? vinculo.userId : null
+  const daEquipe = await reconcile(round, line, {
+    placed: line.placedUserId,
+    target: equipe,
+    want,
+    eventId: calendarEventId(a.id),
+    event: () =>
+      buildCalendarEvent(
+        {
+          id: a.id,
+          status: a.status,
+          startsAt: a.startsAt,
+          endsAt: a.endsAt,
+          customerName: a.customer.name,
+          customerNote: a.customerNote,
+          petLabel: a.pet === null ? null : petEventLabel(a.pet),
+          serviceNames: a.items.map((i) => i.name),
+        },
+        { timeZone: tz, painelUrl: areaLink('app', `/painel/agenda?data=${localParts(a.startsAt, tz).date}&ag=${a.id}`) },
+      ),
+  })
+  if (daEquipe === null) return
 
-  if (want && target !== null) {
-    const { date } = localParts(a.startsAt, a.business.timezone)
-    const event = buildCalendarEvent(
-      {
-        id: a.id,
-        status: a.status,
-        startsAt: a.startsAt,
-        endsAt: a.endsAt,
-        customerName: a.customer.name,
-        customerNote: a.customerNote,
-        petLabel: a.pet === null ? null : petEventLabel(a.pet),
-        serviceNames: a.items.map((i) => i.name),
-      },
-      { timeZone: a.business.timezone, painelUrl: areaLink('app', `/painel/agenda?data=${date}&ag=${a.id}`) },
-    )
-    const step = await withAccess(round, target, (accessToken) => google.upsertEvent({ accessToken, event }))
-    if (await stopped(round, line, step)) return
-    // Acesso retirado: nada a fazer agora e o evento (se havia) continua onde está.
-    if (step.kind === 'done') {
-      round.result.upserted += 1
-      placed = target
-    } else if (line.placedUserId === target) {
-      placed = target
-    }
-  }
-  await finishSynced(line, placed)
+  // 2. A cópia de quem marcou (cliente com conta, ficha ativa e agenda ligada).
+  const c = a.customer
+  const cliente = c.userId !== null && c.archivedAt === null && c.user?.calendarConnection?.status === 'CONNECTED' ? c.userId : null
+  const b = a.business
+  const lugar = [b.city, b.state].filter((x): x is string => x !== null && x !== '').join(' - ')
+  const address = [b.addressLine, lugar].filter((x): x is string => x !== null && x !== '').join(', ')
+  const doCliente = await reconcile(round, line, {
+    placed: line.customerPlacedUserId,
+    target: cliente,
+    want,
+    eventId: customerCalendarEventId(a.id),
+    event: () =>
+      buildCustomerCalendarEvent(
+        {
+          id: a.id,
+          status: a.status,
+          startsAt: a.startsAt,
+          endsAt: a.endsAt,
+          storeName: b.branding?.displayName ?? b.name,
+          address: address === '' ? null : address,
+          professionalName: a.professional.name,
+          petName: a.pet?.name ?? null,
+          serviceNames: a.items.map((i) => i.name),
+        },
+        { timeZone: tz, horarioUrl: areaLink('app', `/${b.slug}/horarios/${a.id}`) },
+      ),
+  })
+  if (doCliente === null) return
+  await finishSynced(line, { staff: daEquipe.placed, customer: doCliente.placed })
 }
 
 /**

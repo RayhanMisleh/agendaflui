@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { useState } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
-import { Celebration, ChoiceCard, DayStrip, EmptyIllustration, ProgressBar, SpeciesIllustration, StepStage, TimeGrid, groupTimes } from '@/ui/components'
+import { Celebration, ChoiceCard, EmptyIllustration, ProgressBar, SlotCalendar, SlotGrid, SpeciesIllustration, StepStage } from '@/ui/components'
 
 describe('ChoiceCard', () => {
   test('é radio nativo, marca ao escolher e devolve valor e estado', () => {
@@ -27,74 +27,76 @@ describe('ChoiceCard', () => {
   })
 })
 
+const H = (date: string) => [{ iso: `${date}T12:00:00.000Z`, label: '09:00' }]
+// 25/11/2026 é quarta: a grade começa em "Qua".
 const DIAS = [
-  { date: '2026-11-25', label: '25', weekdayShort: 'Hoje', available: true },
-  { date: '2026-11-26', label: '26', weekdayShort: 'Qui', available: false },
-  { date: '2026-11-27', label: '27', weekdayShort: 'Sex', available: true },
-  { date: '2026-11-28', label: '28', weekdayShort: 'Sáb', available: true },
+  { date: '2026-11-25', times: H('2026-11-25') },
+  { date: '2026-11-26', times: [] },
+  { date: '2026-11-27', times: H('2026-11-27') },
+  { date: '2026-11-28', times: H('2026-11-28') },
+  { date: '2026-11-29', times: [] },
+  { date: '2026-11-30', times: [] },
+  { date: '2026-12-01', times: [] },
+  { date: '2026-12-02', times: H('2026-12-02') },
 ]
 
-function DiasComEstado({ onMore }: { onMore?: () => void }) {
+function DiasComEstado({ onNext }: { onNext?: () => void }) {
   const [v, setV] = useState<string | null>('2026-11-25')
-  return <DayStrip days={DIAS} value={v} onChange={setV} {...(onMore ? { onMore } : {})} />
+  return <SlotCalendar days={DIAS} today="2026-11-25" value={v} onChange={setV} onNext={onNext} />
 }
 
-describe('DayStrip', () => {
-  test('dia sem horário não é escolhível e diz "sem horário" no nome', () => {
+describe('SlotCalendar', () => {
+  test('cabeçalho começa no dia da semana do primeiro dia e mostra o período', () => {
+    const { container } = render(<DiasComEstado />)
+    expect([...container.querySelectorAll('.af-cal__week span')].map((e) => e.textContent)).toEqual(['Qua', 'Qui', 'Sex', 'Sáb', 'Dom', 'Seg', 'Ter'])
+    expect(screen.getByText('Nov. e dez. de 2026')).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'quarta-feira, 25 de novembro, hoje' })).toHaveAttribute('aria-checked', 'true')
+  })
+
+  test('dia sem horário não se escolhe', () => {
     const onChange = vi.fn()
-    render(<DayStrip days={DIAS} value={null} onChange={onChange} />)
-    const sem = screen.getByRole('radio', { name: 'Qui 26, sem horário' })
-    expect(sem).toHaveAttribute('aria-disabled', 'true')
-    fireEvent.click(sem)
+    render(<SlotCalendar days={DIAS} today="2026-11-25" value={null} onChange={onChange} />)
+    const off = screen.getByRole('radio', { name: 'quinta-feira, 26 de novembro, sem horário' })
+    expect(off).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(off)
     expect(onChange).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('radio', { name: 'Sex 27' }))
-    expect(onChange).toHaveBeenCalledWith('2026-11-27')
   })
 
-  test('as setas movem a escolha para o próximo dia livre e voltam', () => {
+  test('setas: direita pula o dia sem horário; baixo anda uma semana', () => {
     render(<DiasComEstado />)
-    const grupo = screen.getByRole('radiogroup', { name: 'Dia' })
-    expect(screen.getByRole('radio', { name: 'Hoje 25' })).toBeChecked()
-    fireEvent.keyDown(grupo, { key: 'ArrowRight' })
-    expect(screen.getByRole('radio', { name: 'Sex 27' })).toBeChecked()
-    fireEvent.keyDown(grupo, { key: 'ArrowRight' })
-    expect(screen.getByRole('radio', { name: 'Sáb 28' })).toBeChecked()
-    fireEvent.keyDown(grupo, { key: 'ArrowRight' })
-    expect(screen.getByRole('radio', { name: 'Sáb 28' })).toBeChecked()
-    fireEvent.keyDown(grupo, { key: 'ArrowLeft' })
-    expect(screen.getByRole('radio', { name: 'Sex 27' })).toBeChecked()
+    const hoje = screen.getByRole('radio', { name: /25 de novembro/ })
+    fireEvent.keyDown(hoje, { key: 'ArrowRight' })
+    expect(screen.getByRole('radio', { name: /27 de novembro/ })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.keyDown(screen.getByRole('radio', { name: /27 de novembro/ }), { key: 'ArrowLeft' })
+    expect(hoje).toHaveAttribute('aria-checked', 'true')
+    fireEvent.keyDown(hoje, { key: 'ArrowDown' })
+    expect(screen.getByRole('radio', { name: /2 de dezembro/ })).toHaveAttribute('aria-checked', 'true')
   })
 
-  test('"Mais dias" aparece quando há onMore', () => {
-    const onMore = vi.fn()
-    render(<DiasComEstado onMore={onMore} />)
-    fireEvent.click(screen.getByRole('button', { name: /Mais dias/ }))
-    expect(onMore).toHaveBeenCalled()
+  test('próximas semanas: desligado sem onNext, chama quando há', () => {
+    const { unmount } = render(<DiasComEstado />)
+    expect(screen.getByRole('button', { name: 'Próximas semanas' })).toBeDisabled()
+    unmount()
+    const onNext = vi.fn()
+    render(<DiasComEstado onNext={onNext} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Próximas semanas' }))
+    expect(onNext).toHaveBeenCalled()
   })
 })
 
-describe('TimeGrid', () => {
+describe('SlotGrid', () => {
   const horarios = [
     { iso: '2026-11-25T12:00:00.000Z', label: '09:00' },
     { iso: '2026-11-25T17:30:00.000Z', label: '14:30' },
-    { iso: '2026-11-25T21:00:00.000Z', label: '18:00' },
   ]
 
-  test('agrupa 09:00 em Manhã, 14:30 em Tarde e 18:00 em Noite', () => {
-    expect(groupTimes(horarios).map((g) => [g.label, g.times.map((t) => t.label)])).toEqual([
-      ['Manhã', ['09:00']],
-      ['Tarde', ['14:30']],
-      ['Noite', ['18:00']],
-    ])
-    expect(groupTimes([{ iso: 'x', label: '14:30 (2ª vez)' }])[0]?.label).toBe('Tarde')
-  })
-
-  test('escolher devolve o instante exato e marca o chip', () => {
+  test('título com o dia e escolha devolve o instante exato', () => {
     const onChange = vi.fn()
-    const { rerender } = render(<TimeGrid groups={groupTimes(horarios)} value={null} onChange={onChange} />)
+    const { rerender } = render(<SlotGrid date="2026-12-08" times={horarios} value={null} onChange={onChange} />)
+    expect(screen.getByRole('heading', { name: 'Horários disponíveis no dia 08 de dezembro' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '14:30' }))
     expect(onChange).toHaveBeenCalledWith('2026-11-25T17:30:00.000Z')
-    rerender(<TimeGrid groups={groupTimes(horarios)} value="2026-11-25T17:30:00.000Z" onChange={onChange} />)
+    rerender(<SlotGrid date="2026-12-08" times={horarios} value="2026-11-25T17:30:00.000Z" onChange={onChange} />)
     expect(screen.getByRole('button', { name: '14:30' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: '09:00' })).toHaveAttribute('aria-pressed', 'false')
   })

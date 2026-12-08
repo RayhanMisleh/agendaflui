@@ -411,18 +411,40 @@ describe('ligar a agenda', () => {
     expect(await prisma.calendarConnection.count()).toBe(0)
   })
 
-  test('recusas: sem sessão, outro Google, sem Google vinculado e quem não é da equipe', async () => {
+  test('recusas: sem sessão, outro Google e quem não é da equipe nem cliente', async () => {
     const { token } = await equipe()
     const comToken = { ...COM_AGENDA, refreshToken: 'rt-x-1' }
     expect(await percorrer({ kind: 'calendar' }, GAGENDA, { code: comToken })).toMatchObject({ failure: 'not_signed_in' })
     expect(await percorrer({ kind: 'calendar' }, { sub: 'g-outro', email: 'ana@exemplo.test' }, { sessionToken: token, code: comToken })).toMatchObject({ failure: 'calendar_wrong_google' })
     const solto = await makeUser({ password: 'senha-bem-longa' })
     const s2 = await prisma.$transaction((tx) => import('@/server/auth/session').then((x) => x.openSession(tx, { userId: solto.id, now: AGORA })))
-    expect(await percorrer({ kind: 'calendar' }, { sub: 'g-s', email: solto.email }, { sessionToken: s2.token, code: comToken })).toMatchObject({ failure: 'calendar_needs_google' })
+    expect(await percorrer({ kind: 'calendar' }, { sub: 'g-s', email: solto.email }, { sessionToken: s2.token, code: comToken })).toMatchObject({ failure: 'calendar_staff_only' })
     const cliente = await makeUser({ email: 'cli@exemplo.test', password: 'senha-bem-longa', google: { sub: 'g-cli', email: 'cli@exemplo.test' } })
     const s3 = await prisma.$transaction((tx) => import('@/server/auth/session').then((x) => x.openSession(tx, { userId: cliente.id, now: AGORA })))
     expect(await percorrer({ kind: 'calendar' }, { sub: 'g-cli', email: 'cli@exemplo.test' }, { sessionToken: s3.token, code: comToken })).toMatchObject({ failure: 'calendar_staff_only' })
     expect(await prisma.calendarConnection.count()).toBe(0)
+  })
+
+  test('cliente sem Google vinculado liga a agenda e volta para a tela do horário; os horários dele entram na fila', async () => {
+    const u = await makeUser({ email: 'cli@exemplo.test', password: 'senha-bem-longa' })
+    const ficha = await makeCustomer(businessId, { userId: u.id })
+    const p = await makeProfessional(businessId)
+    const ag = await makeAppointment(businessId, { customerId: ficha.id, professionalId: p.id, serviceId: (await makeService(businessId)).id, startsAt: new Date('2026-12-01T12:00:00Z') })
+    const sessao = await prisma.$transaction((tx) => import('@/server/auth/session').then((x) => x.openSession(tx, { userId: u.id, now: AGORA })))
+    const volta = `/${slug}/horarios/${ag.id}`
+    const r = await percorrer({ kind: 'calendar', slug, back: volta }, { sub: 'g-cli-2', email: 'cli.gmail@exemplo.test' }, { sessionToken: sessao.token, code: { ...COM_AGENDA, refreshToken: 'rt-cli-1' } })
+    expect(r).toMatchObject({ ok: true, redirectTo: `${volta}?google=agenda_ligada` })
+    expect(await prisma.calendarConnection.findUniqueOrThrow({ where: { userId: u.id } })).toMatchObject({ status: 'CONNECTED', googleSub: 'g-cli-2' })
+    // A agenda não vincula o login: a conta segue sem Google.
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: u.id } })).googleSub).toBeNull()
+    expect(await prisma.calendarSync.findUniqueOrThrow({ where: { appointmentId: ag.id } })).toMatchObject({ syncedGeneration: 0 })
+  })
+
+  test('a volta fora da loja é descartada; a falha do cliente volta para a tela dele', async () => {
+    expect(failureTarget({ kind: 'calendar', slug, back: `/${slug}/horarios/x` }, 'canceled')).toBe(`/${slug}/horarios/x?google=canceled`)
+    const { token } = await equipe()
+    const r = await percorrer({ kind: 'calendar', slug, back: '/outra-loja/horarios' }, GAGENDA, { sessionToken: token, code: { ...COM_AGENDA, refreshToken: 'rt-g-ana-3' } })
+    expect(r).toMatchObject({ ok: true, redirectTo: '/conta?google=agenda_ligada#agenda' })
   })
 
   test('religar depois de revogada: volta a CONNECTED e revoga o selo antigo depois', async () => {

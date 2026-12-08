@@ -45,7 +45,7 @@ export type PersonAccountView = {
   google: { email: string; linkedAt: Date } | null
   googleAvailable: boolean
   /** Google Agenda: só para a equipe (`null` para os demais). `available` = Google configurado e vinculado. */
-  calendar: (CalendarStatusView & { available: boolean; hasGoogle: boolean; syncedLabel: string | null }) | null
+  calendar: (CalendarStatusView & { available: boolean; syncedLabel: string | null }) | null
   stores: { businessId: string; slug: string; name: string; current: boolean }[]
   staff: { businessName: string; roleLabel: string; canWatchAll: boolean; watchAll: boolean } | null
 }
@@ -62,7 +62,7 @@ export async function getPersonAccount(userId: string, customerBusinessId: strin
   const [clientes, vinculo, googleAvailable, agenda] = await Promise.all([
     prisma.customer.findMany({
       where: { userId, archivedAt: null, anonymizedAt: null, business: { status: 'ACTIVE' } },
-      select: { businessId: true, business: { select: { slug: true, name: true, branding: { select: { displayName: true } } } } },
+      select: { businessId: true, business: { select: { slug: true, name: true, timezone: true, branding: { select: { displayName: true } } } } },
     }),
     prisma.membership.findFirst({
       where: { userId, active: true, business: { status: 'ACTIVE' } },
@@ -90,14 +90,15 @@ export async function getPersonAccount(userId: string, customerBusinessId: strin
         ? { email: pessoa.googleEmail, linkedAt: pessoa.googleLinkedAt }
         : null,
     googleAvailable,
-    calendar: vinculo
-      ? {
-          ...agenda,
-          available: googleAvailable && pessoa.googleSub !== null,
-          hasGoogle: pessoa.googleSub !== null,
-          syncedLabel: agenda.lastSyncedAt ? formatDateTime(agenda.lastSyncedAt, vinculo.business.timezone) : null,
-        }
-      : null,
+    // Equipe e cliente ligam a agenda (o cliente recebe os horários que marcou). O Google da agenda pode ser outro que o do login.
+    calendar:
+      vinculo || clientes.length > 0
+        ? {
+            ...agenda,
+            available: googleAvailable,
+            syncedLabel: agenda.lastSyncedAt ? formatDateTime(agenda.lastSyncedAt, vinculo?.business.timezone ?? clientes[0]?.business.timezone ?? 'America/Sao_Paulo') : null,
+          }
+        : null,
     stores,
     staff: vinculo
       ? {

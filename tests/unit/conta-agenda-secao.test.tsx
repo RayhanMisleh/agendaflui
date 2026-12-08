@@ -10,7 +10,7 @@ vi.mock('@/app/app/conta/actions', () => acoes)
 function abrir(o: Partial<React.ComponentProps<typeof AgendaGoogleSecao>> = {}): void {
   render(
     <ToastProvider>
-      <AgendaGoogleSecao state="off" available hasGoogle syncedLabel={null} {...o} />
+      <AgendaGoogleSecao state="off" available syncedLabel={null} {...o} />
     </ToastProvider>,
   )
 }
@@ -22,7 +22,7 @@ test('revogada mostra "Desligada — ligue de novo" e o botão "Ligar de novo"',
   expect(screen.getByRole('button', { name: 'Ligar de novo' })).toBeInTheDocument()
 })
 
-test('ligada mostra "Desligar"; sem Google vinculado não mostra botão', () => {
+test('ligada mostra "Desligar"', () => {
   abrir({ state: 'on', syncedLabel: '24/11/2026 12:30' })
   expect(screen.getByText('Ligada')).toBeInTheDocument()
   expect(screen.getByText('Atualizada em 24/11/2026 12:30.')).toBeInTheDocument()
@@ -31,18 +31,18 @@ test('ligada mostra "Desligar"; sem Google vinculado não mostra botão', () => 
 
 test('ligada sem envio ainda diz que está enviando', () => {
   abrir({ state: 'on' })
-  expect(screen.getByText('Enviando seus atendimentos…')).toBeInTheDocument()
+  expect(screen.getByText('Enviando seus horários…')).toBeInTheDocument()
 })
 
-test('desligada: botão "Ligar Google Agenda"; sem Google vinculado, só a dica', () => {
+test('desligada: botão "Ligar Google Agenda", mesmo sem Google vinculado ao login', () => {
   abrir()
   expect(screen.getByRole('button', { name: 'Ligar Google Agenda' })).toBeInTheDocument()
 })
 
-test('sem Google vinculado não mostra botão e pede para vincular', () => {
-  abrir({ hasGoogle: false, available: false })
+test('Google fora do ar na plataforma: sem botão', () => {
+  abrir({ available: false })
   expect(screen.queryByRole('button')).not.toBeInTheDocument()
-  expect(screen.getByText('Vincule o Google acima para ligar a agenda.')).toBeInTheDocument()
+  expect(screen.getByText('A agenda do Google não está disponível agora.')).toBeInTheDocument()
 })
 
 test('Desligar pede confirmação antes de chamar a ação', () => {

@@ -43,6 +43,9 @@ export type GoogleOutcome =
   | { ok: true; session: { token: string; expiresAt: Date } | null; redirectTo: string }
   | { ok: false; failure: GoogleFailure; redirectTo: string }
 
+/** Junta `google=…` a um caminho que pode já ter consulta. */
+const comConsulta = (path: string, q: string): string => `${path}${path.includes('?') ? '&' : '?'}${q}`
+
 /** Para onde voltar quando o fluxo falha: a tela de onde a pessoa saiu, com o motivo em `?google=`. */
 export function failureTarget(intent: GoogleIntent | null, failure: GoogleFailure | GoogleSuccess): string {
   const q = `google=${failure}`
@@ -54,7 +57,7 @@ export function failureTarget(intent: GoogleIntent | null, failure: GoogleFailur
     case 'link':
       return `/conta?${q}`
     case 'calendar':
-      return `/conta?${q}#agenda`
+      return intent.back === undefined ? `/conta?${q}#agenda` : comConsulta(intent.back, q)
     case 'sign_in':
     case undefined:
       return `/entrar?${q}`
@@ -76,16 +79,20 @@ export async function beginGoogle(
   return inicio ?? { failure: 'not_configured' }
 }
 
-/** Começa o fluxo de ligar a agenda: só para a pessoa da sessão, com o e-mail do Google dela como dica de conta. */
+/**
+ * Começa o fluxo de ligar a agenda: só para a pessoa da sessão, com o e-mail do Google dela como dica de conta. `volta` (com a
+ * loja) leva de volta à área do cliente.
+ */
 export async function beginGoogleCalendar(
   sessionToken: string | undefined,
   ip: string | undefined,
   now: Date,
+  volta: { slug?: string; back?: string } = {},
 ): Promise<{ url: string; cookie: string } | { failure: 'not_configured' | 'rate_limited' | 'not_signed_in' }> {
   const sessao = await getPersonSession(sessionToken, now)
   if (sessao?.kind !== 'person') return { failure: 'not_signed_in' }
   const pessoa = await prisma.user.findUnique({ where: { id: sessao.user.id }, select: { googleEmail: true } })
-  return beginGoogle({ kind: 'calendar' }, ip, now, pessoa?.googleEmail ? { loginHint: pessoa.googleEmail } : {})
+  return beginGoogle({ kind: 'calendar', ...volta }, ip, now, pessoa?.googleEmail ? { loginHint: pessoa.googleEmail } : {})
 }
 
 function fato(u: { id: string; email: string; passwordHash: string | null; googleSub: string | null }): PersonFact {
@@ -104,6 +111,10 @@ async function lerFatos(tx: Prisma.TransactionClient, i: { intent: GoogleIntent;
     i.intent.kind === 'calendar' && i.currentId !== null
       ? await tx.membership.findFirst({ where: { userId: i.currentId, active: true, business: { status: 'ACTIVE' } }, select: { id: true } })
       : null
+  const cliente =
+    i.intent.kind === 'calendar' && i.currentId !== null
+      ? await tx.customer.findFirst({ where: { userId: i.currentId, archivedAt: null, anonymizedAt: null, business: { status: 'ACTIVE' } }, select: { id: true } })
+      : null
   return {
     identity: i.identity,
     bySub: bySub && fato(bySub),
@@ -112,6 +123,7 @@ async function lerFatos(tx: Prisma.TransactionClient, i: { intent: GoogleIntent;
     store: i.store,
     current: current && fato(current),
     currentIsStaff: equipe !== null,
+    currentIsCustomer: cliente !== null,
   }
 }
 
@@ -282,7 +294,8 @@ export async function handleGoogleCallback(i: {
       if (err instanceof DomainError && err.reason === 'calendar_wrong_google') return recusa('calendar_wrong_google', intent)
       throw err
     }
-    return { ok: true, session: null, redirectTo: '/conta?google=agenda_ligada#agenda' }
+    const volta = flow.intent.back
+    return { ok: true, session: null, redirectTo: volta === undefined ? '/conta?google=agenda_ligada#agenda' : comConsulta(volta, 'google=agenda_ligada') }
   }
   if (flow.intent.kind === 'link') return { ok: true, session: null, redirectTo: '/conta?google=vinculado' }
   if (flow.intent.kind === 'store_signup' && store) {

@@ -6,7 +6,7 @@ import { Button, ProgressBar, StepStage } from '@/ui/components'
 import { formatDuration, formatLongDate, formatMoney } from '@/ui/format'
 import type { EstadoCliente } from '../../_lib/estado'
 import { marcarHorario, remarcarHorario } from './actions'
-import { diasLivres, horariosLivres, profissionaisPara, servicosDoPet } from './consultas'
+import { profissionaisPara, semanasLivres, servicosDoPet } from './consultas'
 import { fluxoReducer, iniciarFluxo, novaChave, type Sugestao } from './fluxo'
 import { PassoConfirmar } from './_passos/PassoConfirmar'
 import { PassoHorario } from './_passos/PassoHorario'
@@ -16,7 +16,7 @@ import { PassoServicos } from './_passos/PassoServicos'
 import type { Consultas, PetDoFluxo } from './tipos'
 import { useConsulta } from './use-consulta'
 
-export type RemarcacaoDoFluxo = { id: string; petId: string | null; petName: string | null; serviceIds: string[]; services: { name: string; priceCents: number }[]; totalCents: number; professionalId: string; professionalName: string }
+export type RemarcacaoDoFluxo = { id: string; petId: string | null; petName: string | null; serviceIds: string[]; services: { name: string; priceCents: number }[]; totalCents: number; professionalId: string; professionalName: string; /** O dia atual do horário: a grade abre nele. */ date?: string }
 
 export type AgendarFluxoProps = {
   slug: string
@@ -34,8 +34,7 @@ function consultasDe(slug: string): Consultas {
   return {
     servicos: (petId) => servicosDoPet(slug, petId),
     profissionais: (ids) => profissionaisPara(slug, ids),
-    dias: (q) => diasLivres(slug, q),
-    horarios: (q) => horariosLivres(slug, q),
+    semanas: (q) => semanasLivres(slug, q),
   }
 }
 
@@ -57,6 +56,11 @@ export function AgendarFluxo(p: AgendarFluxoProps) {
         : (p.inicial ?? {})),
     }),
   )
+
+  // Passo novo começa do topo: sem isso, quem rolou a lista de serviços abria o passo seguinte no meio da tela.
+  useEffect(() => {
+    if (window.scrollY > 0) window.scrollTo({ top: 0 })
+  }, [s.passo])
 
   const pet = p.pets.find((x) => x.id === s.petId) ?? null
   const petRotulo = pet ? pet.typeLabel : null
@@ -155,6 +159,7 @@ export function AgendarFluxo(p: AgendarFluxoProps) {
             today={p.today}
             escopo={escopo}
             date={s.date}
+            preferido={remarcando ? (p.remarcacao?.date ?? null) : null}
             startsAt={s.startsAt}
             aviso={s.aviso}
             sugestoes={s.sugestoes}
