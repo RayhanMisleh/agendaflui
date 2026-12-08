@@ -129,16 +129,47 @@ export async function priceCart(ctx: TenantContext, lines: RawCartLine[], db: Db
 
 /**
  * Dá para ter `quantity` unidades deste produto no carrinho? O produto precisa estar à venda e com estoque (a reserva de
- * verdade é a do pedido, sob trava: aqui só se avisa cedo, na hora de pôr ou mudar a quantidade). Devolve o produto como o app
- * o vê. Produto inexistente, arquivado ou de outra loja: `not_found` ("Produto não encontrado.").
+ * verdade é a do pedido, sob trava: aqui só se avisa cedo, na hora de pôr ou mudar a quantidade). `inCart` é o que já está no
+ * carrinho quando a pessoa põe mais (`quantity` é o total): a recusa diz quanto ela já tem e quanto ainda cabe, em vez de falar
+ * só do estoque. Devolve o produto como o app o vê. Produto inexistente, arquivado ou de outra loja: `not_found` ("Produto não
+ * encontrado.").
  */
-export async function assertCartQuantity(ctx: TenantContext, productId: string, quantity: number): Promise<PublicProduct> {
-  if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QUANTITY) throw fieldError('quantity', 'Informe a quantidade, de 1 a 99.')
+export async function assertCartQuantity(ctx: TenantContext, productId: string, quantity: number, inCart = 0): Promise<PublicProduct> {
+  const adding = quantity - inCart
+  if (!Number.isInteger(quantity) || !Number.isInteger(inCart) || inCart < 0 || adding < 1 || adding > MAX_QUANTITY) throw fieldError('quantity', 'Informe a quantidade, de 1 a 99.')
   const product = await getPublicProduct(ctx, productId)
   if (!product.available) throw new DomainError('conflict', `${product.name} está esgotado.`, { reason: 'out_of_stock' })
-  if (quantity > product.maxQuantity) {
+  const max = Math.min(product.maxQuantity, MAX_QUANTITY)
+  if (quantity > max && inCart > 0) {
+    const room = max - inCart
+    const tail = room > 0 ? `dá para pôr mais ${room}.` : 'não dá para pôr mais.'
+    throw new DomainError('conflict', `Você já tem ${inCart} de ${product.name} no carrinho: ${tail}`, { reason: 'out_of_stock' })
+  }
+  if (quantity > max) {
     const resta = product.maxQuantity === 1 ? 'Só resta 1 unidade' : `Só restam ${product.maxQuantity} unidades`
     throw new DomainError('conflict', `${resta} de ${product.name}.`, { reason: 'out_of_stock' })
   }
   return product
+}
+
+/**
+ * Quantas unidades gravar quando a pessoa muda a linha do carrinho de `current` para `wanted` (1 ou mais; zero é tirar, e quem
+ * tira não pergunta ao domínio). Aumentar confere o estoque (`assertCartQuantity`). Diminuir nunca é recusado por estoque: é o
+ * caminho para sair do aviso "Só restam N". Se o estoque caiu abaixo do que a pessoa pediu, a linha vai direto ao que há (um
+ * toque no "−" resolve); produto esgotado ou que saiu da loja grava o número pedido (o carrinho continua avisando).
+ */
+export async function cartQuantityChange(ctx: TenantContext, productId: string, current: number, wanted: number): Promise<number> {
+  if (wanted > current) {
+    await assertCartQuantity(ctx, productId, wanted)
+    return wanted
+  }
+  if (!Number.isInteger(wanted) || wanted < 1) throw fieldError('quantity', 'Informe a quantidade, de 1 a 99.')
+  await requireModule(ctx, 'store')
+  try {
+    const product = await getPublicProduct(ctx, productId)
+    return product.available && product.maxQuantity < wanted ? product.maxQuantity : wanted
+  } catch (err) {
+    if (err instanceof DomainError && err.code === 'not_found') return wanted
+    throw err
+  }
 }

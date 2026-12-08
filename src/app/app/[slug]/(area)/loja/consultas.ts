@@ -25,6 +25,6 @@ export async function buscarCep(slug: string, cep: string): Promise<Pedido<{ end
 export async function cotarFrete(slug: string, addressId: string): Promise<Pedido<{ cotacao: ShippingQuote }>> {
   return consultar(slug, async (v) => {
     await assertCustomerRate(v, 'shippingQuote', v.ctx.clock())
-    return { cotacao: await quoteShipping(v.ctx, { addressId, lines: await readCart() }) }
+    return { cotacao: await quoteShipping(v.ctx, { addressId, lines: await readCart(v.customerId) }) }
   })
 }

@@ -29,7 +29,7 @@ export default async function CarrinhoPage({ params }: Props) {
       </ClientePagina>
     )
   }
-  const resumo = await resumirCarrinho(visit.ctx, await readCart())
+  const resumo = await resumirCarrinho(visit.ctx, await readCart(visit.customerId))
   return (
     <ClientePagina title="Carrinho" back={voltar}>
       {resumo.itens.length === 0 ? (

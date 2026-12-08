@@ -15,7 +15,11 @@ import { addMinutes, formatDateTime, fromEpochMs } from '@/server/time'
 const MSG_INDISPONIVEL = 'O pagamento pela loja não está disponível agora. Fale com o estabelecimento.'
 const idSchema = z.uuid()
 
+const MSG_FALHOU = 'Não deu para abrir o pagamento agora. Tente de novo em instantes.'
+
 const unavailable = (): DomainError => new DomainError('conflict', MSG_INDISPONIVEL, { reason: 'payment_unavailable' })
+/** O Mercado Pago não respondeu (fora do ar, tempo esgotado): a loja recebe pagamento e a próxima tentativa pode passar. */
+const failedNow = (): DomainError => new DomainError('conflict', MSG_FALHOU, { reason: 'payment_unavailable', details: { temporary: true } })
 const invalidTransition = (message: string): DomainError => new DomainError('conflict', message, { reason: 'invalid_transition' })
 
 const MSG_VOLTA = 'Informe um caminho de retorno válido.'
@@ -33,7 +37,8 @@ const backPathSchema = z.object({
  * Começa o pagamento de um pedido do cliente pelo Checkout Pro do Mercado Pago. Só o próprio cliente, só pedido aguardando
  * pagamento e dentro do prazo. O servidor monta a preferência com os itens do pedido (e o frete) e confere que somam o total
  * ANTES de enviar. A preferência é criada uma vez: as chamadas seguintes devolvem o mesmo endereço. Falha do Mercado Pago ou
- * falta de configuração é `payment_unavailable` e o pedido não muda.
+ * falta de configuração é `payment_unavailable` e o pedido não muda; a falha passageira do Mercado Pago leva
+ * `details.temporary` (e a mensagem pede para tentar de novo), a falta de configuração não.
  */
 export async function startCheckout(
   ctx: TenantContext,
@@ -76,7 +81,7 @@ export async function startCheckout(
   } catch (err) {
     // Só o nome do erro: nada do que o Mercado Pago respondeu nem o token.
     console.error(JSON.stringify({ level: 'error', event: 'mp_create_preference_failed', error: err instanceof IntegrationError ? err.code : err instanceof Error ? err.name : 'unknown' }))
-    throw unavailable()
+    throw failedNow()
   }
 
   // A primeira preferência gravada vale; quem chegou depois devolve a que já estava (preferência a mais fica sem uso e vence).

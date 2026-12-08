@@ -46,8 +46,17 @@ export function EnderecoForm({ slug, endereco, nomeInicial = '', primeiro = fals
     ultimoCep.current = digitos
     setBuscando(true)
     setAviso(null)
-    const r = await buscarCep(slug, digitos)
-    setBuscando(false)
+    let r: Awaited<ReturnType<typeof buscarCep>>
+    try {
+      r = await buscarCep(slug, digitos)
+    } catch {
+      // A busca não chegou (rede, página de antes de uma atualização do app): a pessoa digita, e o mesmo CEP pode ser buscado de novo.
+      ultimoCep.current = ''
+      setAviso('Não deu para buscar o CEP agora. Preencha o endereço.')
+      return
+    } finally {
+      setBuscando(false)
+    }
     if (!r.ok) setAviso(r.message)
     else if (r.indisponivel) setAviso('Não deu para buscar o CEP agora. Preencha o endereço.')
     else if (r.endereco === null) setAviso('CEP não encontrado. Confira os números ou preencha o endereço.')

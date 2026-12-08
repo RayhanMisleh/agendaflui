@@ -91,6 +91,7 @@ const createSchema = z.object({
     .string('Informe a chave de idempotência como texto.')
     .regex(/^[A-Za-z0-9_-]{1,80}$/, 'Use de 1 a 80 caracteres: letras, números, "-" e "_".')
     .optional(),
+  expectedItemsCents: z.number('Informe o total esperado em centavos.').int('Informe o total esperado em centavos.').min(0, 'O total esperado não pode ser negativo.').optional(),
 })
 
 const cancelSchema = z.object({
@@ -344,17 +345,18 @@ function outOfStock(name: string, stock: number): DomainError {
 }
 
 /**
- * Cria o pedido do cliente. Reprecifica o carrinho no banco, decide o frete pela cotação assinada e, numa transação sob a
+ * Cria o pedido do cliente. Reprecifica o carrinho no banco (com `expectedItemsCents`, o valor dos itens que a tela mostrou,
+ * preço diferente é `changed` e nada é gravado), decide o frete pela cotação assinada e, numa transação sob a
  * trava da loja, numera o pedido (a partir de 1001), RESERVA o estoque linha a linha por UPDATE condicional (`stock >= qtd`:
  * falhou uma, nada é gravado) e grava o pedido com nome e preço de cada item copiados. `Idempotency-Key` repetida devolve o
  * original sem reservar de novo.
  */
 export async function createOrder(
   ctx: TenantContext,
-  i: { lines: RawCartLine[]; delivery: Delivery; note: string | null; idempotencyKey?: string },
+  i: { lines: RawCartLine[]; delivery: Delivery; note: string | null; idempotencyKey?: string; expectedItemsCents?: number },
 ): Promise<{ order: OrderView; replayed: boolean }> {
   const customerId = await ownCustomerId(ctx)
-  const input = parse(createSchema, { delivery: i.delivery, note: i.note, idempotencyKey: i.idempotencyKey })
+  const input = parse(createSchema, { delivery: i.delivery, note: i.note, idempotencyKey: i.idempotencyKey, expectedItemsCents: i.expectedItemsCents })
   const lines = normalizeLines(i.lines)
   const delivery = input.delivery
   const keyed: Keyed | null =
@@ -377,6 +379,10 @@ export async function createOrder(
       if (open >= MAX_OPEN_ORDERS) throw new DomainError('conflict', 'Você já tem pedidos esperando pagamento. Pague ou cancele um deles.', { reason: 'too_many_open_orders' })
       const settings = await loadStoreSettings(ctx, tx)
       const cart = await priceCart(ctx, lines, tx)
+      // O valor dos itens que a tela mostrou não vale mais (a loja mudou um preço): a pessoa confere antes de ir pagar.
+      if (input.expectedItemsCents !== undefined && input.expectedItemsCents !== cart.itemsCents) {
+        throw new DomainError('conflict', 'O preço de um item mudou. Confira o novo total e toque de novo em "Ir para o pagamento".', { reason: 'changed' })
+      }
       const resolved = await resolveDelivery(ctx, tx, customerId, delivery, settings, cart)
       // Reserva em ordem de id: dois pedidos com os mesmos produtos nunca esperam um ao outro em ordens trocadas.
       const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)

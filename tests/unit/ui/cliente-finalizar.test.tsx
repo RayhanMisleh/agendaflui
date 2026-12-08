@@ -5,7 +5,8 @@ import { FinalizarForm, type OpcoesDaLoja } from '@/app/app/[slug]/(area)/loja/f
 import { ToastProvider } from '@/ui/components'
 
 const mocks = vi.hoisted(() => ({ cotarFrete: vi.fn(), buscarCep: vi.fn() }))
-vi.mock('@/app/app/[slug]/(area)/loja/actions', () => ({ fazerPedido: vi.fn(), salvarEndereco: vi.fn(), apagarEndereco: vi.fn() }))
+const acoes = vi.hoisted(() => ({ fazerPedido: vi.fn(), salvarEndereco: vi.fn(), apagarEndereco: vi.fn() }))
+vi.mock('@/app/app/[slug]/(area)/loja/actions', () => acoes)
 vi.mock('@/app/app/[slug]/(area)/loja/consultas', () => mocks)
 
 const resumo = { linhas: [{ name: 'Shampoo', quantity: 2, totalCents: 5000 }], itemsCents: 5000 }
@@ -20,9 +21,23 @@ function ver(options: OpcoesDaLoja, enderecos = [casa]) {
   )
 }
 
+const COTACAO = {
+  ok: true,
+  cotacao: {
+    pickup: { available: true, instructions: null },
+    options: [
+      { serviceCode: 'PAC', name: 'PAC', carrier: 'Correios', priceCents: 2150, days: 7, quoteToken: 'tok-pac' },
+      { serviceCode: 'SEDEX', name: 'SEDEX', carrier: 'Correios', priceCents: 3890, days: 3, quoteToken: 'tok-sedex' },
+    ],
+    shippingError: null,
+  },
+}
+const so_entrega: OpcoesDaLoja = { pickup: { enabled: false, instructions: null }, shipping: { enabled: true }, payment: { available: true } }
+
 beforeEach(() => {
   mocks.cotarFrete.mockReset()
   mocks.buscarCep.mockReset()
+  acoes.fazerPedido.mockReset()
 })
 
 describe('FinalizarForm', () => {
@@ -47,6 +62,8 @@ describe('FinalizarForm', () => {
     expect(valor('delivery')).toBe('PICKUP')
     expect(valor('key')).toBe('chave-1')
     expect(container.querySelector('input[name="totalCents"], input[name="shippingCents"], input[name="price"]')).toBeNull()
+    // O valor dos itens que a tela mostra vai junto só para o servidor conferir que o preço não mudou.
+    expect(valor('subtotalVisto')).toBe('5000')
     expect(screen.getByLabelText(/Recado/)).toBeInTheDocument()
   })
 
@@ -85,6 +102,41 @@ describe('FinalizarForm', () => {
     expect(screen.getByRole('button', { name: 'Ir para o pagamento' })).toBeDisabled()
   })
 
+  test('a cotação falhou na rede (a promessa foi rejeitada): avisa e deixa calcular de novo, em vez de ficar "Calculando" para sempre', async () => {
+    mocks.cotarFrete.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(COTACAO)
+    ver(so_entrega)
+    expect(await screen.findByText('Não deu para calcular o frete. Confira a conexão e tente de novo.')).toBeInTheDocument()
+    expect(screen.queryByText('Calculando o frete…')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Ir para o pagamento' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Calcular o frete de novo' }))
+    expect(await screen.findByRole('radio', { name: /Correios · PAC/ })).toBeChecked()
+    expect(mocks.cotarFrete).toHaveBeenCalledTimes(2)
+    expect(screen.getByRole('button', { name: 'Ir para o pagamento' })).toBeEnabled()
+  })
+
+  test('o pedido voltou pedindo nova cotação (venceu): a tela calcula o frete de novo, mantém a opção escolhida e usa o token novo', async () => {
+    const nova = { ...COTACAO, cotacao: { ...COTACAO.cotacao, options: COTACAO.cotacao.options.map((o) => ({ ...o, quoteToken: `${o.quoteToken}-2` })) } }
+    mocks.cotarFrete.mockResolvedValueOnce(COTACAO).mockResolvedValueOnce(nova)
+    acoes.fazerPedido.mockResolvedValue({ ok: false, message: 'A cotação do frete venceu. O frete foi calculado de novo: confira e toque outra vez em "Ir para o pagamento".', fields: {}, values: { recotar: '1' } })
+    const { container } = ver(so_entrega)
+    fireEvent.click(await screen.findByRole('radio', { name: /Correios · SEDEX/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ir para o pagamento' }))
+    expect(await screen.findByText(/A cotação do frete venceu/)).toBeInTheDocument()
+    await waitFor(() => expect(mocks.cotarFrete).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect((container.querySelector('input[type="hidden"][name="quoteToken"]') as HTMLInputElement).value).toBe('tok-sedex-2'))
+    expect(screen.getByRole('radio', { name: /Correios · SEDEX/ })).toBeChecked()
+  })
+
+  test('recusa de outro tipo não recalcula o frete', async () => {
+    mocks.cotarFrete.mockResolvedValue(COTACAO)
+    acoes.fazerPedido.mockResolvedValue({ ok: false, message: 'Só restam 2 unidades de Shampoo. Diminua a quantidade.', fields: {}, values: {} })
+    ver(so_entrega)
+    await screen.findByRole('radio', { name: /Correios · PAC/ })
+    fireEvent.click(screen.getByRole('button', { name: 'Ir para o pagamento' }))
+    expect(await screen.findByText(/Só restam 2 unidades/)).toBeInTheDocument()
+    expect(mocks.cotarFrete).toHaveBeenCalledTimes(1)
+  })
+
   test('entrega sem endereço salvo pede para cadastrar um', () => {
     ver({ ...retirada, shipping: { enabled: true } }, [])
     fireEvent.click(screen.getByRole('radio', { name: /Entregar no endereço/ }))
@@ -116,6 +168,18 @@ describe('EnderecoForm', () => {
     fireEvent.change(screen.getByLabelText('CEP'), { target: { value: '99999999' } })
     expect(await screen.findByText(/Não deu para buscar o CEP agora/)).toBeInTheDocument()
     expect(screen.getByLabelText('Rua')).toBeEnabled()
+  })
+
+  test('a busca do CEP falhou na rede: avisa, tira o "Buscando…" e deixa buscar o mesmo CEP de novo', async () => {
+    mocks.buscarCep.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce({ ok: true, endereco: { street: 'Rua das Flores', district: 'Centro', city: 'São Paulo', state: 'SP' }, indisponivel: false })
+    render(<EnderecoForm slug="loja-a" endereco={null} />)
+    fireEvent.change(screen.getByLabelText('CEP'), { target: { value: '01310100' } })
+    expect(await screen.findByText('Não deu para buscar o CEP agora. Preencha o endereço.')).toBeInTheDocument()
+    expect(screen.queryByText('Buscando o endereço…')).toBeNull()
+    fireEvent.change(screen.getByLabelText('CEP'), { target: { value: '0131010' } })
+    fireEvent.change(screen.getByLabelText('CEP'), { target: { value: '01310100' } })
+    await waitFor(() => expect(screen.getByLabelText('Rua')).toHaveValue('Rua das Flores'))
+    expect(mocks.buscarCep).toHaveBeenCalledTimes(2)
   })
 
   test('editar traz os campos do endereço e não busca o CEP de novo', () => {

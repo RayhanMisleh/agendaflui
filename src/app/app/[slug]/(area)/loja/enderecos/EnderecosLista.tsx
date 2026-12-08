@@ -2,11 +2,11 @@
 import { useState } from 'react'
 import { MapPin, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Button, ConfirmDialog, Sheet, useToast } from '@/ui/components'
-import { ESTADO_VAZIO } from '../../../_lib/estado'
+import { ESTADO_VAZIO, type EstadoCliente } from '../../../_lib/estado'
 import { apagarEndereco } from '../actions'
 import { EnderecoForm, type EnderecoDoForm } from './EnderecoForm'
 
-/** Os endereços do cliente: o padrão marcado, editar e apagar (com confirmação) e "Novo endereço" numa folha. */
+/** Os endereços do cliente: o padrão marcado, editar e apagar (com confirmação, que fecha ao apagar) e "Novo endereço" numa folha. */
 export function EnderecosLista({ slug, enderecos, nomeInicial }: { slug: string; enderecos: EnderecoDoForm[]; nomeInicial: string }) {
   const toast = useToast()
   const [editando, setEditando] = useState<EnderecoDoForm | 'novo' | null>(null)
@@ -72,7 +72,14 @@ export function EnderecosLista({ slug, enderecos, nomeInicial }: { slug: string;
         onClose={() => setApagando(null)}
         title="Apagar endereço"
         description={apagando ? `Apagar o endereço ${apagando.label ?? apagando.street}? Os pedidos já feitos continuam com o endereço da época.` : undefined}
-        action={apagarEndereco.bind(null, slug)}
+        action={async (prev, fd) => {
+          // Apagou: a confirmação fecha e o aviso de sucesso vai no toast (a folha só mostra erro).
+          const r = await apagarEndereco(slug, prev as EstadoCliente, fd)
+          if (!r.ok) return r
+          setApagando(null)
+          toast({ tone: 'success', message: r.message ?? 'Endereço apagado.' })
+          return { ...r, message: null }
+        }}
         initialState={ESTADO_VAZIO}
         confirmLabel="Apagar endereço"
         hidden={{ id: apagando?.id ?? '' }}

@@ -131,7 +131,9 @@ Ligados por conta pelo admin (aba Módulos no painel dev). Desligado, o menu som
 - **Banners** (`banners`): imagens com link no Início do cliente.
 - **Loja** (`store`): produtos, categorias e imagens; carrinho, endereços (CEP pelo ViaCEP), frete pela Frenet ou retirada;
   pagamento pelo Mercado Pago (Pix e cartão); pedidos com prazo para pagar e vencimento automático; o dono marca a entrega.
-  Estorno é feito no Mercado Pago.
+  Estorno é feito no Mercado Pago. Para o cliente: a vitrine só mostra categorias com produto à venda; o carrinho é de quem o
+  encheu; diminuir a quantidade nunca é recusado por estoque (se o estoque caiu, a linha vai ao que há); o pedido recusa preço
+  que mudou depois de a tela abrir e recalcula o frete quando a cotação (30 min) venceu.
 
 ## Avisos (e-mail)
 
