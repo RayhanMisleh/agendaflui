@@ -27,10 +27,11 @@ export const salvarAvisos = clienteAction(
 )
 
 export const excluirConta = clienteAction(
-  (fd) => ler(fd, ['password', 'confirm']),
+  // A tela mostra só um dos dois campos (senha, ou "excluir" para quem entra pelo Google): o erro vai no que ela mostra.
+  (fd) => ({ ...ler(fd, ['password', 'confirm']), campo: fd.has('password') ? 'password' : 'confirm' }),
   async (v, c) => {
     const token = (await readCookie(APP_COOKIE)) ?? ''
-    if ((c.password ?? '') === '' && (c.confirm ?? '').trim() === '') throw erroDeCampo('confirm', 'Confirme para excluir.')
+    if ((c.password ?? '') === '' && (c.confirm ?? '').trim() === '') throw erroDeCampo(c.campo ?? 'confirm', c.campo === 'password' ? 'Digite sua senha para excluir.' : 'Confirme para excluir.')
     try {
       const r = await deleteStoreAccount(
         {

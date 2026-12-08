@@ -105,6 +105,8 @@ describe('excluirConta', () => {
   test('sem digitar nada: pede a confirmação', async () => {
     const c = await loja()
     expect(await excluirConta(c.slug, ESTADO_VAZIO, form({}))).toMatchObject({ ok: false, fields: { confirm: 'Confirme para excluir.' } })
+    // Com senha na tela, o aviso vai no campo da senha.
+    expect(await excluirConta(c.slug, ESTADO_VAZIO, form({ password: '' }))).toMatchObject({ ok: false, fields: { password: 'Digite sua senha para excluir.' } })
   })
 
   test('quem só tem Google digita "excluir" (qualquer caixa)', async () => {
