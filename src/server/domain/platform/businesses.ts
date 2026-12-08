@@ -8,7 +8,12 @@ import { requireActiveAdmin } from '@/server/auth/platform-actor'
 import { prisma } from '@/server/db/client'
 import { lockKeyRaw } from '@/server/db/tenant'
 import { Prisma } from '@/server/db/generated/client'
-import type { BusinessStatus } from '@/server/db/generated/client'
+import type { BillingSubscriptionStatus, BusinessStatus } from '@/server/db/generated/client'
+import { deletePersonIfUnlinked } from '@/server/auth/store-leave'
+import type { DeletedPerson } from '@/server/auth/store-leave'
+import { revokeSealedLater } from '@/server/calendar/connection'
+import { PAID_STATUSES } from '@/server/domain/platform/billing/status'
+import { removeBusinessFolder, removeUploadFile } from '@/server/storage/images'
 import { normalizeEmail, normalizePhone, searchKey } from '@/server/domain/customers/contact'
 import { DomainError, isUniqueViolation, orNotFound, parse, z, zodFields } from '@/server/domain/errors'
 import { cancelSubscriptionForArchive } from '@/server/domain/platform/billing/subscriptions'
@@ -645,4 +650,118 @@ export async function setBusinessStatus(
     await auditar(tx, actor, 'business.status_changed', id, { from, to, ...dadosMotivo })
   })
   return lerDetalhe(id)
+}
+
+const apagarSchema = z.object({ confirmName: z.string() })
+
+/** Mensalidade que ainda cobra (ou que o agendador ainda tenta cancelar no Asaas). */
+const MENSALIDADE_ABERTA: BillingSubscriptionStatus[] = ['CREATING', 'ACTIVE', 'CANCEL_FAILED']
+
+export type DeleteBusinessResult = {
+  /** Pessoas apagadas por ficarem sem vínculo nenhum. */
+  peopleDeleted: number
+  /** Pessoas que ficaram (estão em outra loja ou são admins da plataforma) ou cuja limpeza falhou. */
+  peopleKept: number
+  /** Todos os arquivos da conta saíram do disco. */
+  filesRemoved: boolean
+}
+
+/**
+ * Apaga a conta de vez, com tudo o que é dela (clientes, pets, agendamentos, fidelidade, banners, loja, pedidos, arquivos).
+ * Só conta arquivada (arquivar já cancelou a mensalidade e derrubou as sessões) e com o nome digitado. Sob a trava `billing`
+ * da conta, recusa se ainda há mensalidade aberta ou pedido da loja com pagamento em andamento no Mercado Pago. A auditoria
+ * `business.deleted` é gravada antes do DELETE, na mesma transação, com nome, identificador e um resumo do que existia (a
+ * linha fica, com a conta nula). Depois do commit: os arquivos saem do disco, e cada pessoa que só tinha vínculo com esta
+ * conta é apagada (uma transação por pessoa, pelas regras de `deletePersonIfUnlinked`); quem está em outra loja fica. Os
+ * eventos já enviados ao Google Agenda ficam.
+ */
+export async function deleteBusiness(
+  actor: PlatformAdminActor,
+  id: string,
+  i: { confirmName: string },
+): Promise<DeleteBusinessResult> {
+  exigirAdmin(actor)
+  idValido(id)
+  const { confirmName } = parse(apagarSchema, i)
+  const lido = await prisma.$transaction(async (tx) => {
+    await requireActiveAdmin(tx, actor)
+    await lockKeyRaw(tx, id, 'billing', id)
+    const conta = orNotFound(await tx.business.findUnique({ where: { id }, select: { name: true, slug: true, status: true } }), 'Conta')
+    if (confirmName !== conta.name) {
+      const msg = 'Digite o nome da conta exatamente como aparece, para confirmar.'
+      throw new DomainError('validation', msg, { fields: { confirmName: msg } })
+    }
+    const naoArquivada = () =>
+      new DomainError('conflict', 'Só dá para apagar uma conta arquivada. Arquive a conta antes e tente de novo.', { reason: 'invalid_transition' })
+    if (conta.status !== 'ARCHIVED') throw naoArquivada()
+    if ((await tx.billingSubscription.count({ where: { businessId: id, status: { in: MENSALIDADE_ABERTA } } })) > 0) {
+      throw new DomainError('conflict', 'A conta ainda tem mensalidade aberta no Asaas. Cancele a mensalidade na aba Cobrança e tente de novo.', {
+        reason: 'billing_invalid_state',
+      })
+    }
+    const pedidosPagando = await tx.order.count({
+      where: { businessId: id, status: 'AWAITING_PAYMENT', payments: { some: { status: { in: ['PENDING', 'IN_PROCESS'] } } } },
+    })
+    if (pedidosPagando > 0) {
+      throw new DomainError(
+        'conflict',
+        'A loja tem pedido com pagamento em andamento no Mercado Pago. Espere o pagamento ser aprovado ou recusado e tente de novo.',
+        { reason: 'invalid_status' },
+      )
+    }
+    const [uploads, vinculos, clientesComConta, clientes, agendamentos, pedidos, mesesPagos] = await Promise.all([
+      tx.upload.findMany({ where: { businessId: id }, select: { path: true } }),
+      tx.membership.findMany({ where: { businessId: id }, select: { userId: true } }),
+      tx.customer.findMany({ where: { businessId: id, userId: { not: null } }, select: { userId: true } }),
+      tx.customer.count({ where: { businessId: id } }),
+      tx.appointment.count({ where: { businessId: id } }),
+      tx.order.count({ where: { businessId: id } }),
+      tx.billingPayment.aggregate({ where: { businessId: id, status: { in: [...PAID_STATUSES] } }, _count: { _all: true }, _sum: { valueCents: true } }),
+    ])
+    const pessoas = [...new Set([...vinculos.map((v) => v.userId), ...clientesComConta.flatMap((c) => (c.userId === null ? [] : [c.userId]))])].sort()
+    // O id da conta vira nulo na auditoria quando a conta some: nome, identificador e o resumo ficam nos detalhes.
+    await auditar(tx, actor, 'business.deleted', id, {
+      businessId: id,
+      name: conta.name,
+      slug: conta.slug,
+      resumo: {
+        clientes,
+        agendamentos,
+        pedidos,
+        mesesPagos: mesesPagos._count._all,
+        mesesPagosCents: mesesPagos._sum.valueCents ?? 0,
+        pessoasLigadas: pessoas.length,
+      },
+    })
+    // Códigos de cadastro pela loja usam o id da conta como assunto e não têm chave para ela.
+    await tx.emailCode.deleteMany({ where: { purpose: 'SIGNUP', subject: id } })
+    const r = await tx.business.deleteMany({ where: { id, status: 'ARCHIVED' } })
+    if (r.count !== 1) throw naoArquivada()
+    return { paths: uploads.map((u) => u.path), pessoas }
+  })
+
+  const arquivos = await Promise.all(lido.paths.map((p) => removeUploadFile(p)))
+  // A pasta da conta pega o que não tinha registro (ou que nasceu no meio do caminho).
+  const pasta = await removeBusinessFolder(id)
+  const filesRemoved = pasta.folderRemoved && arquivos.every((a) => a.fileRemoved)
+  if (!filesRemoved) console.warn(JSON.stringify({ level: 'warn', event: 'business_delete_files_failed', businessId: id }))
+
+  let peopleDeleted = 0
+  for (const userId of lido.pessoas) {
+    let apagada: DeletedPerson | null = null
+    try {
+      // Fora da trava `billing`: cada pessoa na sua transação, sob a trava de acesso dela.
+      apagada = await prisma.$transaction((tx) =>
+        deletePersonIfUnlinked(tx, userId, async (p) => (await tx.platformAdmin.count({ where: { email: { equals: p.email, mode: 'insensitive' } } })) > 0),
+      )
+    } catch (err) {
+      console.warn(JSON.stringify({ level: 'warn', event: 'business_delete_person_failed', error: err instanceof Error ? err.name : 'unknown' }))
+      continue
+    }
+    if (apagada === null) continue
+    peopleDeleted++
+    if (apagada.avatarPath !== null) await removeUploadFile(apagada.avatarPath)
+    revokeSealedLater(userId, apagada.calendarSealed)
+  }
+  return { peopleDeleted, peopleKept: lido.pessoas.length - peopleDeleted, filesRemoved }
 }

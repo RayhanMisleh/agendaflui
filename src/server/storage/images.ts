@@ -152,3 +152,16 @@ export async function removeUploadFile(path: string, storage: Storage = getStora
     return { fileRemoved: false }
   }
 }
+
+/**
+ * Apaga a pasta de arquivos da conta (`<businessId>/`), com o que sobrou nela (inclusive arquivo cujo registro já sumiu).
+ * Não lança: a falha volta como `folderRemoved: false`.
+ */
+export async function removeBusinessFolder(businessId: string, storage: Storage = getStorage()): Promise<{ folderRemoved: boolean }> {
+  try {
+    await storage.deleteFolder(businessId)
+    return { folderRemoved: true }
+  } catch {
+    return { folderRemoved: false }
+  }
+}

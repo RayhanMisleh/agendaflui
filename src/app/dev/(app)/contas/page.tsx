@@ -47,6 +47,8 @@ export default async function ContasPage({ searchParams }: { searchParams: Promi
   const search = um(q.search).trim().slice(0, 100)
   const status = SITUACOES.find((s) => s === um(q.status))
   const cursor = um(q.cursor) || null
+  // Volta de "Apagar de vez": a conta já não existe, só o aviso.
+  const apagada = um(q.apagada) === '1'
 
   let pagina: Awaited<ReturnType<typeof listBusinesses>> | null = null
   let aviso: string | null = null
@@ -103,6 +105,11 @@ export default async function ContasPage({ searchParams }: { searchParams: Promi
         </LinkButton>
       }
     >
+      {apagada ? (
+        <p role="status" className="af-acctform__ok">
+          Conta apagada de vez.
+        </p>
+      ) : null}
       <Card className="af-listpanel">
         <SearchBar
           action="/contas"
