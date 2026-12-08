@@ -30,12 +30,24 @@ function Alerta({ children }: { children: string }) {
 
 /**
  * Criar conta em formato de quiz: uma pergunta por tela. 1. nome; 2. e-mail e senha; 3. código de 6 dígitos enviado por
- * e-mail (ao confirmar, a conta nasce e a sessão começa); 4. WhatsApp (pode pular). Depois segue para onde a pessoa ia.
+ * e-mail (ao confirmar, a conta nasce, a sessão começa e o servidor leva para `/<slug>/cadastro/whatsapp`, que abre este
+ * quiz com `inicio="whatsapp"`); 4. WhatsApp (pode pular). Depois segue para onde a pessoa ia.
  * Cada passo valida antes de avançar, Enter avança, o foco vai para o campo do passo e a troca é anunciada. A senha vive
  * só na memória deste componente (para "Reenviar código"); nunca volta do servidor.
  */
-export function CadastroQuiz({ slug, volta = null, abertura }: { slug: string; volta?: string | null; abertura?: ReactNode }) {
-  const [passo, setPasso] = useState<Passo>('nome')
+export function CadastroQuiz({
+  slug,
+  volta = null,
+  abertura,
+  inicio = 'nome',
+}: {
+  slug: string
+  volta?: string | null
+  abertura?: ReactNode
+  /** Passo em que o quiz abre: o começo ou o WhatsApp (rota própria, já com a sessão aberta). */
+  inicio?: 'nome' | 'whatsapp'
+}) {
+  const [passo, setPasso] = useState<Passo>(inicio)
   const [direcao, setDirecao] = useState<1 | -1>(1)
   const [nome, setNome] = useState('')
   const [email, setEmail] = useState('')
@@ -149,6 +161,7 @@ export function CadastroQuiz({ slug, volta = null, abertura }: { slug: string; v
         // Uma falha de rede não pode travar o campo: o próximo código digitado confere de novo.
         confirmando.current = false
       }
+      // O sucesso redireciona para o passo do WhatsApp; só chega aqui com erro (ou, por garantia, sem o redirecionamento).
       if (!r.ok) return falhou(r, 'codigo')
       // A conta existe e a sessão começou: daqui não se volta.
       setSenha('')

@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 const TIPO = { EARN: 'Atendimento', EARN_REVERSAL: 'Atendimento desfeito', REDEEM: 'Resgate', REDEEM_REVERSAL: 'Resgate cancelado', ADJUST: 'Ajuste' } as const
 
-/** Extrato de pontos do cliente: do mais novo ao mais antigo, com "Carregar mais". */
+/** Extrato de pontos do cliente: do mais novo ao mais antigo, em páginas ("Mais antigos" troca a página; "Mais recentes" volta ao topo). */
 export default async function ExtratoPage({ params, searchParams }: Props) {
   const { slug } = await params
   const visit = await requireCustomer(slug, `/${slug}/premios/extrato`)
@@ -64,12 +64,12 @@ export default async function ExtratoPage({ params, searchParams }: Props) {
       )}
       {cursor && pagina.items.length > 0 ? (
         <LinkButton href={`/${slug}/premios/extrato`} variant="ghost">
-          Voltar ao começo
+          Mais recentes
         </LinkButton>
       ) : null}
       {pagina.nextCursor ? (
         <Link href={`/${slug}/premios/extrato?cursor=${encodeURIComponent(pagina.nextCursor)}`} className="af-button af-button--secondary af-button--md" prefetch={false}>
-          <span className="af-button__label">Carregar mais</span>
+          <span className="af-button__label">Mais antigos</span>
         </Link>
       ) : null}
     </ClientePagina>

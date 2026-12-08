@@ -226,7 +226,8 @@ Cada agendamento tem uma linha em `calendar_syncs` com `generation` (sobe a cada
 estado atual e deixa o Google igual a ele: evento com id determinístico `af<uuid sem hífens>` (PUT e, se não existe, POST); cancelado
 e falta apagam. Cada linha tem dois lugares: o evento da equipe (`placed_user_id`, id `af…`) e a cópia do cliente
 (`customer_placed_user_id`, id `ac…`, na agenda do cliente com conta, ficha ativa e agenda ligada); os dois são reconciliados na
-mesma rodada e a linha só fecha quando ambos terminam. Ligar a agenda enfileira os futuros dos profissionais da pessoa e os
+mesma rodada, um independente do outro (o Google de uma pessoa falhando não impede o da outra; onde cada um ficou é gravado), e a
+linha só fecha quando ambos terminam; enquanto um falta, a linha espera ou conta tentativa pela falha dele. Ligar a agenda enfileira os futuros dos profissionais da pessoa e os
 horários em que ela é o cliente. Repetir é inofensivo; mudança durante o envio só sobe a geração e a linha volta na rodada seguinte. Falha do Google
 espera 1, 5, 15, 60 e 240 min e na 6ª para (`failed_at`; uma mudança nova a revive); 429 espera 1 min sem contar; token recusado vira
 `REVOKED` em `calendar_connections`. O token de renovação fica selado por pessoa (`calendar/token.ts`, leitor restrito: só

@@ -7,12 +7,14 @@ import { getAppointment } from '@/server/domain/scheduling/appointments'
 import { getStorefront } from '@/server/domain/storefront/storefront'
 import { um } from '@/app/_lib/params'
 import { AppointmentStatusBadge, LinkButton } from '@/ui/components'
-import { formatLongDate, formatMoney } from '@/ui/format'
+import { formatMoney } from '@/ui/format'
+import { todayIn } from '@/server/time'
 import { ClientePagina } from '@/ui/shells'
 import { metadataDaLoja } from '../../../_lib/loja'
 import { agendaDoCliente } from '../_lib/agenda'
 import { GoogleAgenda } from '../_lib/GoogleAgenda'
 import { CancelarHorario } from '../_lib/CancelarHorario'
+import { dataDoHorario } from '../_lib/data'
 
 type Props = { params: Promise<{ slug: string; id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }
 
@@ -42,7 +44,7 @@ export default async function HorarioPage({ params, searchParams }: Props) {
     <ClientePagina title={a.pet ? `Horário de ${a.pet.name}` : 'Horário'} back={{ href: `/${slug}/horarios`, label: 'Meus horários' }}>
       <div className="af-cl-pet">
         <div className="af-cl-detail__when">
-          <p className="af-cl-detail__day">{formatLongDate(a.local.date)}</p>
+          <p className="af-cl-detail__day">{dataDoHorario(a.local.date, todayIn(visit.store.timeZone, visit.ctx.clock()))}</p>
           <p className="af-cl-detail__time af-tabular">
             {a.local.start} às {a.local.end}
           </p>

@@ -49,9 +49,14 @@ export async function pedirCodigo(form: FormData): Promise<PassoCadastro> {
   return OK
 }
 
-/** Passo "código": confere o código, cria a conta, liga à loja e abre a sessão. O quiz segue para o WhatsApp. */
+/**
+ * Passo "código": confere o código, cria a conta, liga à loja e abre a sessão. O sucesso redireciona para o passo do WhatsApp,
+ * que mora em rota própria (`/<slug>/cadastro/whatsapp`): com a sessão nova, `/cadastro` já manda embora quem é cliente, e a
+ * ação redesenha a rota atual ao gravar o cookie. Só volta com erro.
+ */
 export async function confirmarCadastro(form: FormData): Promise<PassoCadastro> {
   const slug = texto(form, 'slug', 60)
+  const volta = safeReturnPath(slug, texto(form, 'volta', 400))
   const info = await requestInfo()
   let sessao: Awaited<ReturnType<typeof confirmStoreSignup>>
   try {
@@ -69,7 +74,7 @@ export async function confirmarCadastro(form: FormData): Promise<PassoCadastro> 
     return { ok: false, error: MENSAGEM_GENERICA, fields: {} }
   }
   await setSessionCookie(APP_COOKIE, sessao.token, sessao.expiresAt)
-  return OK
+  redirect(`/${slug}/cadastro/whatsapp${volta ? `?volta=${encodeURIComponent(volta)}` : ''}`)
 }
 
 /**

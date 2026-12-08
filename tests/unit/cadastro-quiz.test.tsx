@@ -131,6 +131,17 @@ test('código completo confirma sozinho e abre o passo do WhatsApp; o servidor r
   expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuetext', '4 de 4')
 })
 
+test('aberto no passo do WhatsApp (rota própria depois do código): 4 de 4, sem voltar, e conclui levando o volta', async () => {
+  const { container } = render(<CadastroQuiz slug="pet-bom" volta="/pet-bom/agendar" inicio="whatsapp" />)
+  expect(screen.getByRole('heading', { level: 1, name: 'Qual é o seu WhatsApp?' })).toBeInTheDocument()
+  expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuetext', '4 de 4')
+  expect(screen.queryByRole('button', { name: 'Voltar' })).toBeNull()
+  expect(container.querySelector('[data-entry-deep]')).not.toBeNull()
+  clicar('Pular por agora')
+  await waitFor(() => expect(acoes.concluirCadastro).toHaveBeenCalledTimes(1))
+  expect((acoes.concluirCadastro.mock.calls[0]?.[0] as FormData).get('volta')).toBe('/pet-bom/agendar')
+})
+
 test('código com letras fica só com dígitos e menos de 6 não confirma', async () => {
   render(<CadastroQuiz slug="pet-bom" />)
   await ateOCodigo()

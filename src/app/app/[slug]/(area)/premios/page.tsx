@@ -41,7 +41,14 @@ export default async function PremiosPage({ params }: Props) {
   return (
     <ClientePagina title="Prêmios">
       <Saldo slug={slug} balance={saldo.balance} clubMember={saldo.clubMember} />
-      <Resgates slug={slug} resgates={pendentes.items.map((r) => ({ id: r.id, prizeName: r.prize.name, costPoints: r.costPoints, createdLabel: r.createdLabel }))} />
+      <Resgates slug={slug} resgates={pendentes.items.map((r) => ({
+          id: r.id,
+          prizeName: r.prize.name,
+          costPoints: r.costPoints,
+          createdLabel: r.createdLabel,
+          podeCancelar: r.customerCancel.allowed,
+          cancelarAte: r.customerCancel.untilLabel,
+        }))} />
       <section aria-labelledby="premios-titulo">
         <h2 id="premios-titulo" className="af-cl-section">
           Prêmios

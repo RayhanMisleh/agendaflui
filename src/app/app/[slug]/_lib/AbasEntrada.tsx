@@ -21,7 +21,9 @@ export function AbasEntrada({ slug }: { slug: string }) {
     { id: 'cadastro', label: 'Criar conta', href: `/${slug}/cadastro` },
   ]
   const atual = toque && toque.de === pathname ? toque.href : pathname
-  const indice = Math.max(0, abas.findIndex((a) => a.href === atual))
+  // A aba vale para a rota dela e as de dentro (o passo do WhatsApp do cadastro é `/<slug>/cadastro/whatsapp`).
+  const da = (href: string, rota: string): boolean => rota === href || rota.startsWith(`${href}/`)
+  const indice = Math.max(0, abas.findIndex((a) => da(a.href, atual)))
   return (
     <nav aria-label="Entrar ou criar conta" className="af-entry__seg" style={{ '--seg': indice } as CSSProperties}>
       <span className="af-entry__seg-thumb" aria-hidden="true" />
@@ -30,7 +32,7 @@ export function AbasEntrada({ slug }: { slug: string }) {
           key={aba.id}
           href={`${aba.href}${consulta}`}
           className={cx('af-entry__seg-tab', i === indice && 'af-entry__seg-tab--active')}
-          aria-current={aba.href === pathname ? 'page' : undefined}
+          aria-current={da(aba.href, pathname) ? 'page' : undefined}
           onClick={() => setToque({ href: aba.href, de: pathname })}
         >
           {aba.label}

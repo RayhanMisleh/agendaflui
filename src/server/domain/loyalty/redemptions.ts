@@ -9,7 +9,7 @@ import { requireModule } from '@/server/domain/modules'
 import { party } from '@/server/domain/scheduling/appointment-view'
 import { IDEMPOTENCY_TTL_MIN } from '@/server/domain/scheduling/appointments'
 import { TX_OPTIONS } from '@/server/domain/scheduling/placement'
-import { formatDateTime, minutesBetween } from '@/server/time'
+import { addMinutes, formatDateTime, minutesBetween } from '@/server/time'
 
 export type RedemptionView = {
   id: string
@@ -21,7 +21,18 @@ export type RedemptionView = {
   deliveredLabel: string | null
   canceledLabel: string | null
   cancelReason: string | null
+  /**
+   * Se o próprio cliente ainda cancela (só pendente, até `CUSTOMER_CANCEL_WINDOW_MIN` depois do pedido) e até quando. A equipe
+   * cancela qualquer pendente, a qualquer hora.
+   */
+  customerCancel: { allowed: boolean; untilLabel: string | null }
 }
+
+/**
+ * Por quanto tempo depois do pedido o cliente cancela o próprio resgate. Depois disso ele pode já ter retirado o prêmio no
+ * balcão sem a equipe dar baixa; aí só a equipe cancela.
+ */
+export const CUSTOMER_CANCEL_WINDOW_MIN = 30
 
 type Row = PrizeRedemption & { customer: { id: string; name: string } }
 type Db = TenantClient | TenantTx
@@ -66,8 +77,14 @@ const listSchema = z.object({
     .optional(),
 })
 
+/** Último instante em que o cliente cancela o próprio resgate: exatamente no prazo ainda vale. */
+function customerCancelUntil(row: Pick<PrizeRedemption, 'createdAt'>): Date {
+  return addMinutes(row.createdAt, CUSTOMER_CANCEL_WINDOW_MIN)
+}
+
 function toView(ctx: TenantContext, row: Row): RedemptionView {
   const label = (d: Date | null) => (d === null ? null : formatDateTime(d, ctx.timeZone))
+  const ate = row.status === 'PENDING' ? customerCancelUntil(row) : null
   return {
     id: row.id,
     status: row.status,
@@ -78,6 +95,7 @@ function toView(ctx: TenantContext, row: Row): RedemptionView {
     deliveredLabel: label(row.deliveredAt),
     canceledLabel: label(row.canceledAt),
     cancelReason: row.cancelReason,
+    customerCancel: { allowed: ate !== null && ctx.clock().getTime() <= ate.getTime(), untilLabel: label(ate) },
   }
 }
 
@@ -276,8 +294,9 @@ export async function deliverRedemption(ctx: TenantContext, id: string): Promise
 }
 
 /**
- * Cancela um resgate pendente: devolve os pontos (`redemption:<id>:reversal`) e o estoque. O cliente cancela o próprio; a
- * equipe com `manage_loyalty`, qualquer um. Sob a trava do cliente, duas chamadas juntas devolvem uma vez só.
+ * Cancela um resgate pendente: devolve os pontos (`redemption:<id>:reversal`) e o estoque. O cliente cancela o próprio, só até
+ * `CUSTOMER_CANCEL_WINDOW_MIN` depois do pedido (`too_late`); a equipe com `manage_loyalty`, qualquer um. Sob a trava do
+ * cliente, duas chamadas juntas devolvem uma vez só.
  */
 export async function cancelRedemption(ctx: TenantContext, id: string, i: { reason?: string | null } = {}): Promise<RedemptionView> {
   await requireModule(ctx, 'loyalty')
@@ -291,6 +310,9 @@ export async function cancelRedemption(ctx: TenantContext, id: string, i: { reas
     await tx.$lockKey('customer', before.customerId)
     const row = await loadRow(tx, id)
     if (row.status !== 'PENDING') throw invalidTransition('Só dá para cancelar resgates pendentes.')
+    if (own !== null && ctx.clock().getTime() > customerCancelUntil(row).getTime()) {
+      throw new DomainError('conflict', 'O prazo para cancelar este resgate por aqui terminou. Fale com a loja.', { reason: 'too_late' })
+    }
     const { count } = await tx.prizeRedemption.updateMany({
       where: { id, status: 'PENDING' },
       data: { status: 'CANCELED', canceledAt: ctx.clock(), cancelReason: reason ?? null },

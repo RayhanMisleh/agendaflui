@@ -49,7 +49,20 @@ export function Foto({ a, set, error }: PassoProps) {
             <PetIllustration variant={variante} size={64} />
           )}
         </span>
-        <input ref={entrada} type="file" accept="image/jpeg,image/png,image/webp" className="af-sr" tabIndex={-1} aria-label="Foto do pet" onChange={(e) => escolheu(e.target.files?.[0])} />
+        <input
+          ref={entrada}
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          className="af-sr"
+          tabIndex={-1}
+          aria-label="Foto do pet"
+          onChange={(e) => {
+            escolheu(e.target.files?.[0])
+            // O arquivo já ficou guardado (ou foi recusado): limpa o campo, senão escolher a mesma foto de novo (depois de
+            // "Remover foto" ou de uma recusa) não dispara a troca.
+            e.target.value = ''
+          }}
+        />
         <Button variant="secondary" size="lg" icon={<Camera size={18} />} onClick={() => entrada.current?.click()}>
           {a.photo ? 'Trocar foto' : 'Escolher foto'}
         </Button>

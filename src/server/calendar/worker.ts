@@ -196,54 +196,69 @@ async function finishSynced(line: ClaimedSync, placed: { staff: string | null; c
   })
 }
 
-/** Resolve o que fazer quando um passo não terminou; `true` = a linha já foi tratada (para de processá-la). */
-async function stopped(round: Round, line: ClaimedSync, step: Step): Promise<boolean> {
+/** Passo que não terminou: a linha espera (`wait`), conta tentativa (`error`) ou para (`fatal`). */
+type Stop = Extract<Step, { kind: 'wait' | 'error' | 'fatal' }>
+
+const isStop = (step: Step): step is Stop => step.kind === 'wait' || step.kind === 'error' || step.kind === 'fatal'
+
+/** Das paradas das duas cópias, a que decide o destino da linha: parar > contar tentativa > esperar. */
+function worst(a: Stop | null, b: Stop | null): Stop | null {
+  const peso = (s: Stop | null): number => (s === null ? 0 : s.kind === 'wait' ? 1 : s.kind === 'error' ? 2 : 3)
+  return peso(b) > peso(a) ? b : a
+}
+
+/**
+ * A linha não terminou (uma das cópias parou): grava onde cada evento está agora (o que uma cópia já fez não se perde) e trata a
+ * linha pela parada (espera sem contar tentativa, conta tentativa ou para).
+ */
+async function stopLine(round: Round, line: ClaimedSync, step: Stop, placed: { staff: string | null; customer: string | null }): Promise<void> {
+  await prisma.calendarSync.updateMany({
+    where: { id: line.id, lockedBy: line.lockedBy },
+    data: { placedUserId: placed.staff, customerPlacedUserId: placed.customer },
+  })
   switch (step.kind) {
-    case 'done':
-    case 'skipped':
-      return false
     case 'wait':
       await release(line, addMinutes(round.now, step.minutes))
       round.result.skipped += 1
-      return true
+      return
     case 'error':
       await penalize(round, line, step.code)
-      return true
+      return
     case 'fatal':
       await giveUp(round, line, step.code)
-      return true
+      return
   }
 }
 
 /**
  * Deixa UM evento (o da equipe ou a cópia do cliente) igual ao agendamento: sai da agenda de quem tinha se mudou de dono ou não
- * vale mais, e é gravado na agenda de `target`. Devolve onde ficou, ou `null` se a linha já foi tratada (parou).
+ * vale mais, e é gravado na agenda de `target`. Devolve onde o evento está e, se não terminou, a parada (`stop`). Não mexe na
+ * linha: as duas cópias são conciliadas uma independente da outra, e quem chama decide o destino da linha.
  */
 async function reconcile(
   round: Round,
-  line: ClaimedSync,
   p: { placed: string | null; target: string | null; want: boolean; eventId: string; event: () => CalendarEventBody },
-): Promise<{ placed: string | null } | null> {
+): Promise<{ placed: string | null; stop: Stop | null }> {
   const google = integrations().google
   const eventId = p.eventId
   let placed = p.placed
   // O evento mudou de dono ou não vale mais: sai da agenda de quem tinha (se ela ainda está ligada).
   if (placed !== null && (placed !== p.target || !p.want)) {
     const step = await withAccess(round, placed, (accessToken) => google.deleteEvent({ accessToken, eventId }))
-    if (await stopped(round, line, step)) return null
+    if (isStop(step)) return { placed, stop: step }
     if (step.kind === 'done') round.result.deleted += 1
     placed = null
   } else if (placed === null && !p.want && p.target !== null) {
     // Não se sabe onde o evento está (ligação desligada ou revogada no meio do caminho esquece o lugar): apaga na agenda atual.
     // O Google responde 404/410 se não há evento, e isso já conta como feito.
     const step = await withAccess(round, p.target, (accessToken) => google.deleteEvent({ accessToken, eventId }))
-    if (await stopped(round, line, step)) return null
+    if (isStop(step)) return { placed, stop: step }
   }
   if (p.want && p.target !== null) {
     const event = p.event()
     const target = p.target
     const step = await withAccess(round, target, (accessToken) => google.upsertEvent({ accessToken, event }))
-    if (await stopped(round, line, step)) return null
+    if (isStop(step)) return { placed, stop: step }
     // Acesso retirado: nada a fazer agora e o evento (se havia) continua onde está.
     if (step.kind === 'done') {
       round.result.upserted += 1
@@ -252,7 +267,7 @@ async function reconcile(
       placed = target
     }
   }
-  return { placed }
+  return { placed, stop: null }
 }
 
 async function processLine(round: Round, line: ClaimedSync): Promise<void> {
@@ -294,7 +309,7 @@ async function processLine(round: Round, line: ClaimedSync): Promise<void> {
   // 1. A agenda de quem atende.
   const vinculo = a.professional.membership
   const equipe = vinculo !== null && vinculo.active && vinculo.user.calendarConnection?.status === 'CONNECTED' ? vinculo.userId : null
-  const daEquipe = await reconcile(round, line, {
+  const daEquipe = await reconcile(round, {
     placed: line.placedUserId,
     target: equipe,
     want,
@@ -314,7 +329,6 @@ async function processLine(round: Round, line: ClaimedSync): Promise<void> {
         { timeZone: tz, painelUrl: areaLink('app', `/painel/agenda?data=${localParts(a.startsAt, tz).date}&ag=${a.id}`) },
       ),
   })
-  if (daEquipe === null) return
 
   // 2. A cópia de quem marcou (cliente com conta, ficha ativa e agenda ligada).
   const c = a.customer
@@ -322,7 +336,7 @@ async function processLine(round: Round, line: ClaimedSync): Promise<void> {
   const b = a.business
   const lugar = [b.city, b.state].filter((x): x is string => x !== null && x !== '').join(' - ')
   const address = [b.addressLine, lugar].filter((x): x is string => x !== null && x !== '').join(', ')
-  const doCliente = await reconcile(round, line, {
+  const doCliente = await reconcile(round, {
     placed: line.customerPlacedUserId,
     target: cliente,
     want,
@@ -343,8 +357,11 @@ async function processLine(round: Round, line: ClaimedSync): Promise<void> {
         { timeZone: tz, horarioUrl: areaLink('app', `/${b.slug}/horarios/${a.id}`) },
       ),
   })
-  if (doCliente === null) return
-  await finishSynced(line, { staff: daEquipe.placed, customer: doCliente.placed })
+  // Uma cópia que para (o Google de quem atende recusando, por exemplo) não impede a outra; a linha só fecha com as duas.
+  const placed = { staff: daEquipe.placed, customer: doCliente.placed }
+  const stop = worst(daEquipe.stop, doCliente.stop)
+  if (stop !== null) await stopLine(round, line, stop, placed)
+  else await finishSynced(line, placed)
 }
 
 /**

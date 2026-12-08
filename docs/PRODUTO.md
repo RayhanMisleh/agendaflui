@@ -102,7 +102,8 @@ Menu conforme capacidade e módulos (`src/ui/shells/painel-nav.ts`):
 ## Área do cliente (`/<slug>`)
 
 - Para quem não é cliente: página pública da loja (serviços, entrar, cadastrar). Loja inativa: página "indisponível".
-- **Cadastro** (`/<slug>/cadastro`), em quiz: nome → e-mail e senha → código enviado por e-mail → WhatsApp. Ou "Continuar com Google".
+- **Cadastro** (`/<slug>/cadastro`), em quiz: nome → e-mail e senha → código enviado por e-mail (a conta nasce e a sessão
+  abre) → WhatsApp (`/<slug>/cadastro/whatsapp`, pode pular) → quiz do pet, `volta` ou Início. Ou "Continuar com Google".
 - **Quiz do pet** (`/<slug>/boas-vindas`): depois de entrar, loja pet sem pet ativo leva ao quiz (nome, espécie se a loja
   atende gatos, porte, raça, idade, pelagem, cuidados, foto).
 - **Menu** (barra de baixo no celular, do topo no computador): **Início**, **Loja** (só com o módulo Loja) e **Mais**. Mais fica
@@ -118,8 +119,9 @@ Menu conforme capacidade e módulos (`src/ui/shells/painel-nav.ts`):
   (`/<slug>/loja`); `/<slug>/...` também vale. `/<slug>/servicos` leva ao bloco de serviços.
 - **Agendar**: pet, serviço, profissional (ou "Qualquer um"), horário (grade de 4 semanas com os dias em 7 colunas e os horários do dia em 3 colunas; uma consulta por bloco de 4 semanas); sucesso e detalhe com "Conectar Google Agenda" (uma vez só; depois mostram "Na sua Google Agenda"). Vindo de um cartão de serviço (`?servicos=`): com um pet só (ou loja sem nicho) abre no passo seguinte, com o serviço marcado; com 2+ pets abre no pet e, escolhido o pet, segue ao profissional com o serviço, ou para na lista de serviços com o aviso "X não é oferecido para {pet}" (serviço do Clube para quem não é: "X é só para quem é do Clube"). A tela de sucesso de um horário que não está mais aberto (cancelado, concluído, falta) leva ao detalhe. Remarcar com um profissional que não faz mais o serviço volta ao passo do profissional, com o aviso.
 - **Horários**: lista, detalhe, remarcar e cancelar dentro do prazo (fora do prazo, mostra o telefone da loja).
-- **Mais**: Meus horários, Meus pets (loja pet), Prêmios (Fidelidade, com o saldo); Minha conta, trocar de loja (2+ lojas),
-  abrir o painel (equipe); avisos por e-mail; Sair (volta à entrada da loja, `/<slug>/entrar`); excluir a conta na loja.
+- **Mais**: Meus horários, Meus pets (loja pet; arquivar tira o pet do Agendar, os horários já marcados dele continuam e a
+  confirmação avisa quantos são), Prêmios (Fidelidade, com o saldo); Minha conta, trocar de loja (2+ lojas), abrir o painel
+  (equipe); avisos por e-mail; Sair (volta à entrada da loja, `/<slug>/entrar`); excluir a conta na loja.
 - O tema segue a marca da loja (cores, logo, símbolo).
 
 ## Módulos opcionais
@@ -127,7 +129,8 @@ Menu conforme capacidade e módulos (`src/ui/shells/painel-nav.ts`):
 Ligados por conta pelo admin (aba Módulos no painel dev). Desligado, o menu some, a rota dá 404 e os dados ficam guardados.
 
 - **Fidelidade** (`loyalty`): pontos por serviço creditados ao concluir o atendimento (estornados se desfeito), prêmios com
-  resgate e entrega, ajuste manual, extrato, ranking opcional.
+  resgate e entrega, ajuste manual, extrato, ranking opcional. O cliente cancela o próprio resgate pendente (com confirmação) só
+  até 30 min depois do pedido, porque depois pode já ter retirado no balcão; a equipe cancela qualquer pendente.
 - **Banners** (`banners`): imagens com link no Início do cliente.
 - **Loja** (`store`): produtos, categorias e imagens; carrinho, endereços (CEP pelo ViaCEP), frete pela Frenet ou retirada;
   pagamento pelo Mercado Pago (Pix e cartão); pedidos com prazo para pagar e vencimento automático; o dono marca a entrega.
