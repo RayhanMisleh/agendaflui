@@ -82,7 +82,7 @@ export function LojaPublica(p: {
           </p>
         ) : null}
 
-        <section className="af-cl-services" aria-labelledby="servicos-titulo">
+        <section id="servicos" className="af-cl-services" aria-labelledby="servicos-titulo">
           <h2 id="servicos-titulo" className="af-cl-section">
             Serviços
           </h2>

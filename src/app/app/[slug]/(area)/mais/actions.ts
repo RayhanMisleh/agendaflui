@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation'
 import { erroDeCampo, feito, ler, type Campos } from '@/app/_lib/campos'
 import type { FormState } from '@/app/_lib/form-state'
 import { AuthError } from '@/server/auth/actor'
-import { APP_COOKIE, clearSessionCookie, readCookie, requireCustomer } from '@/server/auth/guards'
+import { APP_COOKIE, clearSessionCookie, readCookie, readStoreVisit } from '@/server/auth/guards'
 import { logout } from '@/server/auth/session'
 import { deleteStoreAccount } from '@/server/auth/store-leave'
 import { DomainError } from '@/server/domain/errors'
@@ -61,9 +61,10 @@ export const excluirConta = clienteAction(
  * entrada geral do Agenda Flui. A loja vem da visita conferida, nunca só do texto do endereço.
  */
 export async function sairDaLoja(slug: string): Promise<void> {
-  const visita = await requireCustomer(slug, `/${slug}`)
+  // Lê a visita sem redirecionar: sair encerra a sessão em qualquer caso (mesmo se o cadastro foi desativado no meio).
+  const visita = await readStoreVisit(slug)
   const token = await readCookie(APP_COOKIE)
   if (token) await logout(token)
   await clearSessionCookie(APP_COOKIE)
-  redirect(`/${visita.store.slug}/entrar`)
+  redirect(visita.kind === 'unavailable' ? '/entrar' : `/${visita.kind === 'customer' ? visita.store.slug : slug}/entrar`)
 }
