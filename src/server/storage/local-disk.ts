@@ -97,5 +97,10 @@ export function createLocalDiskStorage(rootDir: string): Storage {
       await rm(alvo, { force: true })
       await rm(`${alvo}${SUFIXO_META}`, { force: true })
     },
+    async deleteFolder(prefixo) {
+      // A mesma validação das chaves: nunca a raiz, nunca fora dela. Link simbólico no lugar da pasta: some só o link.
+      const alvo = caminho(prefixo)
+      await rm(alvo, { recursive: true, force: true })
+    },
   }
 }

@@ -191,7 +191,7 @@ pertencem a nenhuma conta e por isso não cabe em `conta:escopo:id`. Para nunca 
   A reavaliação de encaixes (`scheduling/squeeze-in.ts`) roda sob as mesmas travas de profissional (nenhuma trava nova). A
   restrição `appointments_no_overlap` vale só entre agendamentos normais; o encaixe (`is_squeeze_in`) fica de fora.
 - Remover profissional (`removerProfissional`, `access-core.ts`): acesso primeiro (`business_owners`, vínculos), depois `professional`.
-- Escopos sozinhos, sem combinar com outros: `catalog`, `loyalty`, `banners`, `customer` (resgate, ajuste, endereço) e `membership`. `store` também trava sozinho em produtos e categorias. `billing` (cobrança de uma loja) trava sozinho e só pelo domínio de plataforma (`lockKeyRaw(tx, businessId, 'billing', businessId)`): ativar, cancelar, aplicar pagamento do Asaas, ação sobre um mês, mudar o status da loja e arquivar.
+- Escopos sozinhos, sem combinar com outros: `catalog`, `loyalty`, `banners`, `customer` (resgate, ajuste, endereço) e `membership`. `store` também trava sozinho em produtos e categorias. `billing` (cobrança de uma loja) trava sozinho e só pelo domínio de plataforma (`lockKeyRaw(tx, businessId, 'billing', businessId)`): ativar, cancelar, aplicar pagamento do Asaas, ação sobre um mês, mudar o status da loja, arquivar e apagar a conta de vez (`deleteBusiness` em `domain/platform/businesses.ts`: sob `billing`, confere a conta arquivada, a mensalidade e os pagamentos do Mercado Pago, grava a auditoria e dá um `DELETE` só, que leva o resto em cascata). A limpeza das pessoas que ficaram sem vínculo vem depois do commit, fora de `billing`: uma transação por pessoa, com `lockUserAccess` (`deletePersonIfUnlinked` em `auth/store-leave.ts`, a mesma regra de "excluir minha conta na loja").
 - Loja: criar pedido trava `store` e reserva o estoque; cancelar, vencer e estornar travam `order` e devolvem. As linhas de
   produto são sempre travadas em ordem de id. Nunca `store` e `order` juntos.
 
@@ -228,7 +228,9 @@ enfileiramento roda sob as travas da operação que o chama.
 
 Imagens enviadas (logo, fotos da equipe, banners, produtos) passam por `storage/images.ts` (valida e recodifica) e
 vão para a interface `Storage` (`storage/storage.ts`), hoje em disco (`local-disk.ts`) em `STORAGE_DIR`; produção usa um
-volume persistente. São servidas por `GET /arquivos/{chave}` em qualquer host, com cabeçalhos de segurança.
+volume persistente. São servidas por `GET /arquivos/{chave}` em qualquer host, com cabeçalhos de segurança. A chave começa pelo id
+da conta (`<businessId>/…`; as da plataforma, por `platform/`). Apagar a conta de vez remove, depois do commit, cada arquivo
+registrado e a pasta inteira da conta (`deleteFolder`): o `DELETE` no banco não mexe no disco.
 
 ## Saúde e partida
 

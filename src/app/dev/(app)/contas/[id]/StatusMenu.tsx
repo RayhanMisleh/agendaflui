@@ -1,13 +1,13 @@
 'use client'
 import { useActionState, useEffect, useRef, useState } from 'react'
-import { Archive, Pause, Play } from 'lucide-react'
+import { Archive, Pause, Play, Trash2 } from 'lucide-react'
 import { Button, ConfirmDialog, Dialog, Field, FormErrors, Input, Select } from '@/ui/components'
 import type { BusinessStatusKey } from '@/ui/components'
 import { estadoInicial } from './forms'
 import type { AcaoConta } from './forms'
 
 /** As ações de situação, já com o id da conta ligado no servidor pela página. */
-export type AcoesSituacao = { suspender: AcaoConta; reativar: AcaoConta; arquivar: AcaoConta }
+export type AcoesSituacao = { suspender: AcaoConta; reativar: AcaoConta; arquivar: AcaoConta; apagar: AcaoConta }
 
 type Acao = { id: keyof AcoesSituacao; label: string; icon: React.ReactNode; title: string; description: string; danger: boolean }
 
@@ -37,12 +37,21 @@ const ACOES: Record<keyof AcoesSituacao, Acao> = {
       'A conta sai das listas e dos números da plataforma, e ninguém entra nela. Se ela tem mensalidade, ela é cancelada no Asaas antes de arquivar; se o Asaas não confirmar, nada muda. Dá para reativar depois.',
     danger: true,
   },
+  apagar: {
+    id: 'apagar',
+    label: 'Apagar de vez',
+    icon: <Trash2 size={16} />,
+    title: 'Apagar a conta de vez',
+    description:
+      'Apaga tudo da conta: clientes, pets, equipe, agendamentos, fidelidade, banners, produtos, pedidos, a cobrança e os arquivos (fotos e marca). Quem só tinha vínculo com esta conta perde o cadastro; quem está em outra loja continua. Os eventos já enviados ao Google Agenda ficam. Não tem volta.',
+    danger: true,
+  },
 }
 
 const POR_SITUACAO: Record<BusinessStatusKey, Array<keyof AcoesSituacao>> = {
   ACTIVE: ['suspender', 'arquivar'],
   SUSPENDED: ['reativar', 'arquivar'],
-  ARCHIVED: ['reativar'],
+  ARCHIVED: ['reativar', 'apagar'],
 }
 
 /** Suspender: pede o motivo (opcional, vai para a auditoria) e o nome da conta. */
@@ -88,7 +97,7 @@ function SuspenderDialog({ open, onClose, action, name }: { open: boolean; onClo
   )
 }
 
-/** Suspender, reativar e arquivar: cada um abre uma confirmação que exige digitar o nome da conta. */
+/** Suspender, reativar, arquivar e apagar (só a arquivada): cada um abre uma confirmação que exige digitar o nome da conta. */
 export function StatusMenu({ acoes, name, status }: { acoes: AcoesSituacao; name: string; status: BusinessStatusKey }) {
   const [aberta, setAberta] = useState<keyof AcoesSituacao | null>(null)
   return (

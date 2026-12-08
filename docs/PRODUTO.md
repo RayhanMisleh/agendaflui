@@ -137,6 +137,7 @@ remarcação e cancelamento. Nada é lido do Google. Liga quem é da equipe ou c
 "Conectar Google Agenda" no horário (sucesso e detalhe), que volta para a mesma tela; qualquer um em Minha conta, onde também
 desliga. Com Google vinculado ao login, a agenda tem de ser desse Google; sem, vale qualquer Google com e-mail verificado que
 não seja o login de outra pessoa (a agenda não vincula o login). Não há mais arquivo `.ics`. Escopo `calendar.events`.
+Apagar uma conta de vez (painel dev) não tira da agenda os eventos já enviados.
 Detalhes técnicos em `docs/ARQUITETURA.md`.
 
 ## Painel dev
@@ -144,6 +145,15 @@ Detalhes técnicos em `docs/ARQUITETURA.md`.
 - **Visão geral**: métricas da plataforma.
 - **Contas**: criar (nicho pet, "atende gatos"), dados, equipe, marca, módulos, integrações (Mercado Pago, Frenet), regras,
   auditoria da conta, "entrar como".
+- **Situações da conta**: ativa, suspensa e arquivada, sempre confirmando com o nome da conta. Suspender derruba as sessões e
+  para a loja, com os dados guardados; arquivar cancela antes a mensalidade no Asaas e derruba as sessões; a arquivada pode
+  ser reativada. Só a arquivada pode ser **apagada de vez** ("Apagar de vez"): some tudo da conta (equipe, clientes, pets,
+  agendamentos, fidelidade, banners, produtos, pedidos, endereços, cobrança e os arquivos no disco), e a pessoa que só tinha
+  vínculo com ela perde o cadastro (quem é de outra loja, mesmo com acesso inativo, fica). Não tem volta. É recusado com
+  mensalidade aberta (inclusive cancelamento que o Asaas não confirmou) e com pedido cujo pagamento ainda está em andamento
+  no Mercado Pago. Fica só a auditoria, sem a conta, com um registro da exclusão (nome, identificador e quantos clientes,
+  agendamentos, pedidos e meses pagos havia); o identificador fica livre para outra conta. Os eventos já enviados ao Google
+  Agenda da equipe e dos clientes não são apagados, e o cliente da loja no Asaas continua lá.
 - **Cobrança** (`/cobranca`): cobra a mensalidade de cada loja pelo Asaas (PIX, boleto ou os dois; sem cartão). O admin ativa a mensalidade na aba Cobrança da loja (valor, forma, primeiro vencimento; o dia fica fixo de 1 a 28), recebe em dinheiro e desfaz, cancela e estorna. Suspender a loja não cancela a mensalidade; arquivar cancela. Seis números (a receber no mês, recebido no mês, vencido, MRR, inadimplência, próximos 7 dias;
   quatro levam à lista de meses filtrada) e três abas: **Para cobrar hoje** (fila da régua manual, uma linha por loja, com
   copiar mensagem, WhatsApp, marcar como enviado e pular), **Mensalidades** (um mês por linha, com busca, situação, forma e

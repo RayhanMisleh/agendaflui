@@ -1,7 +1,8 @@
 'use server'
 import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
 import { DomainError } from '@/server/domain/errors'
-import { updateBusinessData, setBusinessStatus } from '@/server/domain/platform/businesses'
+import { deleteBusiness, updateBusinessData, setBusinessStatus } from '@/server/domain/platform/businesses'
 import type { BusinessStatus } from '@/server/domain/platform/businesses'
 import type { BrandInput } from '@/server/domain/platform/customization'
 import { getCustomization, updateBrand, updateModules, updateNotificationsAsAdmin, updateRulesAsAdmin } from '@/server/domain/platform/customization'
@@ -110,6 +111,16 @@ function situacao(to: BusinessStatus, mensagem: string, comMotivo = false) {
 export const suspenderConta = situacao('SUSPENDED', 'Conta suspensa.', true)
 export const reativarConta = situacao('ACTIVE', 'Conta reativada.')
 export const arquivarConta = situacao('ARCHIVED', 'Conta arquivada.')
+
+/** Apaga a conta arquivada de vez. A página da conta deixa de existir: volta para a lista, com o aviso de que apagou. */
+export const apagarConta = porConta(
+  { nomes: ['confirmName'] },
+  (admin, v) => deleteBusiness(admin, v.businessId ?? '', { confirmName: v.confirmName ?? '' }),
+  () => {
+    revalidatePath('/dev/contas')
+    redirect('/contas?apagada=1')
+  },
+)
 
 // ---------------------------------------------------------------- marca
 

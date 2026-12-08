@@ -1,5 +1,6 @@
 import 'server-only'
 import { prisma } from '@/server/db/client'
+import type { Prisma } from '@/server/db/generated/client'
 import { audit } from '@/server/domain/audit'
 import { anonymizeCustomer } from '@/server/domain/customers/customers'
 import { DomainError } from '@/server/domain/errors'
@@ -42,6 +43,41 @@ async function confirmIdentity(userId: string, i: { password?: string | null; co
   await clearRateLimit(chave)
 }
 
+/** O que sobra para depois do commit quando a pessoa é apagada: o arquivo da foto e o token selado do Google Agenda. */
+export type DeletedPerson = { avatarPath: string | null; calendarSealed: string | null }
+
+/**
+ * Apaga a pessoa, na transação do chamador, se não lhe resta vínculo nenhum em loja nenhuma (nem de cliente nem de equipe,
+ * mesmo inativo). Trava o acesso dela (`lockUserAccess`) antes de contar. Some junto o código de troca de e-mail e o
+ * registro da foto; sessões, tokens e a ligação do Google Agenda caem em cascata com a pessoa. `keep` deixa o chamador
+ * manter a pessoa por outro motivo (já sob a trava). Devolve `null` quando a pessoa fica; senão, o caminho da foto (o
+ * arquivo sai depois do commit) e o token selado da agenda, se havia, para quem chamou decidir o que fazer com ele.
+ */
+export async function deletePersonIfUnlinked(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  keep?: (pessoa: { email: string }) => Promise<boolean>,
+): Promise<DeletedPerson | null> {
+  await lockUserAccess(tx, userId)
+  const [clientes, vinculos] = await Promise.all([tx.customer.count({ where: { userId } }), tx.membership.count({ where: { userId } })])
+  if (clientes > 0 || vinculos > 0) return null
+  const pessoa = await tx.user.findUnique({
+    where: { id: userId },
+    select: { email: true, avatarUploadId: true, calendarConnection: { select: { refreshTokenEnc: true } } },
+  })
+  if (pessoa === null) return null
+  if (keep !== undefined && (await keep(pessoa))) return null
+  await tx.emailCode.deleteMany({ where: { purpose: 'EMAIL_CHANGE', subject: userId } })
+  await tx.user.delete({ where: { id: userId } })
+  let avatarPath: string | null = null
+  if (pessoa.avatarUploadId) {
+    const arquivo = await tx.upload.findUnique({ where: { id: pessoa.avatarUploadId }, select: { path: true } })
+    await tx.upload.deleteMany({ where: { id: pessoa.avatarUploadId } })
+    avatarPath = arquivo?.path ?? null
+  }
+  return { avatarPath, calendarSealed: pessoa.calendarConnection?.refreshTokenEnc ?? null }
+}
+
 export async function deleteStoreAccount(
   i: { userId: string; businessId: string; customerId: string; password?: string | null; confirm?: string | null; sessionToken: string },
   _meta: RequestMeta,
@@ -65,23 +101,13 @@ export async function deleteStoreAccount(
   await anonymizeCustomer(ctx, cliente.id)
 
   const resultado = await prisma.$transaction(async (tx) => {
-    await lockUserAccess(tx, i.userId)
-    const [clientes, vinculos] = await Promise.all([tx.customer.count({ where: { userId: i.userId } }), tx.membership.count({ where: { userId: i.userId } })])
-    if (clientes > 0 || vinculos > 0) {
+    const apagada = await deletePersonIfUnlinked(tx, i.userId)
+    if (apagada === null) {
       // Fica a pessoa: as sessões dela que lembravam esta loja deixam de lembrar.
       await tx.session.updateMany({ where: { userId: i.userId, customerBusinessId: i.businessId }, data: { customerBusinessId: null } })
       return { personDeleted: false, avatarPath: null as string | null }
     }
-    const pessoa = await tx.user.findUnique({ where: { id: i.userId }, select: { avatarUploadId: true } })
-    await tx.emailCode.deleteMany({ where: { purpose: 'EMAIL_CHANGE', subject: i.userId } })
-    await tx.user.delete({ where: { id: i.userId } })
-    let avatarPath: string | null = null
-    if (pessoa?.avatarUploadId) {
-      const arquivo = await tx.upload.findUnique({ where: { id: pessoa.avatarUploadId }, select: { path: true } })
-      await tx.upload.deleteMany({ where: { id: pessoa.avatarUploadId } })
-      avatarPath = arquivo?.path ?? null
-    }
-    return { personDeleted: true, avatarPath }
+    return { personDeleted: true, avatarPath: apagada.avatarPath }
   })
   if (resultado.avatarPath !== null) await removeUploadFile(resultado.avatarPath)
   await audit(ctx, { action: 'customer.account_deleted_by_customer', targetType: 'Customer', targetId: cliente.id, metadata: { personDeleted: resultado.personDeleted } })

@@ -279,7 +279,7 @@ describe('gerar mensagem', () => {
 })
 
 describe('menu de situação da conta', () => {
-  const acoes = { suspender: acao, reativar: acao, arquivar: acao }
+  const acoes = { suspender: acao, reativar: acao, arquivar: acao, apagar: acao }
 
   test('suspender abre o formulário do motivo, com o nome da conta para confirmar', () => {
     render(<StatusMenu name="Pet Feliz" status="ACTIVE" acoes={acoes} />)
