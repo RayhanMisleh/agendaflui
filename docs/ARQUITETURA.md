@@ -48,7 +48,8 @@ proxy do servidor precisa preservar o `Host`; as rotas POST do painel dev confer
   Cada função recebe `ctx` (conta, ator, `ctx.db`, `ctx.clock()`); nunca usa o cliente Prisma cru nem `new Date()`.
   Erros são `DomainError` (`domain/errors.ts`), que também exporta o `z` usado nos esquemas.
 - `src/server/auth/` a pessoa e a sessão, senhas, papéis e capacidades (`capabilities.ts`), Google (`google/`), Minha conta, limites de taxa, suporte.
-- `src/server/db/` cliente Prisma, `tenantDb` (`tenant.ts`), classificação dos modelos (`models.ts`), retenção, saúde.
+- `src/server/db/` cliente Prisma (um só por processo, guardado no `globalThis` em qualquer ambiente: o build de produção carrega
+  o módulo em várias cópias, e um pool por cópia passaria do limite de conexões do banco), `tenantDb` (`tenant.ts`), classificação dos modelos (`models.ts`), retenção, saúde.
 - `src/server/{time,integrations,notifications,storage}/` tempo, provedores externos (Mercado Pago, Frenet, ViaCEP e Google), fila de e-mails e arquivos.
 - `src/ui/` design system (componentes, molduras, temas, estilos); `src/shared/` código sem servidor (módulos, tema).
   A marca vem do repositório `branding/` (pasta irmã `../branding`); os tokens ficam em `src/ui/styles/tokens.css`; o tema por conta (cores da loja) em `src/shared/theme` e `src/ui/theme`.
