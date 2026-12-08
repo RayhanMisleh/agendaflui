@@ -9,10 +9,10 @@ import { clienteImersivo, clienteNav } from './cliente-nav'
  * celular, fora da barra do topo (que leva nome de transição); `top`, os links na barra do topo no computador. Mora na
  * moldura do layout: não remonta ao navegar, só o item ativo muda (vem do endereço). Em tela de fluxo a da base some.
  */
-export function ClienteNavBar({ slug, pets, placement }: { slug: string; pets: boolean; placement: 'top' | 'bottom' }) {
+export function ClienteNavBar({ slug, store, placement }: { slug: string; store: boolean; placement: 'top' | 'bottom' }) {
   const pathname = usePathname() ?? `/${slug}`
   if (placement === 'bottom' && clienteImersivo(slug, pathname)) return null
-  const itens = clienteNav(slug, { pets }, pathname)
+  const itens = clienteNav(slug, { store }, pathname)
   return (
     <nav aria-label="Principal" className={cx('af-cl-nav', `af-cl-nav--${placement}`)}>
       <ul className="af-nav">

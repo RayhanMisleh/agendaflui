@@ -36,14 +36,15 @@ export function LojaMarca({ store }: { store: { name: string; logoUrl: string | 
 }
 
 /**
- * Moldura da área do cliente, dentro do tema da loja: mora no layout e NÃO remonta ao navegar, só o miolo troca. Celular:
- * barra do topo (logo ou nome da loja e o avatar, que leva a "Mais") e navegação flutuante na base. Computador (≥ 960 px):
- * a navegação sobe para a barra do topo e o conteúdo fica em até 72 rem, alinhado à esquerda. Cada tela desenha o seu miolo
- * com `ClientePagina`.
+ * Moldura da área do cliente, dentro do tema da loja: mora no layout e NÃO remonta ao navegar, só o miolo troca. Menu de três
+ * itens (Início, Loja com o módulo ligado, Mais). Celular: barra do topo (logo ou nome da loja e o avatar, que leva a "Mais")
+ * e navegação flutuante na base. Computador (≥ 960 px): a navegação sobe para a barra do topo e o conteúdo fica centralizado,
+ * em até 72 rem. Cada tela desenha o seu miolo com `ClientePagina`.
  */
 export function ClienteShell(p: {
   store: { name: string; logoUrl: string | null; symbolUrl: string | null; slug: string }
-  pets: boolean
+  /** Módulo Loja ligado: o item Loja entra no menu. */
+  shop: boolean
   person: { name: string; avatarUrl?: string | null } | null
   children: ReactNode
   testId?: string
@@ -55,7 +56,7 @@ export function ClienteShell(p: {
       </a>
       <header className="af-cl-top">
         <LojaMarca store={p.store} />
-        <ClienteNavBar slug={p.store.slug} pets={p.pets} placement="top" />
+        <ClienteNavBar slug={p.store.slug} store={p.shop} placement="top" />
         {p.person ? (
           <Link href={`/${p.store.slug}/mais`} className="af-cl-avatar" aria-label="Mais opções e Minha conta">
             <Avatar name={p.person.name} src={p.person.avatarUrl ?? null} size="sm" />
@@ -63,7 +64,7 @@ export function ClienteShell(p: {
         ) : null}
       </header>
       <ClienteMain slug={p.store.slug}>{p.children}</ClienteMain>
-      <ClienteNavBar slug={p.store.slug} pets={p.pets} placement="bottom" />
+      <ClienteNavBar slug={p.store.slug} store={p.shop} placement="bottom" />
     </div>
   )
 }

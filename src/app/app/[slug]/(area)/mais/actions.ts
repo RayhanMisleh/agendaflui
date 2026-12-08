@@ -3,7 +3,8 @@ import { redirect } from 'next/navigation'
 import { erroDeCampo, feito, ler } from '@/app/_lib/campos'
 import type { FormState } from '@/app/_lib/form-state'
 import { AuthError } from '@/server/auth/actor'
-import { APP_COOKIE, clearSessionCookie, readCookie } from '@/server/auth/guards'
+import { APP_COOKIE, clearSessionCookie, readCookie, requireCustomer } from '@/server/auth/guards'
+import { logout } from '@/server/auth/session'
 import { deleteStoreAccount } from '@/server/auth/store-leave'
 import { DomainError } from '@/server/domain/errors'
 import { updateNotificationPreferences } from '@/server/domain/customers/preferences'
@@ -53,3 +54,15 @@ export const excluirConta = clienteAction(
   },
   (proximo): FormState<Record<string, string>> => redirect(proximo),
 )
+
+/**
+ * Sair, pelo Mais da loja: encerra a sessão e volta à entrada DESTA loja (com a marca e as abas Entrar/Criar conta dela), não à
+ * entrada geral do Agenda Flui. A loja vem da visita conferida, nunca só do texto do endereço.
+ */
+export async function sairDaLoja(slug: string): Promise<void> {
+  const visita = await requireCustomer(slug, `/${slug}`)
+  const token = await readCookie(APP_COOKIE)
+  if (token) await logout(token)
+  await clearSessionCookie(APP_COOKIE)
+  redirect(`/${visita.store.slug}/entrar`)
+}
