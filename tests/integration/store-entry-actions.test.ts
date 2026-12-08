@@ -113,6 +113,11 @@ describe('/[slug]/entrar', () => {
 
 describe('/[slug]/cadastro (quiz)', () => {
   const dados = (extra: Record<string, string> = {}) => ({ slug: 'pet-bom', name: 'Ana', email: 'ana@exemplo.test', password: SENHA, ...extra })
+  /** Confirma o código; o sucesso redireciona para o passo do WhatsApp. */
+  const confirmar = (extra: Record<string, string> = {}) =>
+    expect(confirmarCadastro(form({ slug: 'pet-bom', email: 'ana@exemplo.test', code: mail.codeOf(), ...extra }))).rejects.toMatchObject({
+      to: expect.stringMatching(/^\/pet-bom\/cadastro\/whatsapp/),
+    })
 
   test('pede o código, confirma (abre a sessão e cria o cliente) e conclui sem telefone indo para /<slug>', async () => {
     const b = await makeBusiness({ slug: 'pet-bom' })
@@ -121,7 +126,8 @@ describe('/[slug]/cadastro (quiz)', () => {
     expect(JSON.stringify(r)).not.toContain(SENHA)
     for (const t of tarefas) await t()
     expect(mail.sent).toHaveLength(1)
-    expect(await confirmarCadastro(form({ slug: 'pet-bom', email: 'ana@exemplo.test', code: mail.codeOf() }))).toEqual({ ok: true, error: null, fields: {} })
+    // A sessão nasce aqui; o passo do WhatsApp mora em rota própria, porque /cadastro manda embora quem já é cliente.
+    await expect(confirmarCadastro(form({ slug: 'pet-bom', email: 'ana@exemplo.test', code: mail.codeOf() }))).rejects.toMatchObject({ to: '/pet-bom/cadastro/whatsapp' })
     const u = await prisma.user.findUniqueOrThrow({ where: { email: 'ana@exemplo.test' } })
     expect(u.phone).toBeNull()
     expect(await prisma.customer.count({ where: { businessId: b.id, userId: u.id } })).toBe(1)
@@ -133,7 +139,7 @@ describe('/[slug]/cadastro (quiz)', () => {
     const b = await makeBusiness({ slug: 'pet-bom' })
     await pedirCodigo(form(dados()))
     for (const t of tarefas) await t()
-    await confirmarCadastro(form({ slug: 'pet-bom', email: 'ana@exemplo.test', code: mail.codeOf() }))
+    await confirmar()
     await expect(concluirCadastro(form({ slug: 'pet-bom', phone: '(11) 91234-5678' }))).rejects.toMatchObject({ to: '/pet-bom' })
     const u = await prisma.user.findUniqueOrThrow({ where: { email: 'ana@exemplo.test' } })
     expect(u.phone).toBe('5511912345678')
@@ -144,7 +150,7 @@ describe('/[slug]/cadastro (quiz)', () => {
     await makeBusiness({ slug: 'pet-bom' })
     await pedirCodigo(form(dados()))
     for (const t of tarefas) await t()
-    await confirmarCadastro(form({ slug: 'pet-bom', email: 'ana@exemplo.test', code: mail.codeOf() }))
+    await confirmar()
     const r = await concluirCadastro(form({ slug: 'pet-bom', phone: 'abc' }))
     expect(r.ok).toBe(false)
     expect(r.fields['phone']).toBeDefined()
@@ -161,7 +167,9 @@ describe('/[slug]/cadastro (quiz)', () => {
     await makeBusiness({ slug: 'pet-bom' })
     await pedirCodigo(form(dados({ volta: '/pet-bom/agendar' })))
     for (const t of tarefas) await t()
-    await confirmarCadastro(form({ slug: 'pet-bom', email: 'ana@exemplo.test', code: mail.codeOf() }))
+    await expect(confirmarCadastro(form({ slug: 'pet-bom', volta: '/pet-bom/agendar', email: 'ana@exemplo.test', code: mail.codeOf() }))).rejects.toMatchObject({
+      to: '/pet-bom/cadastro/whatsapp?volta=%2Fpet-bom%2Fagendar',
+    })
     await expect(concluirCadastro(form({ slug: 'pet-bom', volta: '/pet-bom/agendar', phone: '' }))).rejects.toMatchObject({
       to: '/pet-bom/boas-vindas?volta=%2Fpet-bom%2Fagendar',
     })

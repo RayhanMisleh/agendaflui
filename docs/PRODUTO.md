@@ -102,7 +102,8 @@ Menu conforme capacidade e módulos (`src/ui/shells/painel-nav.ts`):
 ## Área do cliente (`/<slug>`)
 
 - Para quem não é cliente: página pública da loja (serviços, entrar, cadastrar). Loja inativa: página "indisponível".
-- **Cadastro** (`/<slug>/cadastro`), em quiz: nome → e-mail e senha → código enviado por e-mail → WhatsApp. Ou "Continuar com Google".
+- **Cadastro** (`/<slug>/cadastro`), em quiz: nome → e-mail e senha → código enviado por e-mail (a conta nasce e a sessão
+  abre) → WhatsApp (`/<slug>/cadastro/whatsapp`, pode pular) → quiz do pet, `volta` ou Início. Ou "Continuar com Google".
 - **Quiz do pet** (`/<slug>/boas-vindas`): depois de entrar, loja pet sem pet ativo leva ao quiz (nome, espécie se a loja
   atende gatos, porte, raça, idade, pelagem, cuidados, foto).
 - **Início**: próximo horário, banners, atalhos. **Agendar**: serviço, pet, profissional (ou "Qualquer um"), horário (grade de 4 semanas com os dias em 7 colunas e os horários do dia em 3 colunas; uma consulta por bloco de 4 semanas); sucesso e detalhe com "Conectar Google Agenda" (uma vez só; depois mostram "Na sua Google Agenda").

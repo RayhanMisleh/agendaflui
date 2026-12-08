@@ -40,3 +40,10 @@ test('o volta da loja segue nos dois links; volta de fora da loja é descartado'
   render(<AbasEntrada slug="pet-bom" />)
   expect(screen.getByRole('link', { name: 'Entrar' })).toHaveAttribute('href', '/pet-bom/entrar')
 })
+
+test('no passo do WhatsApp do cadastro (/cadastro/whatsapp) a aba marcada continua sendo Criar conta', () => {
+  nav.pathname = '/pet-bom/cadastro/whatsapp'
+  const { container } = render(<AbasEntrada slug="pet-bom" />)
+  expect(indicador(container)).toBe('1')
+  expect(screen.getByRole('link', { name: 'Criar conta' })).toHaveAttribute('aria-current', 'page')
+})
