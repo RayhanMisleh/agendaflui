@@ -11,7 +11,7 @@ import { atualizarLoja } from '../../_lib/revalidar'
 /*
  * Cancelar o próprio horário. O cliente vem da sessão (`clienteAction`) e o `appointmentId` do formulário nunca é autoridade:
  * o domínio só o encontra se for deste cliente (o de outro cliente ou de outra loja é "não encontrado"). Depois do prazo, a
- * recusa é a do domínio com o telefone da loja, para a pessoa saber a quem falar.
+ * recusa do domínio (que fala em "link da loja") vira uma frase só do app, com o telefone da loja, se houver.
  */
 
 export const cancelarHorario = clienteAction(
@@ -22,7 +22,8 @@ export const cancelarHorario = clienteAction(
     } catch (err) {
       if (err instanceof DomainError && err.reason === 'too_late') {
         const telefone = (await getStorefront(v.ctx)).phone
-        if (telefone) throw new DomainError(err.code, `${err.message} Fale com a loja: ${telefone.label}.`, { reason: 'too_late' })
+        const contato = telefone ? `Fale com a loja: ${telefone.label}.` : 'Fale com a loja.'
+        throw new DomainError(err.code, `O prazo para cancelar por aqui terminou. ${contato}`, { reason: 'too_late' })
       }
       throw err
     }
