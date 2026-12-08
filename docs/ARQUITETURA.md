@@ -21,7 +21,7 @@ Rotas do `APP_HOST`:
 | `/` | decide o destino da pessoa (`auth/destination.ts`) |
 | `/entrar`, `/esqueci-a-senha`, `/redefinir-senha/<token>`, `/convite/<token>` | entrada da pessoa, convite e senha por link |
 | `/painel/**` | painel da loja (equipe); `/painel/comecar` é o começo do dono (`domain/onboarding/`) |
-| `/<slug>/**` (`entrar`, `cadastro`, `boas-vindas`, `agendar`, `horarios`, `pets`, `premios`, `loja`, `mais`) | área do cliente da loja: página pública, quiz do pet, Início, agendar, Prêmios, Loja e a conta na loja |
+| `/<slug>/**` (`entrar`, `cadastro`, `boas-vindas`, `agendar`, `horarios`, `pets`, `premios`, `loja`, `mais`, `servicos`) | área do cliente da loja: página pública, quiz do pet, Início, agendar, Prêmios, Loja e a conta na loja |
 | `/conta` | Minha conta (senha, Google, e-mail) |
 | `/google/entrar`, `/google/retorno` | Entrar com Google (`/google/falso` só com `INTEGRATIONS_MODE=fake`) |
 | `/suporte/<token>` | passagem do "entrar como" do admin |
@@ -58,6 +58,13 @@ proxy do servidor precisa preservar o `Host`; as rotas POST do painel dev confer
 
 - A moldura (topo, menu, barra do celular) mora no `layout.tsx` de cada área: `PainelShell` (`/painel`), `ClienteShell`
   (`/<slug>/(area)`, só para o cliente logado), `AccountShell` (`/conta`), `DevShell` (painel dev). Ao navegar, ela não remonta.
+  Por isso a página pública da loja (que nunca leva a moldura) vem em `ClienteForaDaMoldura`: se o cliente perde o vínculo no
+  meio do uso e o guard o manda para ela com a moldura ainda montada, ela não se desenha e pede `router.refresh()`, que refaz
+  o layout já sem moldura.
+- Carrossel (`Carrossel`, em `src/ui/components`): rolagem lateral com `scroll-snap`, sem biblioteca; `region` com
+  `aria-roledescription="carrossel"`, itens rotulados, setas do teclado, setas na tela só no computador, pontos opcionais e
+  avanço automático opcional (só com `prefers-reduced-motion: no-preference`, pausado por mouse, foco e aba oculta, parado
+  de vez por toque, rolagem ou teclado).
 - Cada página desenha só o miolo: `ShellPage` (painel e dev), `AccountPage` (conta) ou `ClientePagina` (área do cliente), que envolvem o
   conteúdo em `PageTransition` (`ViewTransition` do React). O `loading.tsx` de cada rota é só o esqueleto do miolo.
 - Listas usam `DataList`: tabela no desktop, cartões no celular. Movimento só com `transform` e `opacity`, respeitando

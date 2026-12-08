@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { um } from '@/app/_lib/params'
 import { requireCustomer } from '@/server/auth/guards'
 import { DomainError } from '@/server/domain/errors'
@@ -17,7 +17,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return metadataDaLoja((await params).slug, 'Horário marcado')
 }
 
-/** Depois de marcar ou remarcar. O agendamento de outro cliente (ou de outra loja) não existe aqui: 404. */
+/**
+ * Depois de marcar ou remarcar. O agendamento de outro cliente (ou de outra loja) não existe aqui: 404. Horário que já não
+ * está aberto (cancelado, concluído, falta: o voltar do navegador, um recarregar, uma repetição) não é comemorado: vai ao
+ * detalhe, que mostra a situação de agora. A volta da Google Agenda mantém o `remarcado=1`.
+ */
 export default async function FeitoPage({ params, searchParams }: Props) {
   const { slug, id } = await params
   const visit = await requireCustomer(slug, `/${slug}/agendar/feito/${id}`)
@@ -29,7 +33,8 @@ export default async function FeitoPage({ params, searchParams }: Props) {
     agendaDoCliente(visit.person.userId),
     searchParams,
   ])
-  const aberto = a.status === 'PENDING' || a.status === 'CONFIRMED'
+  if (a.status !== 'PENDING' && a.status !== 'CONFIRMED') redirect(`/${slug}/horarios/${a.id}`)
+  const remarcado = um(sp.remarcado) === '1'
   return (
     <ClientePagina title="Horário marcado" hideTitle>
       <Sucesso
@@ -37,7 +42,7 @@ export default async function FeitoPage({ params, searchParams }: Props) {
         d={{
           id: a.id,
           status: a.status,
-          remarcado: um(sp.remarcado) === '1',
+          remarcado,
           dia: formatLongDate(a.local.date),
           hora: a.local.start,
           pet: a.pet?.name ?? null,
@@ -45,7 +50,7 @@ export default async function FeitoPage({ params, searchParams }: Props) {
           profissional: a.professional.name,
           totalCents: a.totalCents,
         }}
-        agenda={aberto ? <GoogleAgenda agenda={agenda} slug={slug} volta={`/${slug}/agendar/feito/${id}`} codigo={um(sp.google)} /> : null}
+        agenda={<GoogleAgenda agenda={agenda} slug={slug} volta={`/${slug}/agendar/feito/${a.id}${remarcado ? '?remarcado=1' : ''}`} codigo={um(sp.google)} />}
       />
     </ClientePagina>
   )

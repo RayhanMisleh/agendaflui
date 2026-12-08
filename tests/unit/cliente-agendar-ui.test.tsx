@@ -179,3 +179,71 @@ test('confirmar mostra o resumo; horário tomado volta ao horário com aviso e s
   expect((acoes.marcar.mock.calls[1]?.[2] as FormData).get('key')).toBe(fd.get('key'))
   expect((acoes.marcar.mock.calls[1]?.[2] as FormData).get('startsAt')).toBe('2026-11-28T18:00:00.000Z')
 })
+
+describe('agendar começando pelo serviço', () => {
+  const rex: PetDoFluxo = { ...thor, id: 'rex', name: 'Rex' }
+  const pedidos = [{ id: 'banho', name: 'Banho' }]
+
+  test('2 pets: abre no pet; escolhido o pet, Continuar vai direto a "Com quem?" com o serviço marcado', async () => {
+    const c = consultas()
+    render(<AgendarFluxo slug="loja-a" today="2026-11-25" pets={[thor, rex]} modo="novo" consultas={c} inicial={{ petId: null, serviceIds: [], pedidos }} />)
+    const user = userEvent.setup()
+    expect(screen.getByRole('heading', { name: 'Para qual pet?' })).toBeInTheDocument()
+    await user.click(screen.getByRole('radio', { name: /Rex/ }))
+    await waitFor(() => expect(c.servicos).toHaveBeenCalledWith('rex'))
+    await waitFor(() => expect(c.profissionais).toHaveBeenCalledWith(['banho']))
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    expect(await screen.findByRole('heading', { name: 'Com quem?' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Voltar' }))
+    expect(await screen.findByRole('checkbox', { name: /Banho/ })).toBeChecked()
+  })
+
+  test('serviço que não é feito para o pet escolhido: cai, com aviso, e o fluxo para na lista de serviços', async () => {
+    const c = consultas({ servicos: vi.fn(async () => ({ ok: true as const, servicos: [tosa] })) })
+    render(<AgendarFluxo slug="loja-a" today="2026-11-25" pets={[thor, rex]} modo="novo" consultas={c} inicial={{ petId: null, serviceIds: [], pedidos }} />)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('radio', { name: /Rex/ }))
+    expect(await screen.findByRole('status')).toHaveTextContent('Banho não é oferecido para Rex.')
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    expect(await screen.findByRole('heading', { name: 'Quais serviços?' })).toBeInTheDocument()
+    expect(screen.getByText('Banho não é oferecido para Rex.')).toBeInTheDocument()
+    expect(await screen.findByRole('checkbox', { name: /Tosa/ })).not.toBeChecked()
+  })
+
+  test('1 pet: o aviso do servidor aparece no passo onde o fluxo abre', () => {
+    render(<AgendarFluxo slug="loja-a" today="2026-11-25" pets={[thor]} modo="novo" consultas={consultas()} inicial={{ petId: 'thor', serviceIds: [], aviso: 'Tosa não é oferecido para Thor.' }} />)
+    expect(screen.getByRole('heading', { name: 'Quais serviços?' })).toBeInTheDocument()
+    expect(screen.getByText('Tosa não é oferecido para Thor.')).toBeInTheDocument()
+  })
+
+  test('o passo de serviços leva a capa do serviço (o mesmo visual do Início)', async () => {
+    const { container } = render(<AgendarFluxo slug="loja-a" today="2026-11-25" pets={[thor]} modo="novo" consultas={consultas()} />)
+    await screen.findByRole('checkbox', { name: /Banho/ })
+    expect(container.querySelectorAll('.af-cl-choice--svc .af-cl-svcart')).toHaveLength(2)
+  })
+})
+
+test('remarcar com o profissional que não atende mais: volta a "Com quem?" e explica', async () => {
+  const c = consultas({
+    profissionais: vi.fn(async () => ({
+      ok: true as const,
+      profissionais: [
+        { id: 'bia', name: 'Bia', avatarUrl: null },
+        { id: 'caio', name: 'Caio', avatarUrl: null },
+      ],
+    })),
+  })
+  render(
+    <AgendarFluxo
+      slug="loja-a"
+      today="2026-11-25"
+      pets={[thor]}
+      modo="remarcar"
+      consultas={c}
+      remarcacao={{ id: 'h1', petId: 'thor', petName: 'Thor', serviceIds: ['banho'], services: [{ name: 'Banho', priceCents: 8500 }], totalCents: 8500, professionalId: 'ana', professionalName: 'Ana' }}
+    />,
+  )
+  expect(await screen.findByRole('heading', { name: 'Com quem?' })).toBeInTheDocument()
+  expect(screen.getByText('Ana não atende mais este serviço. Escolha outro profissional.')).toBeInTheDocument()
+  expect(screen.getByRole('radio', { name: /Bia/ })).not.toBeChecked()
+})

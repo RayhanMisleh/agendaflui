@@ -1,16 +1,16 @@
 // @vitest-environment jsdom
 import { render, screen, within } from '@testing-library/react'
-import { ClientePagina, ClienteShell, ClienteSkeleton } from '@/ui/shells'
+import { ClienteForaDaMoldura, ClientePagina, ClienteShell, ClienteSkeleton } from '@/ui/shells'
 
-const rota = vi.hoisted(() => ({ path: '/loja-a/horarios' }))
-vi.mock('next/navigation', () => ({ usePathname: () => rota.path }))
+const rota = vi.hoisted(() => ({ path: '/loja-a/horarios', refresh: vi.fn() }))
+vi.mock('next/navigation', () => ({ usePathname: () => rota.path, useRouter: () => ({ refresh: rota.refresh }) }))
 
 const loja = { name: 'Focinho Feliz', logoUrl: null, symbolUrl: null, slug: 'loja-a' }
 
-function ver(o: { pets?: boolean; person?: { name: string } | null; path?: string } = {}) {
+function ver(o: { shop?: boolean; person?: { name: string } | null; path?: string } = {}) {
   rota.path = o.path ?? '/loja-a/horarios'
   return render(
-    <ClienteShell store={loja} pets={o.pets ?? true} person={o.person === undefined ? { name: 'Marina Souza' } : o.person}>
+    <ClienteShell store={loja} shop={o.shop ?? true} person={o.person === undefined ? { name: 'Marina Souza' } : o.person}>
       <ClientePagina title="Meus horários">
         <p>Conteúdo</p>
       </ClientePagina>
@@ -29,7 +29,7 @@ describe('ClienteShell (a moldura do layout)', () => {
 
   test('sem página dentro, a moldura sozinha não tem título', () => {
     render(
-      <ClienteShell store={loja} pets person={{ name: 'Marina Souza' }}>
+      <ClienteShell store={loja} shop person={{ name: 'Marina Souza' }}>
         <p>Só o miolo</p>
       </ClienteShell>,
     )
@@ -37,21 +37,28 @@ describe('ClienteShell (a moldura do layout)', () => {
     expect(within(screen.getByRole('main')).getByText('Só o miolo')).toBeInTheDocument()
   })
 
-  test('navegação com o item da rota atual marcado, e o avatar leva a Mais', () => {
+  test('menu de três itens; em Horários (que mora no Mais) o Mais fica marcado, e o avatar leva a Mais', () => {
     ver()
     const navs = screen.getAllByRole('navigation', { name: 'Principal' })
     expect(navs).toHaveLength(2)
     for (const nav of navs) {
-      expect(within(nav).getByRole('link', { name: 'Horários' })).toHaveAttribute('aria-current', 'page')
+      expect(within(nav).getAllByRole('link').map((l) => l.textContent)).toEqual(['Início', 'Loja', 'Mais'])
+      expect(within(nav).getByRole('link', { name: 'Mais' })).toHaveAttribute('aria-current', 'page')
       expect(within(nav).getByRole('link', { name: 'Início' })).not.toHaveAttribute('aria-current')
-      expect(within(nav).getByRole('link', { name: 'Pets' })).toHaveAttribute('href', '/loja-a/pets')
+      expect(within(nav).getByRole('link', { name: 'Loja' })).toHaveAttribute('href', '/loja-a/loja')
     }
     expect(screen.getByRole('link', { name: 'Mais opções e Minha conta' })).toHaveAttribute('href', '/loja-a/mais')
   })
 
-  test('sem nicho pet não há Pets', () => {
-    ver({ pets: false })
-    expect(screen.queryByRole('link', { name: 'Pets' })).toBeNull()
+  test('sem o módulo Loja não há o item Loja', () => {
+    ver({ shop: false })
+    expect(screen.queryByRole('link', { name: 'Loja' })).toBeNull()
+  })
+
+  test('a tela de sucesso do agendamento mostra a navegação da base', () => {
+    ver({ path: '/loja-a/agendar/feito/abc' })
+    expect(screen.getAllByRole('navigation', { name: 'Principal' })).toHaveLength(2)
+    expect(screen.getByRole('main')).not.toHaveClass('af-cl-main--immersive')
   })
 
   test('o nome da loja leva ao início', () => {
@@ -75,17 +82,44 @@ describe('ClienteShell (a moldura do layout)', () => {
     const { rerender } = ver({ path: '/loja-a/horarios' })
     const marca = screen.getByRole('link', { name: 'Focinho Feliz' })
     const nav = screen.getAllByRole('navigation', { name: 'Principal' })[0]
-    rota.path = '/loja-a/pets'
+    rota.path = '/loja-a/loja'
     rerender(
-      <ClienteShell store={loja} pets person={{ name: 'Marina Souza' }}>
-        <ClientePagina title="Pets">
+      <ClienteShell store={loja} shop person={{ name: 'Marina Souza' }}>
+        <ClientePagina title="Loja">
           <p>Outro</p>
         </ClientePagina>
       </ClienteShell>,
     )
     expect(screen.getByRole('link', { name: 'Focinho Feliz' })).toBe(marca)
     expect(screen.getAllByRole('navigation', { name: 'Principal' })[0]).toBe(nav)
-    expect(within(nav as HTMLElement).getByRole('link', { name: 'Pets' })).toHaveAttribute('aria-current', 'page')
+    expect(within(nav as HTMLElement).getByRole('link', { name: 'Loja' })).toHaveAttribute('aria-current', 'page')
+  })
+})
+
+describe('ClienteForaDaMoldura (a página pública)', () => {
+  beforeEach(() => rota.refresh.mockReset())
+
+  test('fora da moldura desenha a página e não pede nada', () => {
+    render(
+      <ClienteForaDaMoldura>
+        <main id="conteudo">Página da loja</main>
+      </ClienteForaDaMoldura>,
+    )
+    expect(screen.getByText('Página da loja')).toBeInTheDocument()
+    expect(rota.refresh).not.toHaveBeenCalled()
+  })
+
+  test('caída dentro da moldura (cliente desativado no meio do uso): não desenha um segundo main e pede a página de novo', () => {
+    render(
+      <ClienteShell store={loja} shop person={{ name: 'Marina Souza' }}>
+        <ClienteForaDaMoldura>
+          <main id="conteudo">Página da loja</main>
+        </ClienteForaDaMoldura>
+      </ClienteShell>,
+    )
+    expect(screen.queryByText('Página da loja')).toBeNull()
+    expect(screen.getAllByRole('main')).toHaveLength(1)
+    expect(rota.refresh).toHaveBeenCalledTimes(1)
   })
 })
 

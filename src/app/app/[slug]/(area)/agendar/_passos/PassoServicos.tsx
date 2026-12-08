@@ -1,11 +1,13 @@
-import { ChoiceCard } from '@/ui/components'
-import { ServiceIcon } from '@/ui/service-icon'
+import { ChoiceCard, ServiceArt } from '@/ui/components'
 import { formatMoney } from '@/ui/format'
 import type { Pedido } from '../../../_lib/consulta'
 import type { ServicoDoPet } from '../consultas'
 import { ConsultaFalhou, ListaCarregando, Passo } from './Passo'
 
-/** Quais serviços? Preço e tempo do porte do pet; vários podem ser marcados e o total corre no pé. */
+/**
+ * Quais serviços? Os mesmos cartões do Início (a capa com o ícone na cor da loja), com preço e tempo do porte do pet; vários
+ * podem ser marcados e o total corre no pé.
+ */
 export function PassoServicos({
   pedido,
   tentar,
@@ -31,7 +33,7 @@ export function PassoServicos({
           {petRotulo ? `Nenhum serviço para ${petRotulo} agora. Fale com a loja.` : 'Nenhum serviço agora. Fale com a loja.'}
         </p>
       ) : (
-        <div className="af-cl-choices" role="group" aria-label="Serviços">
+        <div className="af-cl-choices af-cl-choices--svc" role="group" aria-label="Serviços">
           {pedido.servicos.map((s) => (
             <ChoiceCard
               key={s.id}
@@ -51,7 +53,8 @@ export function PassoServicos({
               }
               disabled={s.locked}
               disabledReason="Só para quem é do Clube"
-              media={<ServiceIcon name={s.icon} size={24} />}
+              media={<ServiceArt icon={s.icon} size="sm" />}
+              className="af-cl-choice--svc"
             />
           ))}
         </div>

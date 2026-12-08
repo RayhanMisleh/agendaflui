@@ -11,4 +11,6 @@ export { ClientePagina, ClienteShell, FeitoCom, LojaMarca, SITE_AGENDA_FLUI } fr
 export { ClienteSkeleton } from './ClienteSkeleton'
 export type { ClienteSkeletonVariant } from './ClienteSkeleton'
 export { clienteImersivo, clienteNav, maisItems } from './cliente-nav'
+export type { MaisItem } from './cliente-nav'
+export { ClienteForaDaMoldura } from './ClienteForaDaMoldura'
 export { EntryBody, EntryBodySkeleton, EntryFrame } from './EntryScreen'

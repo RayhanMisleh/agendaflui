@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { fluxoReducer, iniciarFluxo, novaChave, podeAvancar, type FluxoAcao, type FluxoEstado } from '@/app/app/[slug]/(area)/agendar/fluxo'
+import { filtrarPedidos, fluxoReducer, iniciarFluxo, novaChave, podeAvancar, type FluxoAcao, type FluxoEstado } from '@/app/app/[slug]/(area)/agendar/fluxo'
 
 const um = [{ id: 'thor', bookable: true }]
 const dois = [
@@ -117,6 +117,105 @@ describe('fluxoReducer', () => {
     expect(rodar(s, { type: 'voltar' }).passo).toBe('servicos')
     // mudar o serviço traz o passo de volta
     expect(rodar(s, { type: 'servico', serviceId: 'tosa' }).passos).toContain('profissional')
+  })
+})
+
+describe('agendar começando pelo serviço (cartão do Início)', () => {
+  const banhoPedido = [{ id: 'banho', name: 'Banho' }]
+  const doThor = [
+    { id: 'banho', locked: false },
+    { id: 'tosa', locked: false },
+  ]
+
+  test('0 pets (loja sem nicho) ou 1 pet: o serviço já vem marcado e o fluxo abre no profissional', () => {
+    const semNicho = iniciarFluxo({ key: 'k', modo: 'novo', pets: [], serviceIds: ['banho'] })
+    expect(semNicho).toMatchObject({ passo: 'profissional', serviceIds: ['banho'], pedidos: [] })
+    expect(novo({ serviceIds: ['banho'] })).toMatchObject({ passo: 'profissional', petId: 'thor', serviceIds: ['banho'] })
+    // um só profissional faz: direto ao horário
+    expect(novo({ serviceIds: ['banho'], singleProfessional: true, professionalId: 'ana' }).passo).toBe('horario')
+  })
+
+  test('1 pet com serviço que não é para ele: o aviso do servidor aparece e o fluxo abre nos serviços', () => {
+    const s = novo({ serviceIds: [], aviso: 'Tosa não é oferecido para Thor.' })
+    expect(s).toMatchObject({ passo: 'servicos', avisoFluxo: 'Tosa não é oferecido para Thor.' })
+    // o aviso some quando a pessoa mexe nos serviços
+    expect(rodar(s, { type: 'servico', serviceId: 'banho' }).avisoFluxo).toBeNull()
+  })
+
+  test('2+ pets: abre no pet, guardando o serviço; escolhido o pet e conferido, Continuar pula a lista de serviços', () => {
+    const s = novo({ pets: dois, pedidos: banhoPedido })
+    expect(s).toMatchObject({ passo: 'pet', serviceIds: [], pedidos: banhoPedido, pedidosDoPet: null })
+    const escolhido = rodar(s, { type: 'pet', petId: 'mel' }, { type: 'ofertados', petId: 'mel', petName: 'Mel', servicos: doThor })
+    expect(escolhido).toMatchObject({ passo: 'pet', petId: 'mel', serviceIds: ['banho'], pedidosDoPet: 'mel', avisoFluxo: null })
+    const depois = rodar(escolhido, { type: 'avancar' })
+    expect(depois).toMatchObject({ passo: 'profissional', direction: 1 })
+    // voltar passa pela lista de serviços, com o pedido marcado
+    expect(rodar(depois, { type: 'voltar' })).toMatchObject({ passo: 'servicos', serviceIds: ['banho'] })
+  })
+
+  test('serviço que não é oferecido ao pet escolhido cai com aviso e o fluxo para nos serviços', () => {
+    const s = rodar(
+      novo({ pets: dois, pedidos: banhoPedido }),
+      { type: 'pet', petId: 'mel' },
+      { type: 'ofertados', petId: 'mel', petName: 'Mel', servicos: [{ id: 'tosa', locked: false }] },
+    )
+    expect(s).toMatchObject({ serviceIds: [], avisoFluxo: 'Banho não é oferecido para Mel.' })
+    // Continuar leva à lista de serviços do pet, e o aviso segue à vista lá
+    expect(rodar(s, { type: 'avancar' })).toMatchObject({ passo: 'servicos', avisoFluxo: 'Banho não é oferecido para Mel.' })
+    // trocar de pet tira o aviso até a lista do novo pet chegar
+    expect(rodar(s, { type: 'pet', petId: 'thor' })).toMatchObject({ petId: 'thor', avisoFluxo: null, pedidosDoPet: null })
+  })
+
+  test('trocar de pet reaplica o pedido ao novo pet; mexer nos serviços descarta o pedido', () => {
+    const base = rodar(novo({ pets: dois, pedidos: banhoPedido }), { type: 'pet', petId: 'mel' }, { type: 'ofertados', petId: 'mel', petName: 'Mel', servicos: [] })
+    const outro = rodar(base, { type: 'pet', petId: 'thor' }, { type: 'ofertados', petId: 'thor', petName: 'Thor', servicos: doThor })
+    expect(outro).toMatchObject({ petId: 'thor', serviceIds: ['banho'], avisoFluxo: null })
+    const mexeu = rodar(outro, { type: 'servico', serviceId: 'tosa' })
+    expect(mexeu.pedidos).toEqual([])
+    // uma lista que chega atrasada não refaz a escolha
+    expect(rodar(mexeu, { type: 'ofertados', petId: 'thor', petName: 'Thor', servicos: doThor }).serviceIds).toEqual(['banho', 'tosa'])
+  })
+
+  test('lista de outro pet (resposta atrasada) é ignorada', () => {
+    const s = rodar(novo({ pets: dois, pedidos: banhoPedido }), { type: 'pet', petId: 'thor' })
+    expect(rodar(s, { type: 'ofertados', petId: 'mel', petName: 'Mel', servicos: doThor })).toBe(s)
+  })
+
+  test('lista que chega depois do Continuar: o pedido é marcado no passo de serviços', () => {
+    const s = rodar(novo({ pets: dois, pedidos: banhoPedido }), { type: 'pet', petId: 'thor' }, { type: 'avancar' })
+    expect(s.passo).toBe('servicos')
+    expect(rodar(s, { type: 'ofertados', petId: 'thor', petName: 'Thor', servicos: doThor })).toMatchObject({ passo: 'servicos', serviceIds: ['banho'] })
+  })
+
+  test('com o pet já escolhido pela URL o pedido não fica guardado (o servidor já filtrou)', () => {
+    expect(novo({ pets: dois, petId: 'thor', serviceIds: ['banho'], pedidos: banhoPedido }).pedidos).toEqual([])
+  })
+
+  test('filtrarPedidos: oferecidos ficam; os outros caem com aviso, inclusive os do Clube', () => {
+    const pedidos = [
+      { id: 'banho', name: 'Banho' },
+      { id: 'tosa', name: 'Tosa' },
+      { id: 'hidra', name: 'Hidratação' },
+      { id: 'spa', name: 'Spa' },
+    ]
+    expect(filtrarPedidos(pedidos.slice(0, 1), doThor, 'Thor')).toEqual({ ids: ['banho'], aviso: null })
+    expect(filtrarPedidos(pedidos, [...doThor, { id: 'spa', locked: true }], 'Thor')).toEqual({
+      ids: ['banho', 'tosa'],
+      aviso: 'Hidratação não é oferecido para Thor. Spa é só para quem é do Clube.',
+    })
+    expect(filtrarPedidos(pedidos.slice(1, 3), [], 'Mel').aviso).toBe('Tosa e Hidratação não são oferecidos para Mel.')
+    expect(filtrarPedidos(pedidos.slice(0, 3), [], null).aviso).toBe('Banho, Tosa e Hidratação não são oferecidos.')
+  })
+})
+
+describe('remarcar com o profissional que saiu', () => {
+  test('volta ao passo do profissional, limpa a escolha e explica', () => {
+    const s = iniciarFluxo({ key: 'k', modo: 'remarcar', pets: [], petId: 'thor', serviceIds: ['banho'], professionalId: 'ana' })
+    expect(s.passo).toBe('horario')
+    const n = rodar(s, { type: 'profissionalSaiu', message: 'Ana não atende mais este serviço. Escolha outro profissional.' })
+    expect(n).toMatchObject({ passo: 'profissional', direction: -1, professionalId: null, professionalChosen: false, avisoFluxo: 'Ana não atende mais este serviço. Escolha outro profissional.' })
+    expect(podeAvancar(n)).toBe(false)
+    expect(rodar(n, { type: 'profissional', id: 'bia' }, { type: 'avancar' })).toMatchObject({ passo: 'horario', professionalId: 'bia', avisoFluxo: null })
   })
 })
 

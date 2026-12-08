@@ -43,6 +43,24 @@ describe('getCustomerHome', () => {
     expect(await getCustomerHome(s.ctx)).toMatchObject({ banners: [], points: 120 })
   })
 
+  test('prêmios: vazio com Fidelidade desligada; ligada, só a vitrine, os que o saldo paga primeiro e depois do mais barato', async () => {
+    const s = await cena()
+    const premio = (name: string, costPoints: number, displayOrder: number, o: { stock?: number | null; active?: boolean } = {}) =>
+      prisma.prize.create({ data: { businessId: s.b.id, name, costPoints, displayOrder, stock: o.stock ?? null, active: o.active ?? true } })
+    await premio('Caneca', 300, 1)
+    await premio('Laço', 50, 2, { stock: 2 })
+    await premio('Banho grátis', 100, 3)
+    await premio('Mochila', 200, 4)
+    await premio('Inativo', 10, 5, { active: false })
+    await premio('Esgotado', 10, 6, { stock: 0 })
+    expect((await getCustomerHome(s.ctx)).prizes).toEqual([])
+    await prisma.businessModules.update({ where: { businessId: s.b.id }, data: { loyalty: true } })
+    await lancar(s.b.id, s.cliente.id, 120)
+    const { prizes } = await getCustomerHome(s.ctx)
+    expect(prizes.map((p) => p.name)).toEqual(['Laço', 'Banho grátis', 'Mochila', 'Caneca'])
+    expect(prizes[0]).toMatchObject({ costPoints: 50, stock: 2, imageUrl: null })
+  })
+
   test('ator guest → forbidden', async () => {
     const s = await cena()
     const guest = await makeCtx(s.b, { actor: { kind: 'guest' } })

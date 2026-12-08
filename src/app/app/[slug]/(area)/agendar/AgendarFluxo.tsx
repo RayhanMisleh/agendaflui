@@ -1,13 +1,13 @@
 'use client'
 import { useCallback, useEffect, useMemo, useReducer } from 'react'
 import Link from 'next/link'
-import { ChevronLeft } from 'lucide-react'
+import { ChevronLeft, Info } from 'lucide-react'
 import { Button, ProgressBar, StepStage } from '@/ui/components'
 import { formatDuration, formatLongDate, formatMoney } from '@/ui/format'
 import type { EstadoCliente } from '../../_lib/estado'
 import { marcarHorario, remarcarHorario } from './actions'
 import { profissionaisPara, semanasLivres, servicosDoPet } from './consultas'
-import { fluxoReducer, iniciarFluxo, novaChave, type Sugestao } from './fluxo'
+import { fluxoReducer, iniciarFluxo, novaChave, type ServicoPedido, type Sugestao } from './fluxo'
 import { PassoConfirmar } from './_passos/PassoConfirmar'
 import { PassoHorario } from './_passos/PassoHorario'
 import { PassoPet } from './_passos/PassoPet'
@@ -24,7 +24,16 @@ export type AgendarFluxoProps = {
   today: string
   pets: PetDoFluxo[]
   modo: 'novo' | 'remarcar'
-  inicial?: { petId?: string | null; serviceIds?: string[]; professionalId?: string | null; singleProfessional?: boolean }
+  inicial?: {
+    petId?: string | null
+    serviceIds?: string[]
+    professionalId?: string | null
+    singleProfessional?: boolean
+    /** Serviços pedidos à espera do pet (2+ pets): aplicados quando o pet é escolhido. */
+    pedidos?: ServicoPedido[]
+    /** Aviso do servidor sobre o que caiu da pré-seleção. */
+    aviso?: string | null
+  }
   remarcacao?: RemarcacaoDoFluxo
   /** Para teste: troca as consultas ao servidor. */
   consultas?: Consultas
@@ -73,6 +82,27 @@ export function AgendarFluxo(p: AgendarFluxoProps) {
   const profissionais = useConsulta(idsChave === '' ? null : buscarProfissionais)
 
   const catalogo = servicos.pedido?.ok ? servicos.pedido.servicos : []
+
+  // Serviço pedido pelo Início antes do pet: chegada a lista do pet escolhido, ficam só os que valem para ele (com aviso).
+  const petEscolhido = s.petId
+  const nomeDoPet = pet?.name ?? ''
+  const pendentes = s.pedidos.length > 0 && petEscolhido !== null && s.pedidosDoPet !== petEscolhido
+  const listaDoPet = servicos.pedido?.ok ? servicos.pedido.servicos : null
+  useEffect(() => {
+    if (!pendentes || petEscolhido === null || listaDoPet === null) return
+    dispatch({ type: 'ofertados', petId: petEscolhido, petName: nomeDoPet, servicos: listaDoPet.map((x) => ({ id: x.id, locked: x.locked })) })
+  }, [pendentes, petEscolhido, nomeDoPet, listaDoPet])
+
+  // O profissional já escolhido não faz mais estes serviços (remarcar com quem saiu da loja ou deixou o serviço): a grade de
+  // horários falharia sempre; o fluxo volta ao passo do profissional e diz por quê.
+  const listaDeProfissionais = profissionais.pedido?.ok ? profissionais.pedido.profissionais : null
+  const profissionalAtual = s.professionalChosen ? s.professionalId : null
+  const saiu = listaDeProfissionais !== null && profissionalAtual !== null && !listaDeProfissionais.some((x) => x.id === profissionalAtual)
+  const nomeDeQuemSaiu = remarcando && p.remarcacao?.professionalId === profissionalAtual ? p.remarcacao.professionalName : null
+  useEffect(() => {
+    if (!saiu) return
+    dispatch({ type: 'profissionalSaiu', message: `${nomeDeQuemSaiu ?? 'Este profissional'} não atende mais ${s.serviceIds.length === 1 ? 'este serviço' : 'estes serviços'}. Escolha outro profissional.` })
+  }, [saiu, nomeDeQuemSaiu, s.serviceIds.length])
   const escolhidos = remarcando && p.remarcacao ? p.remarcacao.services : s.serviceIds.flatMap((id) => catalogo.filter((c) => c.id === id).map((c) => ({ name: c.name, priceCents: c.priceCents })))
   const totalCents = remarcando && p.remarcacao ? p.remarcacao.totalCents : s.serviceIds.length > 0 && escolhidos.length === s.serviceIds.length ? escolhidos.reduce((t, x) => t + x.priceCents, 0) : null
   const minutos = s.serviceIds.reduce((t, id) => t + (catalogo.find((c) => c.id === id)?.durationMin ?? 0), 0)
@@ -137,6 +167,12 @@ export function AgendarFluxo(p: AgendarFluxoProps) {
         )}
         <ProgressBar value={s.passos.indexOf(s.passo) + 1} max={s.passos.length} label={remarcando ? 'Progresso da remarcação' : 'Progresso do agendamento'} />
       </div>
+      {s.avisoFluxo && s.passo !== 'confirmar' ? (
+        <p className="af-cl-flow__aviso" role="status">
+          <Info size={16} aria-hidden="true" />
+          <span>{s.avisoFluxo}</span>
+        </p>
+      ) : null}
       <StepStage stepKey={s.passo} direction={s.direction}>
         {s.passo === 'pet' ? <PassoPet slug={p.slug} pets={p.pets} petId={s.petId} onEscolher={(id) => dispatch({ type: 'pet', petId: id })} /> : null}
         {s.passo === 'servicos' ? (
