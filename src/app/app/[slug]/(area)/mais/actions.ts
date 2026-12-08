@@ -1,6 +1,6 @@
 'use server'
 import { redirect } from 'next/navigation'
-import { erroDeCampo, feito, ler } from '@/app/_lib/campos'
+import { erroDeCampo, feito, ler, type Campos } from '@/app/_lib/campos'
 import type { FormState } from '@/app/_lib/form-state'
 import { AuthError } from '@/server/auth/actor'
 import { APP_COOKIE, clearSessionCookie, readCookie, requireCustomer } from '@/server/auth/guards'
@@ -28,7 +28,7 @@ export const salvarAvisos = clienteAction(
 
 export const excluirConta = clienteAction(
   // A tela mostra só um dos dois campos (senha, ou "excluir" para quem entra pelo Google): o erro vai no que ela mostra.
-  (fd) => ({ ...ler(fd, ['password', 'confirm']), campo: fd.has('password') ? 'password' : 'confirm' }),
+  (fd): Campos => ({ ...ler(fd, ['password', 'confirm']), campo: fd.has('password') ? 'password' : 'confirm' }),
   async (v, c) => {
     const token = (await readCookie(APP_COOKIE)) ?? ''
     if ((c.password ?? '') === '' && (c.confirm ?? '').trim() === '') throw erroDeCampo(c.campo ?? 'confirm', c.campo === 'password' ? 'Digite sua senha para excluir.' : 'Confirme para excluir.')
