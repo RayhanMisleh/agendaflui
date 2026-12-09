@@ -200,6 +200,64 @@ describe('reconciliação', () => {
   })
 })
 
+describe('a agenda "Agenda Flui"', () => {
+  test('primeiro envio cria a agenda uma vez e grava o id; o segundo reaproveita', async () => {
+    const s = await montar()
+    const a = await marcar(s, hora(10))
+    await rodar()
+    const id = (await prisma.user.findUniqueOrThrow({ where: { id: s.pessoa.id } })).googleCalendarId
+    expect(id).not.toBeNull()
+    expect(google.calendarIds('g-ana')).toEqual([id])
+    expect(chamadas('createCalendar')).toHaveLength(1)
+    const b = await marcar(s, hora(13))
+    await rodar()
+    expect(chamadas('createCalendar')).toHaveLength(1)
+    expect(agenda().has(calendarEventId(a.id))).toBe(true)
+    expect(agenda().has(calendarEventId(b.id))).toBe(true)
+  })
+
+  test('várias linhas da mesma pessoa na rodada criam uma agenda só', async () => {
+    const s = await montar()
+    await marcar(s, hora(10))
+    await marcar(s, hora(13))
+    await rodar()
+    expect(chamadas('createCalendar')).toHaveLength(1)
+  })
+
+  test('agenda apagada no Google: cria outra, regrava o evento e reenfileira os futuros', async () => {
+    const s = await montar()
+    const a = await marcar(s, hora(10))
+    const b = await marcar(s, hora(13))
+    await rodar()
+    const antigo = (await prisma.user.findUniqueOrThrow({ where: { id: s.pessoa.id } })).googleCalendarId
+    google.deleteCalendar('g-ana')
+    const c = await marcar(s, hora(15))
+    await processCalendarSyncs({ now: addMinutes(AGORA, 1), limit: 1 })
+    const novo = (await prisma.user.findUniqueOrThrow({ where: { id: s.pessoa.id } })).googleCalendarId
+    expect(novo).not.toBeNull()
+    expect(novo).not.toBe(antigo)
+    expect(google.calendarIds('g-ana')).toEqual([novo])
+    expect(agenda().size).toBe(1)
+    // Os outros horários futuros voltaram à fila e vão para a agenda nova.
+    expect(await linha(a.id)).toMatchObject({ generation: 2 })
+    expect(await linha(b.id)).toMatchObject({ generation: 2 })
+    await processCalendarSyncs({ now: addMinutes(AGORA, 2) })
+    for (const v of [a, b, c]) expect(agenda().has(calendarEventId(v.id))).toBe(true)
+    expect(chamadas('createCalendar')).toHaveLength(2)
+  })
+
+  test('apagar evento de quem não tem agenda: nada a apagar e a linha fica feita', async () => {
+    const s = await montar()
+    const v = await marcar(s, hora(10))
+    await prisma.calendarSync.update({ where: { appointmentId: v.id }, data: { placedUserId: s.pessoa.id } })
+    await cancelAppointment(s.gerente, v.id)
+    await rodar()
+    expect(chamadas('delete')).toHaveLength(0)
+    expect(chamadas('createCalendar')).toHaveLength(0)
+    expect(await linha(v.id)).toMatchObject({ placedUserId: null, attempts: 0, failedAt: null })
+  })
+})
+
 describe('falhas do Google', () => {
   test('503 três vezes: esperas de 1, 5 e 15 min; na 6ª falha para com failed_at; remarcar revive', async () => {
     const s = await montar()

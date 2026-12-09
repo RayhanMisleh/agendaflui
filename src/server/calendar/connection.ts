@@ -5,12 +5,12 @@ import { prisma } from '@/server/db/client'
 import type { Prisma } from '@/server/db/generated/client'
 import { DomainError } from '@/server/domain/errors'
 import { integrations } from '@/server/integrations'
-import { enqueueCalendarForCustomerAppointmentsRaw, enqueueCalendarForProfessionalsRaw } from './backfill'
+import { enqueueCalendarForUserRaw } from './backfill'
 import { openSealedCalendarToken, sealCalendarToken } from './token'
 
 /*
  * Ligar e desligar o Google Agenda de uma pessoa (equipe ou cliente). A ligação guarda o token de renovação selado; ligar
- * enfileira os agendamentos futuros dos profissionais ligados ao vínculo ativo dela e os horários em que ela é o cliente; desligar apaga a ligação e esquece onde cada evento
+ * enfileira os agendamentos futuros dos profissionais ligados ao vínculo ativo dela e os horários em que ela é o cliente (a agenda "Agenda Flui" é criada no Google dela pelo agendador, na primeira gravação); desligar apaga a ligação e esquece onde cada evento
  * estava (os eventos já enviados ficam na agenda dela). Revogar o token no Google é melhor esforço, depois do commit.
  */
 
@@ -55,22 +55,9 @@ export async function connectCalendar(i: { userId: string; googleSub: string; re
       create: { userId: i.userId, googleSub: i.googleSub, status: 'CONNECTED', refreshTokenEnc: selo, connectedAt: i.now },
       update: { googleSub: i.googleSub, status: 'CONNECTED', refreshTokenEnc: selo, connectedAt: i.now, revokedAt: null, lastSyncedAt: null },
     })
-    const ligados = await tx.professional.findMany({
-      where: { membership: { userId: i.userId, active: true } },
-      select: { id: true, businessId: true },
-      orderBy: { id: 'asc' },
-    })
-    let total = 0
-    for (const businessId of new Set(ligados.map((p) => p.businessId))) {
-      total += await enqueueCalendarForProfessionalsRaw(tx, {
-        businessId,
-        professionalIds: ligados.filter((p) => p.businessId === businessId).map((p) => p.id),
-        now: i.now,
-      })
-    }
-    // Os horários futuros em que a pessoa é o cliente (em qualquer loja) ganham a cópia dela.
-    total += await enqueueCalendarForCustomerAppointmentsRaw(tx, { userId: i.userId, now: i.now })
-    return total
+    // Os futuros dos profissionais dela e os horários em que ela é o cliente (em qualquer loja) ganham o evento.
+    await tx.user.update({ where: { id: i.userId }, data: { calendarAutoOff: false } })
+    return enqueueCalendarForUserRaw(tx, { userId: i.userId, now: i.now })
   })
   if (antigo !== selo) revokeSealedLater(i.userId, antigo)
   return { queued }
@@ -89,10 +76,11 @@ export async function disconnectCalendarIn(tx: Prisma.TransactionClient, userId:
   return atual.refreshTokenEnc
 }
 
-/** Desliga a agenda a pedido da pessoa; o token é revogado no Google depois do commit. */
+/** Desliga a agenda a pedido da pessoa (e o login com Google deixa de religá-la); o token é revogado no Google depois do commit. */
 export async function disconnectCalendar(userId: string): Promise<void> {
   const selo = await prisma.$transaction(async (tx) => {
     await lockUserAccess(tx, userId)
+    await tx.user.update({ where: { id: userId }, data: { calendarAutoOff: true } })
     return disconnectCalendarIn(tx, userId)
   })
   revokeSealedLater(userId, selo)

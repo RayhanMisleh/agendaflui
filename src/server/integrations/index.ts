@@ -95,10 +95,12 @@ export interface GoogleGateway {
   }): Promise<{ idToken: string; refreshToken: string | null; scope: string | null }>
   /** Um token de acesso novo a partir do de renovação. Token recusado (`invalid_grant`) é `IntegrationError('revoked')`. */
   refreshAccessToken(i: { clientId: string; clientSecret: string; refreshToken: string }): Promise<{ accessToken: string }>
-  /** Grava o evento na agenda principal (PUT pelo id; se não existe, cria com o mesmo id). Repetir é inofensivo. */
-  upsertEvent(i: { accessToken: string; event: CalendarEventBody }): Promise<void>
-  /** Apaga o evento; já apagado ou inexistente conta como feito. */
-  deleteEvent(i: { accessToken: string; eventId: string }): Promise<void>
+  /** Cria uma agenda secundária no Google da pessoa e devolve o id dela. */
+  createCalendar(i: { accessToken: string; summary: string; timeZone: string }): Promise<{ id: string }>
+  /** Grava o evento na agenda dada (PUT pelo id; se não existe, cria com o mesmo id). Agenda que sumiu é `IntegrationError('calendar_gone')`. Repetir é inofensivo. */
+  upsertEvent(i: { accessToken: string; calendarId: string; event: CalendarEventBody }): Promise<void>
+  /** Apaga o evento da agenda dada; já apagado, inexistente ou agenda sumida conta como feito. */
+  deleteEvent(i: { accessToken: string; calendarId: string; eventId: string }): Promise<void>
   /** Revoga o token no Google; falha é engolida (melhor esforço). */
   revokeToken(token: string): Promise<void>
   /** As chaves públicas do Google para conferir a assinatura do `id_token`. */

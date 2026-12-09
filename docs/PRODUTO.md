@@ -136,7 +136,10 @@ eventos na agenda Google do cliente (serviço, pet, loja, endereço, com quem e 
 remarcação e cancelamento. Nada é lido do Google. Liga quem é da equipe ou cliente de uma loja: o cliente pelo botão
 "Conectar Google Agenda" no horário (sucesso e detalhe), que volta para a mesma tela; qualquer um em Minha conta, onde também
 desliga. Com Google vinculado ao login, a agenda tem de ser desse Google; sem, vale qualquer Google com e-mail verificado que
-não seja o login de outra pessoa (a agenda não vincula o login). Não há mais arquivo `.ics`. Escopo `calendar.events`.
+não seja o login de outra pessoa (a agenda não vincula o login). Não há mais arquivo `.ics`. Os eventos vão para uma agenda
+própria, "Agenda Flui", criada no Google da pessoa (a agenda principal dela não é tocada); escopo `calendar.app.created`, que
+não é sensível. Entrar, cadastrar-se ou aceitar convite com Google já pede essa permissão e, se a pessoa a deu, liga a agenda
+sozinho; quem desliga a agenda em Minha conta não a tem religada pelo login.
 Detalhes técnicos em `docs/ARQUITETURA.md`.
 
 ## Painel dev

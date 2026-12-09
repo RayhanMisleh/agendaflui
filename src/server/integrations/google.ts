@@ -9,7 +9,8 @@ const AUTORIZACAO = 'https://accounts.google.com/o/oauth2/v2/auth'
 const TOKEN = 'https://oauth2.googleapis.com/token'
 const REVOGAR = 'https://oauth2.googleapis.com/revoke'
 const CHAVES = 'https://www.googleapis.com/oauth2/v3/certs'
-const EVENTOS = 'https://www.googleapis.com/calendar/v3/calendars/primary/events'
+const AGENDAS = 'https://www.googleapis.com/calendar/v3/calendars'
+const eventosDe = (calendarId: string): string => `${AGENDAS}/${encodeURIComponent(calendarId)}/events`
 const TIMEOUT_MS = 8_000
 const SERVICO = 'O Google'
 
@@ -119,18 +120,33 @@ export function createGoogleGateway(o: { fetch?: typeof fetch; timeoutMs?: numbe
       if (typeof token !== 'string' || token === '') throw new IntegrationError('invalid_response', `${SERVICO} respondeu em um formato inesperado.`)
       return { accessToken: token }
     },
-    async upsertEvent({ accessToken, event }) {
-      const porId = `${EVENTOS}/${encodeURIComponent(event.id)}`
+    async createCalendar({ accessToken, summary, timeZone }) {
+      const res = await chamar(AGENDAS, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({ summary, timeZone }),
+      })
+      if (!res.ok) throw await erroDaAgenda(res)
+      const json = await readJson(res, SERVICO)
+      const id = typeof json === 'object' && json !== null && 'id' in json ? json.id : null
+      if (typeof id !== 'string' || id === '') throw new IntegrationError('invalid_response', `${SERVICO} respondeu em um formato inesperado.`)
+      return { id }
+    },
+    async upsertEvent({ accessToken, calendarId, event }) {
+      const eventos = eventosDe(calendarId)
+      const porId = `${eventos}/${encodeURIComponent(event.id)}`
       let res = await evento(accessToken, 'PUT', porId, event)
       if (res.status === 404) {
-        res = await evento(accessToken, 'POST', EVENTOS, event)
+        res = await evento(accessToken, 'POST', eventos, event)
+        // O POST não achar a agenda é a agenda ter sumido (a pessoa a apagou).
+        if (res.status === 404 || res.status === 410) throw new IntegrationError('calendar_gone', `${SERVICO} não achou a agenda.`)
         // Outro envio criou o mesmo id agora mesmo: atualiza pelo id, uma vez.
         if (res.status === 409) res = await evento(accessToken, 'PUT', porId, event)
       }
       if (!res.ok) throw await erroDaAgenda(res)
     },
-    async deleteEvent({ accessToken, eventId }) {
-      const res = await chamar(`${EVENTOS}/${encodeURIComponent(eventId)}`, { method: 'DELETE', headers: { authorization: `Bearer ${accessToken}` } })
+    async deleteEvent({ accessToken, calendarId, eventId }) {
+      const res = await chamar(`${eventosDe(calendarId)}/${encodeURIComponent(eventId)}`, { method: 'DELETE', headers: { authorization: `Bearer ${accessToken}` } })
       if (res.ok || res.status === 404 || res.status === 410) return
       throw await erroDaAgenda(res)
     },

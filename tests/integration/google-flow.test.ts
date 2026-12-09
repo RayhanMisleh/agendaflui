@@ -3,6 +3,7 @@ import { SignJWT } from 'jose'
 import { createHash, hkdfSync } from 'node:crypto'
 import { GOOGLE_FLOW_COOKIE, googleRedirectUri, readGoogleFlow, startGoogleFlow } from '@/server/auth/google/flow'
 import type { GoogleIntent } from '@/server/auth/google/flow'
+import { CALENDAR_SCOPE } from '@/server/calendar/event'
 import { saveGoogleSettings } from '@/server/domain/platform/google-settings'
 import { env } from '@/server/env'
 import { resetDb } from '../setup/db'
@@ -48,7 +49,9 @@ describe('startGoogleFlow', () => {
     expect(p.get('client_id')).toBe(ID)
     expect(p.get('redirect_uri')).toBe(googleRedirectUri())
     expect(googleRedirectUri()).toBe(`http://${env.APP_HOST}/google/retorno`)
-    expect(p.get('scope')).toBe('openid email profile')
+    expect(p.get('scope')).toBe(`openid email profile ${CALENDAR_SCOPE}`)
+    expect(p.get('access_type')).toBe('offline')
+    expect(p.get('include_granted_scopes')).toBe('true')
     expect(p.get('code_challenge_method')).toBe('S256')
     expect(p.get('prompt')).toBe('select_account')
     const fluxo = await readGoogleFlow(r?.cookie, NOW)

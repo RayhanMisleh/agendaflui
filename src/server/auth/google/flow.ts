@@ -19,7 +19,7 @@ import { googleClient } from './config'
 export const GOOGLE_FLOW_COOKIE = 'af_google'
 export const FLOW_TTL_SEC = 600
 
-/** `calendar` liga o Google Agenda (escopo `calendar.events`, acesso offline) para a pessoa da sessão. Intenção desconhecida não passa. */
+/** `calendar` liga o Google Agenda (escopo `calendar.app.created`, acesso offline) para a pessoa da sessão. Intenção desconhecida não passa. */
 export type GoogleIntent =
   | { kind: 'sign_in' }
   /** `back`: caminho da própria loja para onde seguir depois de entrar (já validado por `safeReturnPath`; inválido = ausente). */
@@ -92,16 +92,20 @@ export async function startGoogleFlow(
   p.set('response_type', 'code')
   p.set('client_id', client.clientId)
   p.set('redirect_uri', googleRedirectUri())
-  const agenda = flow.intent.kind === 'calendar'
-  p.set('scope', agenda ? `openid email ${CALENDAR_SCOPE}` : 'openid email profile')
+  // Entrar, cadastrar e aceitar convite já pedem a agenda (escopo não sensível), com acesso offline; vincular não pede.
+  const kind = flow.intent.kind
+  const comAgenda = kind !== 'link'
+  p.set('scope', kind === 'calendar' ? `openid email ${CALENDAR_SCOPE}` : comAgenda ? `openid email profile ${CALENDAR_SCOPE}` : 'openid email profile')
   p.set('state', flow.state)
   p.set('nonce', flow.nonce)
   p.set('code_challenge', createHash('sha256').update(flow.verifier).digest('base64url'))
   p.set('code_challenge_method', 'S256')
-  if (agenda) {
-    // Autorização incremental com acesso offline; `consent` faz o Google devolver sempre o token de renovação.
+  if (comAgenda) {
     p.set('access_type', 'offline')
     p.set('include_granted_scopes', 'true')
+  }
+  if (kind === 'calendar') {
+    // `consent` faz o Google devolver sempre o token de renovação.
     p.set('prompt', 'consent')
     if (o.loginHint !== undefined && o.loginHint !== '') p.set('login_hint', o.loginHint)
   } else {

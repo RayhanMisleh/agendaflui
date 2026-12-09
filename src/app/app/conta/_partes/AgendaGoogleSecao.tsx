@@ -15,7 +15,7 @@ type Props = {
 }
 
 /**
- * "Google Agenda": os horários da pessoa (os que ela atende e os que ela marcou como cliente) na agenda principal do Google dela
+ * "Google Agenda": os horários da pessoa (os que ela atende e os que ela marcou como cliente) na agenda "Agenda Flui" que o app cria no Google dela
  * (só enviar). Ligada, desligada ou recusada pelo Google.
  */
 export function AgendaGoogleSecao({ state, available, syncedLabel, aviso }: Props) {
@@ -34,7 +34,7 @@ export function AgendaGoogleSecao({ state, available, syncedLabel, aviso }: Prop
       {state === 'on' ? (
         <>
           <p className="af-conta__muted">{syncedLabel ? `Atualizada em ${syncedLabel}.` : 'Enviando seus horários…'}</p>
-          <p className="af-conta__muted">Remarcações e cancelamentos acompanham a sua agenda do Google.</p>
+          <p className="af-conta__muted">Seus horários estão na agenda “Agenda Flui” do seu Google Agenda e acompanham remarcações e cancelamentos.</p>
           <div className="af-conta__actions">
             <Button variant="secondary" onClick={() => setAberto(true)}>
               Desligar
@@ -44,7 +44,7 @@ export function AgendaGoogleSecao({ state, available, syncedLabel, aviso }: Prop
             open={aberto}
             onClose={() => setAberto(false)}
             title="Desligar a agenda?"
-            description="Os eventos já enviados ficam na sua agenda do Google."
+            description="Os eventos já enviados ficam na agenda “Agenda Flui” do seu Google."
             action={desligarAgenda}
             initialState={ESTADO_CONTA}
             confirmLabel="Desligar"
@@ -57,7 +57,7 @@ export function AgendaGoogleSecao({ state, available, syncedLabel, aviso }: Prop
         </>
       ) : (
         <>
-          <p className="af-conta__muted">Seus horários aparecem na agenda principal do seu Google e acompanham remarcações e cancelamentos.</p>
+          <p className="af-conta__muted">Seus horários aparecem numa agenda “Agenda Flui” no seu Google Agenda e acompanham remarcações e cancelamentos.</p>
           {!available ? (
             <p className="af-conta__muted">A agenda do Google não está disponível agora.</p>
           ) : (

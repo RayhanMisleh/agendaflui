@@ -27,6 +27,28 @@ export async function enqueueCalendarForProfessionalsRaw(
 }
 
 /**
+ * Enfileira os agendamentos futuros de uma pessoa nas duas pontas: os dos profissionais ligados ao vínculo ativo dela e os
+ * horários em que ela é o cliente (em qualquer loja). Roda dentro da transação de quem liga a agenda ou a recria.
+ */
+export async function enqueueCalendarForUserRaw(tx: Prisma.TransactionClient, i: { userId: string; now: Date }): Promise<number> {
+  const ligados = await tx.professional.findMany({
+    where: { membership: { userId: i.userId, active: true } },
+    select: { id: true, businessId: true },
+    orderBy: { id: 'asc' },
+  })
+  let total = 0
+  for (const businessId of new Set(ligados.map((p) => p.businessId))) {
+    total += await enqueueCalendarForProfessionalsRaw(tx, {
+      businessId,
+      professionalIds: ligados.filter((p) => p.businessId === businessId).map((p) => p.id),
+      now: i.now,
+    })
+  }
+  total += await enqueueCalendarForCustomerAppointmentsRaw(tx, i)
+  return total
+}
+
+/**
  * Reenfileira, com o cliente cru, os agendamentos futuros que já estão numa agenda do Google e pertencem às cópias de cliente
  * de uma pessoa (nome mudou: o evento mostra o nome). Trava as linhas em ordem de id. Devolve quantas linhas tocou.
  */

@@ -3,6 +3,7 @@ import { googleClient } from '@/server/auth/google/config'
 import { prisma } from '@/server/db/client'
 import { integrations, IntegrationError } from '@/server/integrations'
 import { addMinutes, localParts } from '@/server/time'
+import { enqueueCalendarForUserRaw } from './backfill'
 import { claimCalendarSyncs, type ClaimedSync } from './claim'
 import { buildCalendarEvent, buildCustomerCalendarEvent, calendarEventId, customerCalendarEventId, isCalendarVisible, petEventLabel, type CalendarEventBody } from './event'
 import { openCalendarToken } from './token'
@@ -27,7 +28,8 @@ export type CalendarRoundResult = { upserted: number; deleted: number; revoked: 
 
 /** O que se sabe do acesso de uma pessoa nesta rodada (nunca gravado: o token de acesso vive só aqui). */
 type Access =
-  | { kind: 'ok'; accessToken: string; sealed: string }
+  /** `calendarId`: a agenda "Agenda Flui" da pessoa, lida do banco uma vez por rodada (`undefined` = ainda não lida). */
+  | { kind: 'ok'; accessToken: string; sealed: string; calendarId?: string | null }
   | { kind: 'revoked' }
   | { kind: 'none' }
   | { kind: 'wait'; minutes: number }
@@ -141,6 +143,59 @@ async function withAccess(round: Round, userId: string, call: (accessToken: stri
   }
 }
 
+const CALENDAR_NAME = 'Agenda Flui'
+const CALENDAR_TIME_ZONE = 'America/Sao_Paulo'
+
+/** O id da agenda da pessoa (`null` = ainda não tem), lido do banco uma vez por rodada. */
+async function calendarIdOf(round: Round, userId: string): Promise<string | null> {
+  const access = round.access.get(userId)
+  if (access?.kind === 'ok' && access.calendarId !== undefined) return access.calendarId
+  const u = await prisma.user.findUnique({ where: { id: userId }, select: { googleCalendarId: true } })
+  const id = u?.googleCalendarId ?? null
+  if (access?.kind === 'ok') access.calendarId = id
+  return id
+}
+
+/** Garante a agenda: usa a guardada ou cria a "Agenda Flui" no Google dela e grava o id (sem sobrescrever o de outra rodada). */
+async function ensureCalendar(round: Round, userId: string, accessToken: string): Promise<string> {
+  const existente = await calendarIdOf(round, userId)
+  if (existente !== null) return existente
+  const { id } = await integrations().google.createCalendar({ accessToken, summary: CALENDAR_NAME, timeZone: CALENDAR_TIME_ZONE })
+  const gravou = await prisma.user.updateMany({ where: { id: userId, googleCalendarId: null }, data: { googleCalendarId: id } })
+  let final = id
+  if (gravou.count === 0) {
+    // Outra rodada gravou antes: vale a dela (a agenda criada aqui fica sobrando no Google).
+    const u = await prisma.user.findUnique({ where: { id: userId }, select: { googleCalendarId: true } })
+    final = u?.googleCalendarId ?? id
+  }
+  const access = round.access.get(userId)
+  if (access?.kind === 'ok') access.calendarId = final
+  return final
+}
+
+/** Grava o evento na agenda da pessoa. Agenda apagada no Google: esquece o id, cria outra, tenta de novo uma vez e reenfileira os futuros dela. */
+async function putEvent(round: Round, userId: string, accessToken: string, event: CalendarEventBody): Promise<void> {
+  const google = integrations().google
+  const calendarId = await ensureCalendar(round, userId, accessToken)
+  try {
+    await google.upsertEvent({ accessToken, calendarId, event })
+  } catch (err) {
+    if (!(err instanceof IntegrationError) || err.code !== 'calendar_gone') throw err
+    await prisma.user.updateMany({ where: { id: userId, googleCalendarId: calendarId }, data: { googleCalendarId: null } })
+    const access = round.access.get(userId)
+    if (access?.kind === 'ok') access.calendarId = null
+    const novo = await ensureCalendar(round, userId, accessToken)
+    await google.upsertEvent({ accessToken, calendarId: novo, event })
+    await prisma.$transaction((tx) => enqueueCalendarForUserRaw(tx, { userId, now: round.now }))
+  }
+}
+
+/** Apaga o evento da agenda da pessoa; sem agenda não há o que apagar. */
+async function removeEvent(round: Round, userId: string, accessToken: string, eventId: string): Promise<void> {
+  const calendarId = await calendarIdOf(round, userId)
+  if (calendarId !== null) await integrations().google.deleteEvent({ accessToken, calendarId, eventId })
+}
+
 /** Solta a reserva (e, se pedido, adia) sem contar tentativa. */
 async function release(line: ClaimedSync, nextAttemptAt: Date | null): Promise<void> {
   await prisma.calendarSync.updateMany({
@@ -224,25 +279,26 @@ async function reconcile(
   line: ClaimedSync,
   p: { placed: string | null; target: string | null; want: boolean; eventId: string; event: () => CalendarEventBody },
 ): Promise<{ placed: string | null } | null> {
-  const google = integrations().google
   const eventId = p.eventId
   let placed = p.placed
   // O evento mudou de dono ou não vale mais: sai da agenda de quem tinha (se ela ainda está ligada).
   if (placed !== null && (placed !== p.target || !p.want)) {
-    const step = await withAccess(round, placed, (accessToken) => google.deleteEvent({ accessToken, eventId }))
+    const antigo = placed
+    const step = await withAccess(round, antigo, (accessToken) => removeEvent(round, antigo, accessToken, eventId))
     if (await stopped(round, line, step)) return null
     if (step.kind === 'done') round.result.deleted += 1
     placed = null
   } else if (placed === null && !p.want && p.target !== null) {
     // Não se sabe onde o evento está (ligação desligada ou revogada no meio do caminho esquece o lugar): apaga na agenda atual.
     // O Google responde 404/410 se não há evento, e isso já conta como feito.
-    const step = await withAccess(round, p.target, (accessToken) => google.deleteEvent({ accessToken, eventId }))
+    const atual = p.target
+    const step = await withAccess(round, atual, (accessToken) => removeEvent(round, atual, accessToken, eventId))
     if (await stopped(round, line, step)) return null
   }
   if (p.want && p.target !== null) {
     const event = p.event()
     const target = p.target
-    const step = await withAccess(round, target, (accessToken) => google.upsertEvent({ accessToken, event }))
+    const step = await withAccess(round, target, (accessToken) => putEvent(round, target, accessToken, event))
     if (await stopped(round, line, step)) return null
     // Acesso retirado: nada a fazer agora e o evento (se havia) continua onde está.
     if (step.kind === 'done') {

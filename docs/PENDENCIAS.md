@@ -4,8 +4,7 @@ Só o que está aberto hoje. Tirar daqui o que for resolvido.
 
 ## Externas e decisões
 
-- Google: verificação da marca em andamento. O escopo `calendar.events` segue não verificado por decisão do dono (aviso de
-  app não verificado ao ligar a agenda, limite de 100 usuários). Ver `docs/PUBLICACAO.md`.
+- Google: verificação da marca em andamento. Ver `docs/PUBLICACAO.md`.
 - App nativo (repositório irmão `app/`): parado. Não funciona com este backend, que não tem mais rotas para ele.
 - Páginas `/privacidade` e `/termos` não existem no app (os nomes estão reservados).
 

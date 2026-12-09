@@ -222,6 +222,24 @@ function iguais(a: string, b: string): boolean {
   return x.length === y.length && timingSafeEqual(x, y)
 }
 
+/**
+ * Melhor esforço: o login com Google já liga a agenda se a pessoa deu a permissão, veio o token de renovação, ela não
+ * desligou a agenda à mão e não tem ligação ativa. Qualquer erro é engolido (só o nome vai ao log): o login nunca falha por isso.
+ */
+async function ligarAgendaNoLogin(i: { userId: string; googleSub: string; escopo: string | null; renovacao: string | null; now: Date }): Promise<void> {
+  try {
+    if (i.renovacao === null || i.escopo === null || !i.escopo.split(' ').includes(CALENDAR_SCOPE)) return
+    const [pessoa, ligacao] = await Promise.all([
+      prisma.user.findUnique({ where: { id: i.userId }, select: { calendarAutoOff: true } }),
+      prisma.calendarConnection.findUnique({ where: { userId: i.userId }, select: { status: true } }),
+    ])
+    if (pessoa === null || pessoa.calendarAutoOff || ligacao?.status === 'CONNECTED') return
+    await connectCalendar({ userId: i.userId, googleSub: i.googleSub, refreshToken: i.renovacao, now: i.now })
+  } catch (err) {
+    console.error(`[google] agenda não ligada no login: ${err instanceof Error ? err.name : 'desconhecido'}`)
+  }
+}
+
 export async function handleGoogleCallback(i: {
   code: string | null
   state: string | null
@@ -296,6 +314,9 @@ export async function handleGoogleCallback(i: {
     }
     const volta = flow.intent.back
     return { ok: true, session: null, redirectTo: volta === undefined ? '/conta?google=agenda_ligada#agenda' : comConsulta(volta, 'google=agenda_ligada') }
+  }
+  if (flow.intent.kind === 'sign_in' || flow.intent.kind === 'store_signup' || flow.intent.kind === 'invite') {
+    await ligarAgendaNoLogin({ userId: aplicado.userId, googleSub: identity.sub, escopo, renovacao, now: i.now })
   }
   if (flow.intent.kind === 'link') return { ok: true, session: null, redirectTo: '/conta?google=vinculado' }
   if (flow.intent.kind === 'store_signup' && store) {

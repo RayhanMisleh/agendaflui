@@ -84,7 +84,7 @@ export function isFakeMercadoPago(gw: MercadoPagoGateway): gw is FakeMercadoPago
   return 'registerPayment' in gw && typeof gw.registerPayment === 'function'
 }
 
-type FakeCalendarOp = 'refresh' | 'upsert' | 'delete'
+type FakeCalendarOp = 'refresh' | 'upsert' | 'delete' | 'createCalendar'
 type FakeCodeOptions = { scope?: string; refreshToken?: string | null }
 
 /** O Google falso: além do gateway, emite códigos e tokens assinados com uma chave RS256 própria e guarda as agendas. */
@@ -98,8 +98,12 @@ export type FakeGoogle = GoogleGateway & {
   sign(claims: Partial<GoogleIdClaims>): Promise<string>
   /** Um token de renovação novo (`rt-<sub>-<n>`), válido até o Google "revogar". */
   mintRefreshToken(sub: string): string
-  /** Os eventos vivos da agenda principal desta conta Google, por id. */
+  /** Os eventos vivos de todas as agendas desta conta Google, por id. */
   calendarOf(sub: string): ReadonlyMap<string, CalendarEventBody>
+  /** Os ids das agendas que esta conta Google tem (as criadas por `createCalendar`). */
+  calendarIds(sub: string): string[]
+  /** Simula a pessoa apagando a agenda no Google: some com ela e com os eventos. Sem `calendarId`, apaga todas as da conta. */
+  deleteCalendar(sub: string, calendarId?: string): void
   /** O Google passa a recusar todo token de renovação já emitido para esta conta (a pessoa tirou a permissão). */
   revokeAll(sub: string): void
   /** As próximas `times` chamadas da operação falham com o erro dado. */
@@ -133,7 +137,7 @@ export function fakeGoogleAuthority(): FakeGoogle {
     return (await conjunto)(header, token)
   }
   const codes = new Map<string, { claims: Partial<GoogleIdClaims>; scope: string; refreshToken: string | null }>()
-  const calendars = new Map<string, Map<string, CalendarEventBody>>()
+  const calendars = new Map<string, Map<string, Map<string, CalendarEventBody>>>()
   const calls: FakeGoogle['calls'] = []
   const failures = new Map<FakeCalendarOp, { code: IntegrationErrorCode; times: number }>()
   /** Tokens de renovação com número até aqui estão revogados, por conta. */
@@ -142,6 +146,7 @@ export function fakeGoogleAuthority(): FakeGoogle {
   const accessRevoked = new Set<string>()
   let seq = 0
   let tokenSeq = 0
+  let calendarSeq = 0
   const sign = async (claims: Partial<GoogleIdClaims>): Promise<string> => {
     const { privateKey } = await par
     const { exp, iat, iss, ...resto } = claims
@@ -169,9 +174,14 @@ export function fakeGoogleAuthority(): FakeGoogle {
       throw new IntegrationError(falha.code, 'O Google falhou (falso).')
     }
   }
-  const agenda = (sub: string): Map<string, CalendarEventBody> => {
+  const agendasDe = (sub: string): Map<string, Map<string, CalendarEventBody>> => {
     let a = calendars.get(sub)
     if (a === undefined) calendars.set(sub, (a = new Map()))
+    return a
+  }
+  const agenda = (sub: string, calendarId: string): Map<string, CalendarEventBody> => {
+    const a = agendasDe(sub).get(calendarId)
+    if (a === undefined) throw new IntegrationError('calendar_gone', 'O Google não achou a agenda (falso).')
     return a
   }
   const subDoAcesso = (accessToken: string): string => {
@@ -207,24 +217,38 @@ export function fakeGoogleAuthority(): FakeGoogle {
       accessRevoked.delete(lido.sub)
       return { accessToken: `at-${lido.sub}` }
     },
-    async upsertEvent({ accessToken, event }) {
+    async createCalendar({ accessToken }) {
+      const sub = subDoAcesso(accessToken)
+      enter('createCalendar', sub)
+      if (accessRevoked.has(sub)) throw new IntegrationError('revoked', 'O Google recusou o acesso (falso).')
+      calendarSeq += 1
+      const id = `fake-cal-${calendarSeq}@group.calendar.google.com`
+      agendasDe(sub).set(id, new Map())
+      return { id }
+    },
+    async upsertEvent({ accessToken, calendarId, event }) {
       const sub = subDoAcesso(accessToken)
       enter('upsert', sub, event.id)
       if (accessRevoked.has(sub)) throw new IntegrationError('revoked', 'O Google recusou o acesso (falso).')
-      agenda(sub).set(event.id, structuredClone(event))
+      agenda(sub, calendarId).set(event.id, structuredClone(event))
     },
-    async deleteEvent({ accessToken, eventId }) {
+    async deleteEvent({ accessToken, calendarId, eventId }) {
       const sub = subDoAcesso(accessToken)
       enter('delete', sub, eventId)
       if (accessRevoked.has(sub)) throw new IntegrationError('revoked', 'O Google recusou o acesso (falso).')
-      agenda(sub).delete(eventId)
+      agendasDe(sub).get(calendarId)?.delete(eventId)
     },
     async revokeToken(token) {
       const lido = readRefresh(token)
       calls.push({ op: 'revoke', sub: lido?.sub ?? '?' })
       revokedTokens.add(token)
     },
-    calendarOf: (sub) => agenda(sub),
+    calendarOf: (sub) => new Map([...agendasDe(sub).values()].flatMap((a) => [...a])),
+    calendarIds: (sub) => [...agendasDe(sub).keys()],
+    deleteCalendar(sub, calendarId) {
+      if (calendarId === undefined) agendasDe(sub).clear()
+      else agendasDe(sub).delete(calendarId)
+    },
     revokeAll(sub) {
       tokenSeq += 1
       revokedUpTo.set(sub, tokenSeq + 1000)

@@ -16,12 +16,12 @@ export function GoogleAgenda({ agenda, slug, volta, codigo }: { agenda: AgendaDo
       {agenda.state === 'on' ? (
         <p className="af-cl-gcal__on" role="status">
           <CalendarCheck size={18} aria-hidden="true" />
-          <span>Na sua Google Agenda. Se remarcar ou cancelar, ela muda sozinha.</span>
+          <span>Na agenda “Agenda Flui” do seu Google. Se remarcar ou cancelar, ela muda sozinha.</span>
         </p>
       ) : (
         <>
           <GoogleButton enabled fluxo="agenda" slug={slug} volta={volta} label={agenda.state === 'revoked' ? 'Conectar Google Agenda de novo' : 'Conectar Google Agenda'} />
-          <p className="af-cl-gcal__hint">Seus horários entram sozinhos na sua agenda e acompanham remarcações e cancelamentos.</p>
+          <p className="af-cl-gcal__hint">Seus horários entram sozinhos numa agenda “Agenda Flui” no seu Google e acompanham remarcações e cancelamentos.</p>
         </>
       )}
     </div>

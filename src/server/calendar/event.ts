@@ -7,7 +7,7 @@ import { fromIsoInstant, localParts } from '@/server/time'
  * determinístico (`af` + o id do agendamento sem hífens), então enviar duas vezes atualiza o mesmo evento em vez de duplicar.
  */
 
-export const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events'
+export const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.app.created'
 
 const TITLE_MAX = 200
 

@@ -49,7 +49,7 @@ test('Desligar pede confirmação antes de chamar a ação', () => {
   abrir({ state: 'on' })
   fireEvent.click(screen.getByRole('button', { name: 'Desligar' }))
   expect(screen.getByText('Desligar a agenda?')).toBeInTheDocument()
-  expect(screen.getByText('Os eventos já enviados ficam na sua agenda do Google.')).toBeInTheDocument()
+  expect(screen.getByText('Os eventos já enviados ficam na agenda “Agenda Flui” do seu Google.')).toBeInTheDocument()
   expect(acoes.desligarAgenda).not.toHaveBeenCalled()
 })
 

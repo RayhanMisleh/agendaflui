@@ -217,8 +217,14 @@ Cada agendamento tem uma linha em `calendar_syncs` com `generation` (sobe a cada
 estado atual e deixa o Google igual a ele: evento com id determinístico `af<uuid sem hífens>` (PUT e, se não existe, POST); cancelado
 e falta apagam. Cada linha tem dois lugares: o evento da equipe (`placed_user_id`, id `af…`) e a cópia do cliente
 (`customer_placed_user_id`, id `ac…`, na agenda do cliente com conta, ficha ativa e agenda ligada); os dois são reconciliados na
-mesma rodada e a linha só fecha quando ambos terminam. Ligar a agenda enfileira os futuros dos profissionais da pessoa e os
-horários em que ela é o cliente. Repetir é inofensivo; mudança durante o envio só sobe a geração e a linha volta na rodada seguinte. Falha do Google
+mesma rodada e a linha só fecha quando ambos terminam. Os eventos vão para uma agenda secundária "Agenda Flui" no Google da pessoa (escopo `calendar.app.created`): o agendador a cria
+na primeira gravação e guarda o id em `users.google_calendar_id` (sobrevive a desligar e religar; criar é protegido contra
+duas rodadas). Agenda apagada no Google (`IntegrationError('calendar_gone')`): o id é limpo, outra é criada, o evento é gravado
+de novo e os futuros da pessoa voltam à fila; apagar evento de quem não tem agenda é nada a fazer. Ligar a agenda enfileira os
+futuros dos profissionais da pessoa e os horários em que ela é o cliente (`enqueueCalendarForUserRaw`), e grava
+`users.calendar_auto_off = false`; desligar a pedido da pessoa grava `true`. O login com Google (entrar, cadastro pela loja,
+convite) pede o escopo da agenda com acesso offline e, no retorno, liga a agenda em melhor esforço (só se o escopo e o token
+vieram, a pessoa não tem `calendar_auto_off` nem ligação ativa); qualquer erro é engolido e o login nunca falha por isso. Repetir é inofensivo; mudança durante o envio só sobe a geração e a linha volta na rodada seguinte. Falha do Google
 espera 1, 5, 15, 60 e 240 min e na 6ª para (`failed_at`; uma mudança nova a revive); 429 espera 1 min sem contar; token recusado vira
 `REVOKED` em `calendar_connections`. O token de renovação fica selado por pessoa (`calendar/token.ts`, leitor restrito: só
 `src/server/calendar/**` o importa; ESLint e `tests/unit/calendar-token-imports.test.ts` conferem). Nenhuma trava nova: o

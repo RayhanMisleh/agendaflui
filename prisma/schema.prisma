@@ -482,23 +482,27 @@ model BusinessSettings {
 }
 
 model User {
-  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name            String
-  email           String    @unique
-  passwordHash    String?   @map("password_hash")
-  phone           String?
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name             String
+  email            String    @unique
+  passwordHash     String?   @map("password_hash")
+  phone            String?
   /// Quando o e-mail foi provado (convite, código, link de senha ou Google). Toda conta ativa tem.
-  emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz(3)
+  emailVerifiedAt  DateTime? @map("email_verified_at") @db.Timestamptz(3)
   /// Identidade fixa da conta Google (`sub`); único. Os três campos do Google vêm juntos (CHECK `users_google_together`, só no SQL).
-  googleSub       String?   @unique @map("google_sub")
-  googleEmail     String?   @map("google_email")
-  googleLinkedAt  DateTime? @map("google_linked_at") @db.Timestamptz(3)
+  googleSub        String?   @unique @map("google_sub")
+  googleEmail      String?   @map("google_email")
+  googleLinkedAt   DateTime? @map("google_linked_at") @db.Timestamptz(3)
   /// Nome sem acentos e em minúsculas, para a busca de donos na lista de contas.
-  searchName      String    @default("") @map("search_name")
-  avatarUploadId  String?   @map("avatar_upload_id") @db.Uuid
-  lastLoginAt     DateTime? @map("last_login_at") @db.Timestamptz(3)
-  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  searchName       String    @default("") @map("search_name")
+  avatarUploadId   String?   @map("avatar_upload_id") @db.Uuid
+  lastLoginAt      DateTime? @map("last_login_at") @db.Timestamptz(3)
+  /// A agenda "Agenda Flui" criada no Google da pessoa; fica na pessoa e sobrevive a desligar e religar (não duplica a agenda).
+  googleCalendarId String?   @map("google_calendar_id")
+  /// A pessoa desligou a agenda à mão: o login com Google não a religa sozinho.
+  calendarAutoOff  Boolean   @default(false) @map("calendar_auto_off")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   // CHECK `users_active_verified` (senha ou Google exige e-mail verificado): só no SQL.
   avatar      Upload?      @relation("UserAvatar", fields: [avatarUploadId], references: [id], onDelete: SetNull)

@@ -45,46 +45,69 @@ const codigo = async (p: Promise<unknown>): Promise<string> =>
 describe('eventos', () => {
   test('PUT 404 → POST com o mesmo id', async () => {
     const { gateway, chamadas } = falso([{ status: 404, json: { error: { code: 404 } } }, { status: 200, json: {} }])
-    await gateway.upsertEvent({ accessToken: 'tok', event: EVENTO })
+    await gateway.upsertEvent({ accessToken: 'tok', calendarId: 'agenda-1', event: EVENTO })
     expect(chamadas.map((c) => c.method)).toEqual(['PUT', 'POST'])
-    expect(chamadas[0]?.url).toBe(`https://www.googleapis.com/calendar/v3/calendars/primary/events/${EVENTO.id}`)
-    expect(chamadas[1]?.url).toBe('https://www.googleapis.com/calendar/v3/calendars/primary/events')
+    expect(chamadas[0]?.url).toBe(`https://www.googleapis.com/calendar/v3/calendars/agenda-1/events/${EVENTO.id}`)
+    expect(chamadas[1]?.url).toBe('https://www.googleapis.com/calendar/v3/calendars/agenda-1/events')
     expect((JSON.parse(chamadas[1]?.body ?? '{}') as { id: string }).id).toBe(EVENTO.id)
     expect(chamadas[1]?.auth).toBe('Bearer tok')
   })
 
+  test('o calendarId vai codificado na URL', async () => {
+    const { gateway, chamadas } = falso([{ status: 200, json: {} }, { status: 204 }])
+    await gateway.upsertEvent({ accessToken: 'tok', calendarId: 'abc@group.calendar.google.com', event: EVENTO })
+    await gateway.deleteEvent({ accessToken: 'tok', calendarId: 'abc@group.calendar.google.com', eventId: EVENTO.id })
+    expect(chamadas[0]?.url).toBe(`https://www.googleapis.com/calendar/v3/calendars/abc%40group.calendar.google.com/events/${EVENTO.id}`)
+    expect(chamadas[1]?.url).toBe(`https://www.googleapis.com/calendar/v3/calendars/abc%40group.calendar.google.com/events/${EVENTO.id}`)
+  })
+
+  test('PUT 404 e POST 404 ou 410 (a agenda sumiu) → calendar_gone', async () => {
+    for (const status of [404, 410]) {
+      const { gateway } = falso([{ status: 404 }, { status }])
+      expect(await codigo(gateway.upsertEvent({ accessToken: 'tok', calendarId: 'agenda-1', event: EVENTO }))).toBe('calendar_gone')
+    }
+  })
+
+  test('createCalendar: POST em calendars com summary e fuso, devolve o id', async () => {
+    const { gateway, chamadas } = falso([{ status: 200, json: { id: 'nova@group.calendar.google.com' } }])
+    expect(await gateway.createCalendar({ accessToken: 'tok', summary: 'Agenda Flui', timeZone: 'America/Sao_Paulo' })).toEqual({ id: 'nova@group.calendar.google.com' })
+    expect(chamadas[0]).toMatchObject({ method: 'POST', url: 'https://www.googleapis.com/calendar/v3/calendars', auth: 'Bearer tok' })
+    expect(JSON.parse(chamadas[0]?.body ?? '{}')).toEqual({ summary: 'Agenda Flui', timeZone: 'America/Sao_Paulo' })
+    expect(await codigo(falso([{ status: 401 }]).gateway.createCalendar({ accessToken: 't', summary: 'x', timeZone: 'y' }))).toBe('revoked')
+  })
+
   test('POST 409 (o id já existe) → PUT de novo uma vez', async () => {
     const { gateway, chamadas } = falso([{ status: 404 }, { status: 409 }, { status: 200, json: {} }])
-    await gateway.upsertEvent({ accessToken: 'tok', event: EVENTO })
+    await gateway.upsertEvent({ accessToken: 'tok', calendarId: 'agenda-1', event: EVENTO })
     expect(chamadas.map((c) => c.method)).toEqual(['PUT', 'POST', 'PUT'])
   })
 
   test('DELETE 410 e 404 → resolve', async () => {
     for (const status of [410, 404, 204]) {
       const { gateway } = falso([{ status }])
-      await expect(gateway.deleteEvent({ accessToken: 'tok', eventId: EVENTO.id })).resolves.toBeUndefined()
+      await expect(gateway.deleteEvent({ accessToken: 'tok', calendarId: 'agenda-1', eventId: EVENTO.id })).resolves.toBeUndefined()
     }
   })
 
   test('403 userRateLimitExceeded e 429 → rate_limited', async () => {
     const limite = { error: { errors: [{ reason: 'userRateLimitExceeded' }] } }
-    expect(await codigo(falso([{ status: 403, json: limite }]).gateway.upsertEvent({ accessToken: 't', event: EVENTO }))).toBe('rate_limited')
-    expect(await codigo(falso([{ status: 429 }]).gateway.deleteEvent({ accessToken: 't', eventId: 'x' }))).toBe('rate_limited')
+    expect(await codigo(falso([{ status: 403, json: limite }]).gateway.upsertEvent({ accessToken: 't', calendarId: 'agenda-1', event: EVENTO }))).toBe('rate_limited')
+    expect(await codigo(falso([{ status: 429 }]).gateway.deleteEvent({ accessToken: 't', calendarId: 'agenda-1', eventId: 'x' }))).toBe('rate_limited')
   })
 
   test('401 e 403 insufficientPermissions → revoked', async () => {
     const sem = { error: { errors: [{ reason: 'insufficientPermissions' }] } }
-    expect(await codigo(falso([{ status: 401 }]).gateway.upsertEvent({ accessToken: 't', event: EVENTO }))).toBe('revoked')
-    expect(await codigo(falso([{ status: 403, json: sem }]).gateway.upsertEvent({ accessToken: 't', event: EVENTO }))).toBe('revoked')
+    expect(await codigo(falso([{ status: 401 }]).gateway.upsertEvent({ accessToken: 't', calendarId: 'agenda-1', event: EVENTO }))).toBe('revoked')
+    expect(await codigo(falso([{ status: 403, json: sem }]).gateway.upsertEvent({ accessToken: 't', calendarId: 'agenda-1', event: EVENTO }))).toBe('revoked')
   })
 
   test('403 sem motivo legível (proxy, corpo ilegível) não é revogação: unavailable', async () => {
-    expect(await codigo(falso([{ status: 403 }]).gateway.upsertEvent({ accessToken: 't', event: EVENTO }))).toBe('unavailable')
+    expect(await codigo(falso([{ status: 403 }]).gateway.upsertEvent({ accessToken: 't', calendarId: 'agenda-1', event: EVENTO }))).toBe('unavailable')
   })
 
   test('503 → unavailable e outro 4xx → rejected', async () => {
-    expect(await codigo(falso([{ status: 503 }]).gateway.upsertEvent({ accessToken: 't', event: EVENTO }))).toBe('unavailable')
-    expect(await codigo(falso([{ status: 400, json: { error: { message: 'dado do cliente' } } }]).gateway.upsertEvent({ accessToken: 't', event: EVENTO }))).toBe('rejected')
+    expect(await codigo(falso([{ status: 503 }]).gateway.upsertEvent({ accessToken: 't', calendarId: 'agenda-1', event: EVENTO }))).toBe('unavailable')
+    expect(await codigo(falso([{ status: 400, json: { error: { message: 'dado do cliente' } } }]).gateway.upsertEvent({ accessToken: 't', calendarId: 'agenda-1', event: EVENTO }))).toBe('rejected')
   })
 })
 
@@ -118,9 +141,9 @@ describe('token', () => {
   test('nenhuma mensagem de erro traz o corpo da resposta', async () => {
     const segredo = 'DADO-DO-CLIENTE-NO-CORPO'
     const casos = [
-      falso([{ status: 400, json: { error: { message: segredo } } }]).gateway.upsertEvent({ accessToken: 't', event: EVENTO }),
-      falso([{ status: 503, json: { error: { message: segredo } } }]).gateway.upsertEvent({ accessToken: 't', event: EVENTO }),
-      falso([{ status: 401, json: { error: { message: segredo } } }]).gateway.deleteEvent({ accessToken: 't', eventId: 'x' }),
+      falso([{ status: 400, json: { error: { message: segredo } } }]).gateway.upsertEvent({ accessToken: 't', calendarId: 'agenda-1', event: EVENTO }),
+      falso([{ status: 503, json: { error: { message: segredo } } }]).gateway.upsertEvent({ accessToken: 't', calendarId: 'agenda-1', event: EVENTO }),
+      falso([{ status: 401, json: { error: { message: segredo } } }]).gateway.deleteEvent({ accessToken: 't', calendarId: 'agenda-1', eventId: 'x' }),
       falso([{ status: 400, json: { error: 'invalid_grant', error_description: segredo } }]).gateway.refreshAccessToken(PEDIDO),
     ]
     for (const c of casos) {

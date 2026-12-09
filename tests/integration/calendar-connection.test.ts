@@ -91,6 +91,23 @@ describe('desligar', () => {
   })
 })
 
+describe('calendar_auto_off', () => {
+  test('desligar grava true e ligar grava false', async () => {
+    const { u } = await ligada()
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: u.id } })).calendarAutoOff).toBe(false)
+    await disconnectCalendar(u.id)
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: u.id } })).calendarAutoOff).toBe(true)
+    await connectCalendar({ userId: u.id, googleSub: GOOGLE.sub, refreshToken: 'rt-g-rita-9', now: AGORA })
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: u.id } })).calendarAutoOff).toBe(false)
+  })
+
+  test('desvincular o Google não mexe nele', async () => {
+    const { u } = await ligada()
+    await unlinkGoogle(u.id, AGORA)
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: u.id } })).calendarAutoOff).toBe(false)
+  })
+})
+
 describe('ligar', () => {
   test('connectCalendar com sub diferente do vinculado: conflict', async () => {
     const u = await makeUser({ password: SENHA, google: GOOGLE })

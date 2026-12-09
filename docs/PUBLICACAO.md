@@ -110,13 +110,12 @@ Projeto no Google Cloud: `agenda-flui`.
 1. Cliente OAuth do tipo "Aplicativo da Web", com URI de redirecionamento `https://<APP_HOST>/google/retorno`.
 2. **Google Calendar API** ativada no mesmo projeto (sem ela, o envio à agenda volta 403 `accessNotConfigured`).
 3. Tela de consentimento: usuário "Externo", escopos `openid`, `email`, `profile` e
-   `https://www.googleapis.com/auth/calendar.events` (a agenda só recebe eventos; nunca é lida). Status **Em produção**
-   (em "Testando" o token de renovação vence em 7 dias).
+   `https://www.googleapis.com/auth/calendar.app.created` (não sensível: o app cria a agenda "Agenda Flui" e mexe só nos
+   eventos dela; nunca lê o resto). Status **Em produção** (em "Testando" o token de renovação vence em 7 dias). A agenda é
+   ligada já no login com Google.
 4. No painel dev, Sistema → Google: cole o ID do cliente e a chave secreta. Sem as duas, os botões do Google não aparecem.
 
-Verificação: a marca está em revisão no Google. O escopo `calendar.events` não está verificado, por decisão do dono: quem
-liga o Google Agenda vê o aviso de app não verificado (Avançado → continuar) e o app fica limitado a 100 usuários nesse
-escopo. O login (só `openid email profile`) não é afetado. O app ainda não tem `/privacidade` nem `/termos`; os links da tela
+Verificação: a marca está em revisão no Google. Nenhum dos escopos é sensível. O app ainda não tem `/privacidade` nem `/termos`; os links da tela
 de consentimento apontam para páginas do site.
 
 ## Integrações (Mercado Pago)

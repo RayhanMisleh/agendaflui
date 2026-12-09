@@ -12,6 +12,18 @@ import { setAfterScheduler } from '@/server/after'
 import { resetDb } from '../setup/db'
 import { makeAppointment, makeBusiness, makeCalendarConnection, makeCustomer, makeMembership, makePlatformAdmin, makeProfessional, makeService, makeUser } from '../setup/factories'
 
+const connect = vi.hoisted(() => ({ fail: false }))
+vi.mock('@/server/calendar/connection', async (original) => {
+  const real = await original<typeof import('@/server/calendar/connection')>()
+  return {
+    ...real,
+    connectCalendar: (...a: Parameters<typeof real.connectCalendar>) => {
+      if (connect.fail) throw new Error('falha de teste')
+      return real.connectCalendar(...a)
+    },
+  }
+})
+
 const quiz = vi.hoisted(() => ({ needs: vi.fn(async () => false) }))
 vi.mock('@/server/auth/pet-onboarding', () => ({ needsPetQuiz: quiz.needs }))
 
@@ -25,6 +37,7 @@ let businessId: string
 
 beforeEach(async () => {
   await resetDb()
+  connect.fail = false
   quiz.needs.mockReset()
   quiz.needs.mockResolvedValue(false)
   google.reset()
@@ -459,7 +472,7 @@ describe('ligar a agenda', () => {
     await expect(google.refreshAccessToken({ clientId: ID, clientSecret: SEGREDO, refreshToken: 'rt-g-ana-5' })).rejects.toMatchObject({ code: 'revoked' })
   })
 
-  test('URL de autorização da agenda tem access_type=offline, include_granted_scopes=true, prompt=consent e o escopo calendar.events', async () => {
+  test('URL de autorização da agenda tem access_type=offline, include_granted_scopes=true, prompt=consent e o escopo calendar.app.created', async () => {
     const inicio = await beginGoogle({ kind: 'calendar' }, undefined, AGORA, { loginHint: 'ana@exemplo.test' })
     if (!('url' in inicio)) throw new Error('sem início')
     const p = new URL(inicio.url).searchParams
@@ -471,8 +484,66 @@ describe('ligar a agenda', () => {
     const entrar = await beginGoogle({ kind: 'sign_in' }, undefined, AGORA)
     if (!('url' in entrar)) throw new Error('sem início')
     const q = new URL(entrar.url).searchParams
-    expect(q.get('scope')).toBe('openid email profile')
-    expect(q.get('access_type')).toBeNull()
+    expect(q.get('scope')).toBe(`openid email profile ${CALENDAR_SCOPE}`)
+    expect(q.get('access_type')).toBe('offline')
+    expect(q.get('include_granted_scopes')).toBe('true')
     expect(q.get('prompt')).toBe('select_account')
+    const vincular = await beginGoogle({ kind: 'link' }, undefined, AGORA)
+    if (!('url' in vincular)) throw new Error('sem início')
+    expect(new URL(vincular.url).searchParams.get('scope')).toBe('openid email profile')
+  })
+})
+
+describe('agenda ligada já no login', () => {
+  const GL = { sub: 'g-ana', email: 'ana@exemplo.test' }
+  const LOGIN = { scope: `openid email profile ${CALENDAR_SCOPE}`, refreshToken: 'rt-g-ana-900' }
+  beforeEach(() => setAfterScheduler(() => undefined))
+  afterEach(() => setAfterScheduler(undefined))
+  const pessoa = (o: { calendarAutoOff?: boolean } = {}) => makeUser({ email: GL.email, password: 'senha-bem-longa', google: GL, ...o })
+
+  test('com o escopo e o token: entra e a agenda fica ligada', async () => {
+    const u = await pessoa()
+    const r = await percorrer({ kind: 'sign_in' }, GL, { code: LOGIN })
+    expect(r.ok).toBe(true)
+    expect(await prisma.calendarConnection.findUniqueOrThrow({ where: { userId: u.id } })).toMatchObject({ status: 'CONNECTED', googleSub: 'g-ana' })
+  })
+
+  test('cadastro pela loja também liga', async () => {
+    const r = await percorrer({ kind: 'store_signup', slug }, { ...GL, name: 'Ana' }, { code: LOGIN })
+    expect(r.ok).toBe(true)
+    const u = await prisma.user.findUniqueOrThrow({ where: { googleSub: 'g-ana' } })
+    expect(await prisma.calendarConnection.count({ where: { userId: u.id, status: 'CONNECTED' } })).toBe(1)
+  })
+
+  test('sem o escopo (desmarcado) ou sem token: entra e não liga', async () => {
+    const u = await pessoa()
+    expect((await percorrer({ kind: 'sign_in' }, GL, { code: { refreshToken: 'rt-g-ana-901' } })).ok).toBe(true)
+    expect((await percorrer({ kind: 'sign_in' }, GL, { code: { scope: LOGIN.scope } })).ok).toBe(true)
+    expect(await prisma.calendarConnection.count({ where: { userId: u.id } })).toBe(0)
+  })
+
+  test('quem desligou a agenda à mão (calendar_auto_off): entra e não liga', async () => {
+    const u = await pessoa({ calendarAutoOff: true })
+    expect((await percorrer({ kind: 'sign_in' }, GL, { code: LOGIN })).ok).toBe(true)
+    expect(await prisma.calendarConnection.count({ where: { userId: u.id } })).toBe(0)
+  })
+
+  test('já ligada: não troca o token', async () => {
+    const u = await pessoa()
+    const antes = await makeCalendarConnection(u.id, { googleSub: 'g-ana' })
+    expect((await percorrer({ kind: 'sign_in' }, GL, { code: LOGIN })).ok).toBe(true)
+    expect((await prisma.calendarConnection.findUniqueOrThrow({ where: { userId: u.id } })).refreshTokenEnc).toBe(antes.refreshTokenEnc)
+  })
+
+  test('erro ao ligar não derruba o login e nada de pessoal vai ao log', async () => {
+    const u = await pessoa()
+    connect.fail = true
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const r = await percorrer({ kind: 'sign_in' }, GL, { code: LOGIN })
+    expect(r.ok).toBe(true)
+    if (r.ok) expect(r.session).not.toBeNull()
+    expect(await prisma.calendarConnection.count({ where: { userId: u.id } })).toBe(0)
+    expect(JSON.stringify(log.mock.calls)).not.toContain('ana@exemplo.test')
+    log.mockRestore()
   })
 })
