@@ -33,7 +33,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 vi.mock('@/server/auth/request-info', () => ({ requestInfo: async () => ({ ip: '203.0.113.7', userAgent: 'teste' }) }))
 
-import { excluirConta, salvarAvisos } from '@/app/app/[slug]/(area)/mais/actions'
+import { excluirConta, sairDaLoja, salvarAvisos } from '@/app/app/[slug]/(area)/mais/actions'
 import { ESTADO_VAZIO } from '@/app/app/[slug]/_lib/estado'
 
 const SENHA = 'senha-bem-longa'
@@ -105,6 +105,8 @@ describe('excluirConta', () => {
   test('sem digitar nada: pede a confirmação', async () => {
     const c = await loja()
     expect(await excluirConta(c.slug, ESTADO_VAZIO, form({}))).toMatchObject({ ok: false, fields: { confirm: 'Confirme para excluir.' } })
+    // Com senha na tela, o aviso vai no campo da senha.
+    expect(await excluirConta(c.slug, ESTADO_VAZIO, form({ password: '' }))).toMatchObject({ ok: false, fields: { password: 'Digite sua senha para excluir.' } })
   })
 
   test('quem só tem Google digita "excluir" (qualquer caixa)', async () => {
@@ -122,5 +124,21 @@ describe('excluirConta', () => {
     expect(para).toBe(`/${b2.slug}`)
     expect(await prisma.user.findUnique({ where: { id: c.pessoa.id } })).not.toBeNull()
     expect(apagados).not.toContain(APP_COOKIE)
+  })
+})
+
+describe('sairDaLoja', () => {
+  test('cliente: encerra a sessão e volta à entrada da loja', async () => {
+    const c = await loja()
+    expect(await redirecionou(sairDaLoja(c.slug))).toBe(`/${c.slug}/entrar`)
+    expect(apagados).toContain(APP_COOKIE)
+    expect(await prisma.session.count({ where: { userId: c.pessoa.id, revokedAt: null } })).toBe(0)
+  })
+
+  test('cadastro desativado no meio do uso: ainda encerra a sessão', async () => {
+    const c = await loja()
+    await prisma.customer.update({ where: { id: c.cliente.id }, data: { archivedAt: new Date() } })
+    expect(await redirecionou(sairDaLoja(c.slug))).toBe(`/${c.slug}/entrar`)
+    expect(apagados).toContain(APP_COOKIE)
   })
 })

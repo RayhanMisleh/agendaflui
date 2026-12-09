@@ -1,11 +1,12 @@
 'use client'
-import { useEffect, useState } from 'react'
-import { Plus } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Plus, RefreshCw } from 'lucide-react'
 import { Button, ChoiceCard, Field, Sheet, Textarea } from '@/ui/components'
 import { formatMoney } from '@/ui/format'
 import type { ShippingQuote } from '@/server/domain/store/shipping'
 import type { Pedido } from '../../../_lib/consulta'
 import { ClienteForm } from '../../../_lib/ClienteForm'
+import type { EstadoCliente } from '../../../_lib/estado'
 import { EnderecoForm, type EnderecoDoForm } from '../enderecos/EnderecoForm'
 import { fazerPedido } from '../actions'
 import { cotarFrete } from '../consultas'
@@ -17,10 +18,25 @@ type RespostaDaCotacao = { para: string; r: Pedido<{ cotacao: ShippingQuote }> }
 
 const prazo = (dias: number): string => (dias <= 1 ? 'até 1 dia útil' : `até ${dias} dias úteis`)
 
+/** A cotação não chegou (rede caiu, a página é de antes de uma atualização do app): a tela avisa e deixa tentar de novo. */
+const COTACAO_FALHOU: Pedido<{ cotacao: ShippingQuote }> = { ok: false, message: 'Não deu para calcular o frete. Confira a conexão e tente de novo.', reentrar: null }
+
+/** O pedido voltou recusando a cotação (venceu, ou o carrinho mudou): chama `onRecusa` uma vez por resposta. */
+function AoRecusarCotacao({ estado, onRecusa }: { estado: EstadoCliente; onRecusa: () => void }) {
+  const visto = useRef<EstadoCliente | null>(null)
+  useEffect(() => {
+    if (visto.current === estado) return
+    visto.current = estado
+    if (!estado.ok && estado.values['recotar'] === '1') onRecusa()
+  }, [estado, onRecusa])
+  return null
+}
+
 /**
  * Finalizar: como receber (retirar ou entregar), endereço e frete (cotado na hora, assinado pelo servidor), recado e o resumo.
  * "Ir para o pagamento" cria o pedido e leva ao Mercado Pago. A chave do pedido vem do servidor ao abrir a tela: o toque
- * duplo grava um pedido só.
+ * duplo grava um pedido só. O valor dos itens mostrado vai junto (`subtotalVisto`): se um preço mudou, o servidor recusa e a
+ * página relê o resumo. Cotação que não chegou ou que o pedido recusou (venceu, o carrinho mudou) é calculada de novo.
  */
 export function FinalizarForm({ slug, options, enderecos, resumo, nomeInicial, chave }: { slug: string; options: OpcoesDaLoja; enderecos: EnderecoDoForm[]; resumo: ResumoDoPedido; nomeInicial: string; chave: string }) {
   const entregaLigada = options.shipping.enabled
@@ -30,20 +46,32 @@ export function FinalizarForm({ slug, options, enderecos, resumo, nomeInicial, c
   const [opcao, setOpcao] = useState<string | null>(null)
   const [novo, setNovo] = useState(false)
 
+  const [tentativa, setTentativa] = useState(0)
+
   // Cota o frete do endereço escolhido. Uma cotação por vez: trocar de endereço ou de modo descarta a resposta da anterior.
+  // A opção escolhida continua escolhida na cotação nova, se ela ainda existir.
   const alvo = modo === 'SHIPPING' && addressId !== '' ? addressId : null
   useEffect(() => {
     if (alvo === null) return
     let vivo = true
-    void cotarFrete(slug, alvo).then((r) => {
-      if (!vivo) return
-      setResposta({ para: alvo, r })
-      if (r.ok) setOpcao(r.cotacao.options[0]?.serviceCode ?? null)
-    })
+    cotarFrete(slug, alvo).then(
+      (r) => {
+        if (!vivo) return
+        setResposta({ para: alvo, r })
+        if (r.ok) setOpcao((atual) => (r.cotacao.options.some((o) => o.serviceCode === atual) ? atual : (r.cotacao.options[0]?.serviceCode ?? null)))
+      },
+      () => {
+        if (vivo) setResposta({ para: alvo, r: COTACAO_FALHOU })
+      },
+    )
     return () => {
       vivo = false
     }
-  }, [alvo, slug])
+  }, [alvo, slug, tentativa])
+  const recotar = useCallback(() => {
+    setResposta(null)
+    setTentativa((n) => n + 1)
+  }, [])
   const cotacao = alvo !== null && resposta?.para === alvo ? resposta.r : null
   const carregando = alvo !== null && cotacao === null
 
@@ -57,13 +85,14 @@ export function FinalizarForm({ slug, options, enderecos, resumo, nomeInicial, c
     <ClienteForm
       action={fazerPedido}
       slug={slug}
-      hidden={{ delivery: modo, addressId: modo === 'SHIPPING' ? addressId : '', quoteToken: modo === 'SHIPPING' ? (escolhida?.quoteToken ?? '') : '', key: chave }}
+      hidden={{ delivery: modo, addressId: modo === 'SHIPPING' ? addressId : '', quoteToken: modo === 'SHIPPING' ? (escolhida?.quoteToken ?? '') : '', key: chave, subtotalVisto: String(resumo.itemsCents) }}
       submit="Ir para o pagamento"
       disabled={semPagamento || semForma || faltaEscolha}
       className="af-cl-form af-cl-checkout"
     >
       {(estado) => (
         <>
+          <AoRecusarCotacao estado={estado} onRecusa={recotar} />
           {semPagamento ? (
             <p role="alert" className="af-cl-notice">
               A loja ainda não recebe pagamento por aqui. Fale com a loja.
@@ -107,9 +136,16 @@ export function FinalizarForm({ slug, options, enderecos, resumo, nomeInicial, c
                   <legend className="af-cl-section">Frete</legend>
                   {carregando ? <p className="af-cl-muted">Calculando o frete…</p> : null}
                   {cotacao && !cotacao.ok ? (
-                    <p role="alert" className="af-cl-notice">
-                      {cotacao.message}
-                    </p>
+                    <>
+                      <p role="alert" className="af-cl-notice">
+                        {cotacao.message}
+                      </p>
+                      {cotacao.reentrar === null ? (
+                        <Button variant="secondary" icon={<RefreshCw size={18} />} onClick={recotar}>
+                          Calcular o frete de novo
+                        </Button>
+                      ) : null}
+                    </>
                   ) : null}
                   {cotacao?.ok && cotacao.cotacao.options.length === 0 ? (
                     <p role="alert" className="af-cl-notice">

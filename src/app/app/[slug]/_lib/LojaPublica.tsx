@@ -2,7 +2,7 @@ import { MapPin, MessageCircle, Phone } from 'lucide-react'
 import type { StorePerson } from '@/server/auth/customer-access'
 import type { Storefront } from '@/server/domain/storefront/storefront'
 import { Avatar, Bubbles, LinkButton } from '@/ui/components'
-import { formatMoney } from '@/ui/format'
+import { precoDoServico } from '../(area)/_inicio/Servicos'
 import { ServiceIcon } from '@/ui/service-icon'
 import { FeitoCom } from '@/ui/shells'
 import { LOJA_DESATIVADA } from './mensagens'
@@ -82,7 +82,7 @@ export function LojaPublica(p: {
           </p>
         ) : null}
 
-        <section className="af-cl-services" aria-labelledby="servicos-titulo">
+        <section id="servicos" className="af-cl-services" aria-labelledby="servicos-titulo">
           <h2 id="servicos-titulo" className="af-cl-section">
             Serviços
           </h2>
@@ -104,7 +104,7 @@ export function LojaPublica(p: {
                     <span className="af-cl-service__meta">{v.durationLabel}</span>
                   </span>
                   <span className="af-cl-service__price">
-                    {v.from ? `${v.from.varies ? 'a partir de ' : ''}${formatMoney(v.from.cents)}` : null}
+                    {precoDoServico(v.from)}
                   </span>
                 </li>
               ))}

@@ -49,7 +49,10 @@ export default async function PedidoPage({ params, searchParams }: Props) {
     if (err instanceof DomainError && err.code === 'not_found') notFound()
     throw err
   }
-  const semPagamento = q['pagamento'] === 'indisponivel' && pedido.status === 'AWAITING_PAYMENT'
+  // `indisponivel`: a loja não recebe pagamento por aqui; `falhou`: o Mercado Pago não respondeu agora (dá para tentar de novo).
+  const aguardando = pedido.status === 'AWAITING_PAYMENT'
+  const semPagamento = q['pagamento'] === 'indisponivel' && aguardando
+  const pagamentoFalhou = q['pagamento'] === 'falhou' && aguardando
   return (
     <ClientePagina title={`Pedido ${pedido.number}`} back={voltar}>
       <div className="af-cl-order-page">
@@ -61,6 +64,11 @@ export default async function PedidoPage({ params, searchParams }: Props) {
         {semPagamento ? (
           <p role="alert" className="af-cl-notice">
             A loja ainda não recebe pagamento por aqui. Fale com a loja.
+          </p>
+        ) : null}
+        {pagamentoFalhou ? (
+          <p role="alert" className="af-cl-notice">
+            {pedido.canPay ? 'Não deu para abrir o pagamento agora. Toque em "Pagar agora" para tentar de novo.' : 'Não deu para abrir o pagamento agora.'}
           </p>
         ) : null}
 

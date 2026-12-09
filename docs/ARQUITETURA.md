@@ -21,7 +21,7 @@ Rotas do `APP_HOST`:
 | `/` | decide o destino da pessoa (`auth/destination.ts`) |
 | `/entrar`, `/esqueci-a-senha`, `/redefinir-senha/<token>`, `/convite/<token>` | entrada da pessoa, convite e senha por link |
 | `/painel/**` | painel da loja (equipe); `/painel/comecar` é o começo do dono (`domain/onboarding/`) |
-| `/<slug>/**` (`entrar`, `cadastro`, `boas-vindas`, `agendar`, `horarios`, `pets`, `premios`, `loja`, `mais`) | área do cliente da loja: página pública, quiz do pet, Início, agendar, Prêmios, Loja e a conta na loja |
+| `/<slug>/**` (`entrar`, `cadastro`, `boas-vindas`, `agendar`, `horarios`, `pets`, `premios`, `loja`, `mais`, `servicos`) | área do cliente da loja: página pública, quiz do pet, Início, agendar, Prêmios, Loja e a conta na loja |
 | `/conta` | Minha conta (senha, Google, e-mail) |
 | `/google/entrar`, `/google/retorno` | Entrar com Google (`/google/falso` só com `INTEGRATIONS_MODE=fake`) |
 | `/suporte/<token>` | passagem do "entrar como" do admin |
@@ -48,7 +48,8 @@ proxy do servidor precisa preservar o `Host`; as rotas POST do painel dev confer
   Cada função recebe `ctx` (conta, ator, `ctx.db`, `ctx.clock()`); nunca usa o cliente Prisma cru nem `new Date()`.
   Erros são `DomainError` (`domain/errors.ts`), que também exporta o `z` usado nos esquemas.
 - `src/server/auth/` a pessoa e a sessão, senhas, papéis e capacidades (`capabilities.ts`), Google (`google/`), Minha conta, limites de taxa, suporte.
-- `src/server/db/` cliente Prisma, `tenantDb` (`tenant.ts`), classificação dos modelos (`models.ts`), retenção, saúde.
+- `src/server/db/` cliente Prisma (um só por processo, guardado no `globalThis` em qualquer ambiente: o build de produção carrega
+  o módulo em várias cópias, e um pool por cópia passaria do limite de conexões do banco), `tenantDb` (`tenant.ts`), classificação dos modelos (`models.ts`), retenção, saúde.
 - `src/server/{time,integrations,notifications,storage}/` tempo, provedores externos (Mercado Pago, Frenet, ViaCEP e Google), fila de e-mails e arquivos.
 - `src/ui/` design system (componentes, molduras, temas, estilos); `src/shared/` código sem servidor (módulos, tema).
   A marca vem do repositório `branding/` (pasta irmã `../branding`); os tokens ficam em `src/ui/styles/tokens.css`; o tema por conta (cores da loja) em `src/shared/theme` e `src/ui/theme`.
@@ -57,6 +58,13 @@ proxy do servidor precisa preservar o `Host`; as rotas POST do painel dev confer
 
 - A moldura (topo, menu, barra do celular) mora no `layout.tsx` de cada área: `PainelShell` (`/painel`), `ClienteShell`
   (`/<slug>/(area)`, só para o cliente logado), `AccountShell` (`/conta`), `DevShell` (painel dev). Ao navegar, ela não remonta.
+  Por isso a página pública da loja (que nunca leva a moldura) vem em `ClienteForaDaMoldura`: se o cliente perde o vínculo no
+  meio do uso e o guard o manda para ela com a moldura ainda montada, ela não se desenha e pede `router.refresh()`, que refaz
+  o layout já sem moldura.
+- Carrossel (`Carrossel`, em `src/ui/components`): rolagem lateral com `scroll-snap`, sem biblioteca; `region` com
+  `aria-roledescription="carrossel"`, itens rotulados, setas do teclado, setas na tela só no computador, pontos opcionais e
+  avanço automático opcional (só com `prefers-reduced-motion: no-preference`, pausado por mouse, foco e aba oculta, parado
+  de vez por toque, rolagem ou teclado).
 - Cada página desenha só o miolo: `ShellPage` (painel e dev), `AccountPage` (conta) ou `ClientePagina` (área do cliente), que envolvem o
   conteúdo em `PageTransition` (`ViewTransition` do React). O `loading.tsx` de cada rota é só o esqueleto do miolo.
 - Listas usam `DataList`: tabela no desktop, cartões no celular. Movimento só com `transform` e `opacity`, respeitando
@@ -100,7 +108,8 @@ de conta opcional, de plataforma ou o próprio registro da conta).
   banco recusa um segundo vínculo ativo de equipe do mesmo usuário, e o contexto da loja da equipe vem desse único vínculo, relido a
   cada chamada. Painel e área do cliente sempre reconferem o vínculo (nada confia na URL sozinha): toda página, ação e consulta de
   `/<slug>/**` resolve a visita (`resolveStoreVisit`, via `requireCustomer`/`clienteAction`) e usa um contexto de ator `customer`; o
-  carrinho da Loja fica num cookie `httpOnly` por loja (`af_carrinho`) e a área do cliente não cria nenhuma trava nova.
+  carrinho da Loja fica num cookie `httpOnly` por loja (`af_carrinho`) que guarda o dono (resumo do id do cliente: o carrinho de
+  outra pessoa no mesmo aparelho vale como vazio), e a área do cliente não cria nenhuma trava nova.
 - **Papéis da equipe**: `OWNER`, `MANAGER` e `PROFESSIONAL` mapeiam para capacidades (`can()` em `capabilities.ts`); o domínio chama
   `authorize`. A conta sempre mantém ao menos um dono ativo. Convite e redefinição de senha são por link, para todos.
 - **Código de e-mail** (`email_codes`, `auth/email-code.ts`): 6 dígitos, para o cadastro pela loja (`SIGNUP`) e a troca de e-mail
@@ -191,7 +200,7 @@ pertencem a nenhuma conta e por isso não cabe em `conta:escopo:id`. Para nunca 
   A reavaliação de encaixes (`scheduling/squeeze-in.ts`) roda sob as mesmas travas de profissional (nenhuma trava nova). A
   restrição `appointments_no_overlap` vale só entre agendamentos normais; o encaixe (`is_squeeze_in`) fica de fora.
 - Remover profissional (`removerProfissional`, `access-core.ts`): acesso primeiro (`business_owners`, vínculos), depois `professional`.
-- Escopos sozinhos, sem combinar com outros: `catalog`, `loyalty`, `banners`, `customer` (resgate, ajuste, endereço) e `membership`. `store` também trava sozinho em produtos e categorias. `billing` (cobrança de uma loja) trava sozinho e só pelo domínio de plataforma (`lockKeyRaw(tx, businessId, 'billing', businessId)`): ativar, cancelar, aplicar pagamento do Asaas, ação sobre um mês, mudar o status da loja e arquivar.
+- Escopos sozinhos, sem combinar com outros: `catalog`, `loyalty`, `banners`, `customer` (resgate, ajuste, endereço) e `membership`. `store` também trava sozinho em produtos e categorias. `billing` (cobrança de uma loja) trava sozinho e só pelo domínio de plataforma (`lockKeyRaw(tx, businessId, 'billing', businessId)`): ativar, cancelar, aplicar pagamento do Asaas, ação sobre um mês, mudar o status da loja, arquivar e apagar a conta de vez (`deleteBusiness` em `domain/platform/businesses.ts`: sob `billing`, confere a conta arquivada, a mensalidade e os pagamentos do Mercado Pago, grava a auditoria e dá um `DELETE` só, que leva o resto em cascata). A limpeza das pessoas que ficaram sem vínculo vem depois do commit, fora de `billing`: uma transação por pessoa, com `lockUserAccess` (`deletePersonIfUnlinked` em `auth/store-leave.ts`, a mesma regra de "excluir minha conta na loja").
 - Loja: criar pedido trava `store` e reserva o estoque; cancelar, vencer e estornar travam `order` e devolvem. As linhas de
   produto são sempre travadas em ordem de id. Nunca `store` e `order` juntos.
 
@@ -217,7 +226,8 @@ Cada agendamento tem uma linha em `calendar_syncs` com `generation` (sobe a cada
 estado atual e deixa o Google igual a ele: evento com id determinístico `af<uuid sem hífens>` (PUT e, se não existe, POST); cancelado
 e falta apagam. Cada linha tem dois lugares: o evento da equipe (`placed_user_id`, id `af…`) e a cópia do cliente
 (`customer_placed_user_id`, id `ac…`, na agenda do cliente com conta, ficha ativa e agenda ligada); os dois são reconciliados na
-mesma rodada e a linha só fecha quando ambos terminam. Os eventos vão para uma agenda secundária "Agenda Flui" no Google da pessoa (escopo `calendar.app.created`): o agendador a cria
+mesma rodada, um independente do outro (o Google de uma pessoa falhando não impede o da outra; onde cada um ficou é gravado), e a
+linha só fecha quando ambos terminam; enquanto um falta, a linha espera ou conta tentativa pela falha dele. Os eventos vão para uma agenda secundária "Agenda Flui" no Google da pessoa (escopo `calendar.app.created`): o agendador a cria
 na primeira gravação e guarda o id em `users.google_calendar_id` (sobrevive a desligar e religar; criar é protegido contra
 duas rodadas). Agenda apagada no Google (`IntegrationError('calendar_gone')`): o id é limpo, outra é criada, o evento é gravado
 de novo e os futuros da pessoa voltam à fila; apagar evento de quem não tem agenda é nada a fazer. Ligar a agenda enfileira os
@@ -234,7 +244,9 @@ enfileiramento roda sob as travas da operação que o chama.
 
 Imagens enviadas (logo, fotos da equipe, banners, produtos) passam por `storage/images.ts` (valida e recodifica) e
 vão para a interface `Storage` (`storage/storage.ts`), hoje em disco (`local-disk.ts`) em `STORAGE_DIR`; produção usa um
-volume persistente. São servidas por `GET /arquivos/{chave}` em qualquer host, com cabeçalhos de segurança.
+volume persistente. São servidas por `GET /arquivos/{chave}` em qualquer host, com cabeçalhos de segurança. A chave começa pelo id
+da conta (`<businessId>/…`; as da plataforma, por `platform/`). Apagar a conta de vez remove, depois do commit, cada arquivo
+registrado e a pasta inteira da conta (`deleteFolder`): o `DELETE` no banco não mexe no disco.
 
 ## Saúde e partida
 

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { revalidatePath } from 'next/cache'
 import { prisma } from '@/server/db/client'
 import { createPrize } from '@/server/domain/loyalty/prizes'
 import { resetDb } from '../setup/db'
@@ -40,6 +41,7 @@ async function montar(o: { saldo?: number; custo?: number; modulo?: boolean } = 
 const resgatar = (c: Cena, campos: Record<string, string>) => resgatarPremio(c.slug, ESTADO_VAZIO, form(campos))
 
 beforeEach(async () => {
+  vi.mocked(revalidatePath).mockClear()
   jar.clear()
   await resetDb()
 })
@@ -60,6 +62,18 @@ describe('resgatarPremio', () => {
     expect(r).toMatchObject({ ok: false, message: 'O custo deste prêmio mudou. Confira o novo custo e tente de novo.' })
     expect(await saldoNoBanco(c.b.id, c.cliente.id)).toBe(100)
     expect(await prisma.prizeRedemption.count()).toBe(0)
+    // A tela relê a loja: o cartão e a confirmação passam a mostrar (e mandar) o custo novo.
+    expect(revalidatePath).toHaveBeenCalled()
+  })
+
+  test('prêmio esgotado no meio do caminho também faz a tela reler; erro de formulário não', async () => {
+    const c = await montar()
+    await prisma.prize.update({ where: { id: c.premio?.id ?? '' }, data: { stock: 0 } })
+    expect(await resgatar(c, { prizeId: c.premio?.id ?? '', expectedCostPoints: '100', key: 'k-esg' })).toMatchObject({ ok: false, message: 'Este prêmio acabou. Escolha outro prêmio.' })
+    expect(revalidatePath).toHaveBeenCalledTimes(1)
+    vi.mocked(revalidatePath).mockClear()
+    expect((await resgatar(c, { prizeId: c.premio?.id ?? '', expectedCostPoints: 'abc', key: 'k-esg2' })).ok).toBe(false)
+    expect(revalidatePath).not.toHaveBeenCalled()
   })
 
   test('saldo insuficiente → mensagem com quantos pontos faltam', async () => {
@@ -127,6 +141,23 @@ describe('cancelarResgate', () => {
     await resgatar(c, { prizeId: c.premio?.id ?? '', expectedCostPoints: '100', key: 'k-10' })
     const resgate = await prisma.prizeRedemption.findFirstOrThrow({ where: { customerId: c.cliente.id } })
     await prisma.prizeRedemption.update({ where: { id: resgate.id }, data: { status: 'DELIVERED', deliveredAt: new Date() } })
+    vi.mocked(revalidatePath).mockClear()
     expect(await cancelarResgate(c.slug, ESTADO_VAZIO, form({ id: resgate.id }))).toMatchObject({ ok: false })
+    // A lista relê: o resgate entregue sai de "Seus resgates".
+    expect(revalidatePath).toHaveBeenCalled()
+  })
+
+  test('passados 30 min do pedido o cliente não cancela mais (pode já ter retirado) e a lista relê', async () => {
+    const c = await montar()
+    await resgatar(c, { prizeId: c.premio?.id ?? '', expectedCostPoints: '100', key: 'k-11' })
+    const resgate = await prisma.prizeRedemption.findFirstOrThrow({ where: { customerId: c.cliente.id } })
+    await prisma.prizeRedemption.update({ where: { id: resgate.id }, data: { createdAt: new Date(Date.now() - 31 * 60_000) } })
+    vi.mocked(revalidatePath).mockClear()
+    expect(await cancelarResgate(c.slug, ESTADO_VAZIO, form({ id: resgate.id }))).toMatchObject({
+      ok: false,
+      message: 'O prazo para cancelar este resgate por aqui terminou. Fale com a loja.',
+    })
+    expect(revalidatePath).toHaveBeenCalled()
+    expect(await saldoNoBanco(c.b.id, c.cliente.id)).toBe(0)
   })
 })

@@ -12,11 +12,15 @@ function Corpo({ variant }: { variant: ClienteSkeletonVariant }) {
     case 'inicio':
       return (
         <>
-          <Bloco w="9rem" h="1.75rem" />
           <Bloco h="11rem" className="af-skel--block" />
-          <Bloco w="60%" h="1.25rem" />
-          <Bloco h="4rem" className="af-skel--card" />
-          <Bloco h="7rem" className="af-skel--card" />
+          <Bloco w="8rem" h="1.25rem" />
+          <Bloco h="6.5rem" className="af-skel--card" />
+          <Bloco w="10rem" h="1.25rem" />
+          <div className="af-cl-skel__grid">
+            {Array.from({ length: 4 }, (_, i) => (
+              <Bloco key={i} h="10rem" className="af-skel--card" />
+            ))}
+          </div>
         </>
       )
     case 'lista':

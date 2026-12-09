@@ -81,7 +81,8 @@ terminal, junto do link de entrada e do link para clientes; nunca vão para log,
 existia mantém a senha (para trocá-la, use a redefinição de senha do painel). Se o e-mail do dono (ou de alguém da equipe) já for
 ativo em outra loja, o comando para com uma mensagem clara e não grava nada. Rodar de novo não duplica nada, completa o que
 faltar e atualiza a agenda até 2 semanas à frente. `npm run demo:create -- --recriar` refaz a demonstração do zero: a antiga é
-**desligada** (identificador `demo-antiga-AAAAMMDD`, conta suspensa, acessos inativos), nunca apagada. O gerente e os profissionais
+**desligada** (identificador `demo-antiga-AAAAMMDD`, conta suspensa, acessos inativos), nunca apagada pelo comando. Para se livrar
+dela, arquive-a e use "Apagar de vez" no painel dev (as pessoas que também estão na demo nova ficam). O gerente e os profissionais
 têm e-mails `@demo.agendaflui.com.br` com senhas que ninguém conhece, e os avisos para a equipe ficam desligados.
 
 ## Backup e restauração

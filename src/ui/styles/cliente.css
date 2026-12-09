@@ -1015,49 +1015,637 @@
     transform: scale(0.99);
   }
 
-  /* ---- Início ---- */
+  /* ---- Mais: grupos e o saldo à direita ---- */
+  .af-cl-menu-group {
+    padding: 0 1rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    background-color: var(--surface);
+  }
+  .af-cl-menu__detail {
+    flex: none;
+    color: var(--ink-muted);
+    font-size: var(--text-small);
+    font-weight: 600;
+  }
+
+  /* ---- Início ----
+   * Ordem fixa: saudação, banners, prêmios, próximo horário, pets, serviços. Um só elemento chama a atenção (os cartões de
+   * serviço, com a capa na água da loja); o resto é superfície com borda fina.
+   */
   .af-cl-home {
     display: grid;
-    gap: 1rem;
+    gap: 1.75rem;
+    min-width: 0;
+  }
+  .af-cl-hello {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
   }
   .af-cl-greeting {
     margin: 0;
+    min-width: 0;
     font-family: var(--font-display);
-    font-size: var(--text-h2);
+    font-size: var(--text-h1);
     font-weight: 700;
-    line-height: var(--text-h2-lh);
-    letter-spacing: var(--text-h2-ls);
+    line-height: var(--text-h1-lh);
+    letter-spacing: var(--text-h1-ls);
+    overflow-wrap: anywhere;
   }
-  .af-cl-rebook {
-    display: flex;
-    flex-direction: column;
-    gap: 0.125rem;
-    min-height: 3.5rem;
-    padding: 0.75rem 1rem;
-    border-radius: var(--radius-card);
-    background-color: var(--surface);
-    border: 1px solid var(--line);
-    color: var(--ink);
-    text-decoration: none;
-  }
-  .af-cl-rebook__label {
+  /* Pílula dos pontos: Mel com a tinta por cima (o Caramelo nunca é cor de texto). */
+  .af-cl-ptspill {
     display: inline-flex;
+    flex: none;
     align-items: center;
     gap: 0.375rem;
+    min-height: 44px;
+    padding: 0 1rem;
+    border-radius: var(--radius-pill);
+    background-color: var(--accent-tint);
+    color: var(--ink);
     font-weight: 700;
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
   }
-  .af-cl-rebook__what {
-    color: var(--ink-muted);
+
+  /* Bloco do Início: título e o atalho "Ver tudo". */
+  .af-cl-block {
+    display: grid;
+    gap: 0.75rem;
+    min-width: 0;
+    scroll-margin-top: 5rem;
+  }
+  .af-cl-block__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+  .af-cl-block__title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: var(--text-h3);
+    font-weight: 700;
+    line-height: var(--text-h3-lh);
+  }
+  .af-cl-block__more {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 0.125rem;
+    min-height: 44px;
+    margin-inline-end: -0.25rem;
+    color: var(--brand-text);
     font-size: var(--text-small);
+    font-weight: 700;
+    text-decoration: none;
   }
-  .af-cl-rebook:active {
-    transform: scale(0.98);
+
+  /* ---- Carrossel ----
+   * Trilho com encaixe por item; no celular ele sangra até a borda da tela e o próximo item espia. Setas só no computador. */
+  .af-cl-carousel {
+    position: relative;
+    display: grid;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+  .af-cl-carousel__track {
+    position: relative;
+    display: flex;
+    gap: 0.75rem;
+    margin: 0 calc(-1 * var(--bleed));
+    padding: 0.125rem var(--bleed);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: var(--bleed);
+    scrollbar-width: none;
+  }
+  .af-cl-carousel__track::-webkit-scrollbar {
+    display: none;
+  }
+  .af-cl-carousel__item {
+    flex: none;
+    min-width: 0;
+    scroll-snap-align: start;
+  }
+  .af-cl-carousel--banner .af-cl-carousel__item {
+    flex-basis: calc(100% - 1.5rem);
+  }
+  .af-cl-carousel--banner .af-cl-carousel__item:only-child {
+    flex-basis: 100%;
+  }
+  .af-cl-carousel--card .af-cl-carousel__item {
+    display: flex;
+    width: 11.5rem;
+  }
+  /* O anel do círculo do pet passa da borda dele: o trilho dá folga em cima e embaixo. */
+  .af-cl-carousel--chip .af-cl-carousel__track {
+    gap: 0.5rem;
+    padding-block: 0.375rem;
+  }
+  .af-cl-carousel__arrows {
+    display: none;
+  }
+  .af-cl-carousel__arrow {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-pill);
+    background-color: var(--surface);
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .af-cl-carousel__arrow:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  /* Pontos: o botão tem 44 px de altura para o dedo; a marca visível é a pílula de dentro, que se alarga no ativo. */
+  .af-cl-carousel__dots {
+    display: flex;
+    justify-content: center;
+    margin: -0.5rem 0;
+  }
+  .af-cl-carousel__dot {
+    position: relative;
+    width: 1.5rem;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+  .af-cl-carousel__dot::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: var(--radius-pill);
+    background-color: var(--line);
+    transform: translate(-50%, -50%);
+  }
+  .af-cl-carousel__dot.is-active::before {
+    background-color: var(--brand);
+    transform: translate(-50%, -50%) scaleX(2.25);
   }
   @media (prefers-reduced-motion: no-preference) {
-    .af-cl-rebook,
+    .af-cl-carousel__track {
+      scroll-behavior: smooth;
+    }
+    .af-cl-carousel__dot::before {
+      transition: transform var(--af-dur-fast) var(--af-ease);
+    }
+  }
+  @media (min-width: 60rem) {
+    .af-cl-carousel__track {
+      margin: 0;
+      padding-inline: 0;
+      scroll-padding-inline: 0;
+    }
+    /* No computador cabem dois banners lado a lado; um só ocupa até 48 rem. */
+    .af-cl-carousel--banner .af-cl-carousel__item {
+      flex-basis: calc(50% - 0.375rem);
+    }
+    .af-cl-carousel--banner .af-cl-carousel__item:only-child {
+      flex-basis: min(100%, 48rem);
+    }
+    .af-cl-carousel--card .af-cl-carousel__item {
+      width: 13rem;
+    }
+  }
+  /* Setas: só com mouse e tela larga. Nos banners, na linha dos pontos, à direita; no bloco com título, sobem para a linha do
+   * título (antes do "Ver tudo"). */
+  @media (hover: hover) and (min-width: 60rem) {
+    .af-cl-carousel__arrows {
+      display: flex;
+      gap: 0.5rem;
+    }
+    .af-cl-carousel--banner .af-cl-carousel__arrows {
+      position: absolute;
+      right: 0;
+      bottom: -0.5rem;
+    }
+    .af-cl-block .af-cl-carousel__arrows {
+      position: absolute;
+      top: -3.25rem;
+      right: 7rem;
+    }
+  }
+
+  /* Banner: 16:9, canto de bloco. */
+  .af-cl-banner {
+    display: block;
+    overflow: hidden;
+    border-radius: var(--radius-block);
+    background-color: var(--brand-tint);
+  }
+  .af-cl-banner__img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    user-select: none;
+  }
+
+  /* Prêmio no carrossel: a imagem (ou o presente na Bolha), nome, custo e a barra do saldo até o custo. */
+  .af-cl-hprize {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    background-color: var(--surface);
+  }
+  .af-cl-hprize__media {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 4 / 3;
+    background-color: var(--brand-tint);
+    color: var(--brand-text);
+  }
+  .af-cl-hprize__media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .af-cl-hprize__stock {
+    position: absolute;
+    bottom: 0.5rem;
+    left: 0.5rem;
+    padding: 0.125rem 0.625rem;
+    border-radius: var(--radius-pill);
+    background-color: var(--accent);
+    color: var(--on-accent);
+    font-size: 0.75rem;
+    font-weight: 700;
+  }
+  .af-cl-hprize__body {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 0.375rem;
+    padding: 0.75rem;
+  }
+  .af-cl-hprize__name {
+    margin: 0;
+    font-size: var(--text-body);
+    font-weight: 700;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+  .af-cl-hprize__cost {
+    margin: 0;
+    color: var(--ink-muted);
+    font-size: var(--text-small);
+    font-weight: 600;
+  }
+  .af-cl-hprize__bar {
+    display: block;
+    height: 0.5rem;
+    margin-top: auto;
+    overflow: hidden;
+    border-radius: var(--radius-pill);
+    background-color: var(--brand-tint);
+  }
+  .af-cl-hprize__fill {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background-color: var(--brand);
+    transform: scaleX(var(--parte, 0));
+    transform-origin: left center;
+  }
+  .af-cl-hprize__left {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    margin: 0;
+    color: var(--ink-muted);
+    font-size: var(--text-small);
+    font-weight: 600;
+  }
+  .af-cl-hprize__go {
+    width: 100%;
+  }
+
+  /* Próximo horário: o dia e a hora numa cápsula na Bolha; o cartão inteiro leva ao detalhe. */
+  .af-cl-next {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+    gap: 1rem;
+    padding: 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    background-color: var(--surface);
+  }
+  .af-cl-next__when {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.125rem;
+    min-width: 5.5rem;
+    margin: 0;
+    padding: 0.75rem 0.5rem;
+    border-radius: var(--radius-chip);
+    background-color: var(--brand-tint);
+    color: var(--ink);
+    text-align: center;
+  }
+  .af-cl-next__day {
+    font-size: var(--text-small);
+    font-weight: 600;
+  }
+  /* "sáb., 28 de nov." abre com maiúscula na cápsula. */
+  .af-cl-next__day::first-letter {
+    text-transform: uppercase;
+  }
+  .af-cl-next__time {
+    font-family: var(--font-display);
+    font-size: var(--text-h3);
+    font-weight: 700;
+    line-height: 1.1;
+  }
+  .af-cl-next__body {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.125rem;
+    min-width: 0;
+    padding-block: 0.25rem;
+  }
+  .af-cl-next__who {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: var(--text-h3);
+    font-weight: 700;
+    line-height: var(--text-h3-lh);
+    overflow-wrap: anywhere;
+  }
+  .af-cl-next__what {
+    margin: 0;
+    color: var(--ink-muted);
+    font-size: var(--text-small);
+    line-height: var(--text-small-lh);
+  }
+  .af-cl-next__pending {
+    margin: 0.25rem 0 0;
+    padding: 0.125rem 0.625rem;
+    border-radius: var(--radius-pill);
+    background-color: var(--accent-tint);
+    color: var(--ink);
+    font-size: var(--text-small);
+    font-weight: 700;
+  }
+  .af-cl-next__link {
+    margin-top: auto;
+    padding-top: 0.375rem;
+    color: var(--brand-text);
+    font-size: var(--text-small);
+    font-weight: 700;
+    text-decoration: none;
+  }
+  /* O link cobre o cartão inteiro (alvo grande); o foco desenha o contorno no cartão. */
+  .af-cl-next__link::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-card);
+  }
+  .af-cl-next__link:focus-visible {
+    outline: none;
+  }
+  .af-cl-next:has(.af-cl-next__link:focus-visible) {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  /* "De novo": Mel com a tinta, o único cartão quente da tela. */
+  .af-cl-again {
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+    min-height: 4.5rem;
+    padding: 0.875rem 1rem;
+    border-radius: var(--radius-card);
+    background-color: var(--accent-tint);
+    color: var(--ink);
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .af-cl-again__icon {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: var(--radius-pill);
+    background-color: var(--accent);
+    color: var(--on-accent);
+  }
+  .af-cl-again__body {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .af-cl-again__label {
+    font-size: var(--text-small);
+    font-weight: 700;
+  }
+  .af-cl-again__what {
+    font-family: var(--font-display);
+    font-size: 1.0625rem;
+    font-weight: 700;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+  .af-cl-again__go {
+    flex: none;
+  }
+
+  /* ---- Cartão de serviço: a capa (ícone na água da loja, com espuma) em cima; nome, tempo, preço e "Agendar" ---- */
+  .af-cl-svcart {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    background-color: var(--brand);
+    background-image: linear-gradient(150deg, var(--brand) 0%, var(--brand-strong) 100%);
+    color: var(--on-brand);
+  }
+  .af-cl-svcart--lg {
+    aspect-ratio: 5 / 3;
+    border-radius: var(--radius-chip);
+  }
+  .af-cl-svcart--sm {
+    width: 3rem;
+    height: 3rem;
+    border-radius: var(--radius-chip);
+  }
+  .af-cl-svcart__icon {
+    display: inline-flex;
+  }
+  .af-cl-svcs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .af-cl-svcs > li {
+    display: flex;
+    min-width: 0;
+  }
+  .af-cl-svc {
+    position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 0.625rem;
+    min-width: 0;
+    padding: 0.5rem 0.5rem 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    background-color: var(--surface);
+    color: var(--ink);
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .af-cl-svc__club {
+    position: absolute;
+    top: 1rem;
+    left: 1rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.125rem 0.5rem;
+    border-radius: var(--radius-pill);
+    background-color: var(--accent);
+    color: var(--on-accent);
+    font-size: 0.75rem;
+    font-weight: 700;
+  }
+  .af-cl-svc__body {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 0.125rem;
+    padding-inline: 0.25rem;
+  }
+  .af-cl-svc__name {
+    font-family: var(--font-display);
+    font-size: 1.125rem;
+    font-weight: 700;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+  .af-cl-svc__meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 0.5rem;
+    color: var(--ink-muted);
+    font-size: var(--text-small);
+    line-height: var(--text-small-lh);
+  }
+  .af-cl-svc__price {
+    color: var(--ink);
+    font-weight: 700;
+  }
+  .af-cl-svc__go {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.125rem;
+    min-height: 2.5rem;
+    margin-inline: 0.25rem;
+    border-radius: var(--radius-pill);
+    background-color: var(--brand-tint);
+    color: var(--ink);
+    font-size: var(--text-small);
+    font-weight: 700;
+  }
+  .af-cl-svc:active,
+  .af-cl-again:active,
+  .af-cl-ptspill:active,
+  .af-cl-next:active {
+    transform: scale(0.98);
+  }
+  @media (hover: hover) {
+    .af-cl-svc:hover .af-cl-svc__go {
+      background-color: var(--brand);
+      color: var(--on-brand);
+    }
+  }
+  @media (min-width: 40rem) {
+    .af-cl-svcs {
+      grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+    }
+  }
+  @media (min-width: 60rem) {
+    .af-cl-home {
+      gap: 2.25rem;
+    }
+    .af-cl-next,
+    .af-cl-again {
+      max-width: 40rem;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .af-cl-svc,
+    .af-cl-again,
+    .af-cl-ptspill,
+    .af-cl-next,
     .af-cl-menu__row {
       transition: transform var(--af-dur-fast) var(--af-ease);
     }
+  }
+
+  /* Passo de serviços do Agendar: os cartões de escolha levam a mesma capa, pequena. */
+  .af-cl-choice--svc .af-cl-choice__media {
+    color: var(--on-brand);
+  }
+  @media (min-width: 40rem) {
+    .af-cl-choices--svc {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  /* Aviso do fluxo ("Tosa não é oferecido para Thor."), no Mel. */
+  .af-cl-flow__aviso {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    margin: 0 0 1rem;
+    padding: 0.625rem 0.875rem;
+    border-radius: var(--radius-chip);
+    background-color: var(--accent-tint);
+    color: var(--ink);
+    font-size: var(--text-small);
+    font-weight: 600;
+    line-height: var(--text-small-lh);
+  }
+  .af-cl-flow__aviso > svg {
+    flex: none;
+    margin-top: 0.125rem;
   }
 }
 

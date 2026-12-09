@@ -9,6 +9,9 @@ function criarCliente(): PrismaClient {
   return new PrismaClient({ adapter: new PrismaPg(pgConfig(runtimeDatabaseUrl(env))) })
 }
 
-export const prisma: PrismaClient = globalParaPrisma.prisma ?? criarCliente()
-
-if (env.NODE_ENV !== 'production') globalParaPrisma.prisma = prisma
+/**
+ * Um cliente (e um pool de conexões) por processo, em qualquer ambiente. O build de produção do Next carrega este módulo em
+ * mais de uma cópia (páginas, rotas e o agendador); sem guardar o cliente no `globalThis`, cada cópia abriria o seu pool, e a
+ * soma passaria do limite de conexões do banco: as consultas ficam esperando conexão e as transações falham (P2028).
+ */
+export const prisma: PrismaClient = (globalParaPrisma.prisma ??= criarCliente())

@@ -42,6 +42,7 @@ const armazenamento: Storage = {
     if (falhaAoApagar?.(k)) throw new Error('disco recusou apagar')
     await disco.delete(k)
   },
+  deleteFolder: (p) => disco.deleteFolder(p),
 }
 vi.mock('@/server/storage/storage', async (original) => {
   const real = await original<typeof import('@/server/storage/storage')>()

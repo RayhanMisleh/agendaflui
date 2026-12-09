@@ -229,3 +229,20 @@ describe('GET /arquivos/[...key]', () => {
     }
   })
 })
+
+describe('pasta da conta', () => {
+  test('deleteFolder apaga a pasta inteira e não sai da raiz', async () => {
+    await storage.put('pasta-a/um.webp', Buffer.from('1'), 'image/webp')
+    await storage.put('pasta-a/sub/dois.webp', Buffer.from('2'), 'image/webp')
+    await storage.put('pasta-b/tres.webp', Buffer.from('3'), 'image/webp')
+    await storage.deleteFolder('pasta-a')
+    expect(await storage.get('pasta-a/um.webp')).toBeNull()
+    expect(await storage.get('pasta-a/sub/dois.webp')).toBeNull()
+    expect(await storage.get('pasta-b/tres.webp')).not.toBeNull()
+    await expect(storage.deleteFolder('pasta-que-nao-existe')).resolves.toBeUndefined()
+    for (const ruim of ['', '..', '../fora', '/abs', 'a/../..', 'a\\b']) {
+      await expect(storage.deleteFolder(ruim), ruim).rejects.toThrow()
+    }
+    expect(await storage.get('pasta-b/tres.webp')).not.toBeNull()
+  })
+})

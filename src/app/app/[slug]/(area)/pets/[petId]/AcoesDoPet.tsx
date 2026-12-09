@@ -8,8 +8,19 @@ import { arquivarPet } from '../actions'
 
 const VAZIO = { ok: false, message: null, fields: {} }
 
-/** Arquivar tira o pet do Agendar e guarda o histórico; volta à lista com o aviso. */
-export function AcoesDoPet({ slug, petId, name }: { slug: string; petId: string; name: string }) {
+/** O texto da confirmação: arquivar não desmarca os horários do pet, então a pessoa fica sabendo antes. */
+function avisoDeArquivar(name: string, horarios: number): string {
+  const base = 'Ele some do Agendar; o histórico fica.'
+  if (horarios <= 0) return base
+  const marcados = horarios === 1 ? '1 horário marcado, que continua marcado' : `${horarios} horários marcados, que continuam marcados`
+  return `${base} ${name} tem ${marcados}. Para desmarcar, cancele em Horários.`
+}
+
+/**
+ * Arquivar tira o pet do Agendar e guarda o histórico; volta à lista com o aviso. `horarios`: quantos horários do pet ainda
+ * estão marcados (continuam depois de arquivar).
+ */
+export function AcoesDoPet({ slug, petId, name, horarios }: { slug: string; petId: string; name: string; horarios: number }) {
   const router = useRouter()
   const avisar = useToast()
   const [aberto, setAberto] = useState(false)
@@ -22,7 +33,7 @@ export function AcoesDoPet({ slug, petId, name }: { slug: string; petId: string;
         open={aberto}
         onClose={() => setAberto(false)}
         title={`Arquivar ${name}?`}
-        description="Ele some do Agendar; o histórico fica."
+        description={avisoDeArquivar(name, horarios)}
         confirmLabel="Arquivar pet"
         initialState={VAZIO}
         hidden={{ petId }}

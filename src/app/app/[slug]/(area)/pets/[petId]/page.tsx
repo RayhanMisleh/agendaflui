@@ -4,7 +4,7 @@ import { CalendarPlus } from 'lucide-react'
 import { porCodigo, um } from '@/app/_lib/params'
 import { requireCustomer } from '@/server/auth/guards'
 import { DomainError } from '@/server/domain/errors'
-import { getPet } from '@/server/domain/pets/pets'
+import { countUpcomingAppointments, getPet } from '@/server/domain/pets/pets'
 import { getNicheSettings } from '@/server/domain/settings/niche-settings'
 import { AvatarUpload, Card, LinkButton, PetIllustration } from '@/ui/components'
 import { ClientePagina } from '@/ui/shells'
@@ -33,6 +33,7 @@ export default async function PetPage({ params, searchParams }: Props) {
     throw err
   })
   const servesCats = nicho.options.servesCats
+  const horarios = pet.archived ? 0 : await countUpcomingAppointments(visit.ctx, pet.id)
   const agenda = petAgendavel(pet, servesCats)
   const foto = porCodigo(FOTO, um((await searchParams).foto))
   return (
@@ -78,7 +79,7 @@ export default async function PetPage({ params, searchParams }: Props) {
               pet={{ id: pet.id, name: pet.name, species: pet.species, size: pet.size, breed: pet.breed, birthMonth: pet.birthMonth, coat: pet.coat, careNotes: pet.careNotes }}
             />
             <div className="af-cl-pet__danger">
-              <AcoesDoPet slug={slug} petId={pet.id} name={pet.name} />
+              <AcoesDoPet slug={slug} petId={pet.id} name={pet.name} horarios={horarios} />
             </div>
           </>
         )}

@@ -492,6 +492,58 @@ describe('cópia do cliente', () => {
     expect(agenda('g-cli').has(customerCalendarEventId(v.id))).toBe(true)
   })
 
+  test('Google de quem atende recusando sempre não impede a cópia do cliente: marcar, remarcar e cancelar chegam a ela', async () => {
+    const s = await montar()
+    const { u, ficha } = await clienteLigado(s)
+    // O admin do Workspace da profissional bloqueou o app: toda renovação dela volta 400 (`rejected`).
+    setIntegrationsForTests({
+      google: {
+        ...google,
+        refreshAccessToken: async (i) => {
+          if (i.refreshToken.startsWith('rt-g-ana-')) throw new IntegrationError('rejected', 'admin_policy_enforced (teste)')
+          return google.refreshAccessToken(i)
+        },
+      },
+    })
+    const v = await marcar(s, hora(10), ficha.id)
+    await rodar()
+    expect(agenda('g-marina').get(customerCalendarEventId(v.id))?.start.dateTime).toBe('2026-11-16T10:00:00-03:00')
+    // A linha não fecha (a da equipe falta) e conta a tentativa, mas lembra onde a cópia do cliente ficou.
+    expect(await linha(v.id)).toMatchObject({ syncedGeneration: 0, attempts: 1, lastError: 'rejected', customerPlacedUserId: u.id, placedUserId: null })
+
+    await rescheduleAppointment(s.gerente, v.id, { startsAt: hora(14) })
+    await rodar(addMinutes(AGORA, 10))
+    expect(agenda('g-marina').get(customerCalendarEventId(v.id))?.start.dateTime).toBe('2026-11-16T14:00:00-03:00')
+
+    await cancelAppointment(s.gerente, v.id)
+    await rodar(addMinutes(AGORA, 20))
+    expect(agenda('g-marina').has(customerCalendarEventId(v.id))).toBe(false)
+    expect(await linha(v.id)).toMatchObject({ customerPlacedUserId: null })
+    expect(agenda().size).toBe(0)
+  })
+
+  test('cópia do cliente falhando não impede o evento da equipe e a linha só fecha quando as duas terminam', async () => {
+    const s = await montar()
+    const { ficha } = await clienteLigado(s)
+    setIntegrationsForTests({
+      google: {
+        ...google,
+        refreshAccessToken: async (i) => {
+          if (i.refreshToken.startsWith('rt-g-marina-')) throw new IntegrationError('unavailable', 'fora (teste)')
+          return google.refreshAccessToken(i)
+        },
+      },
+    })
+    const v = await marcar(s, hora(10), ficha.id)
+    await rodar()
+    expect(agenda().has(calendarEventId(v.id))).toBe(true)
+    expect(await linha(v.id)).toMatchObject({ syncedGeneration: 0, attempts: 1, placedUserId: s.pessoa.id, customerPlacedUserId: null })
+    setIntegrationsForTests(null)
+    await rodar(addMinutes(AGORA, 2))
+    expect(agenda('g-marina').has(customerCalendarEventId(v.id))).toBe(true)
+    expect(await linha(v.id)).toMatchObject({ syncedGeneration: 1, attempts: 0 })
+  })
+
   test('desligar a agenda do cliente esquece onde estava a cópia', async () => {
     const s = await montar()
     const { u, ficha } = await clienteLigado(s)

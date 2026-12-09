@@ -5,6 +5,7 @@ import { anonymizeCustomer, createCustomerWithPet, listCustomers } from '@/serve
 import {
   MAX_ACTIVE_PETS,
   archivePet,
+  countUpcomingAppointments,
   createPet,
   getPet,
   listMyPets,
@@ -17,7 +18,8 @@ import {
 import { setPetPhoto } from '@/server/domain/pets/photo'
 import { resetDb } from '../setup/db'
 import { domainError } from '../setup/expect'
-import { ctxWithRole, makeBusiness, makeCtx, makeCustomer, makePet } from '../setup/factories'
+import { ctxWithRole, makeAppointment, makeBusiness, makeCtx, makeCustomer, makePet, makeProfessional, makeService } from '../setup/factories'
+import { addMinutes } from '@/server/time'
 
 const AGORA = new Date('2026-11-16T11:00:00Z')
 beforeEach(resetDb)
@@ -139,6 +141,24 @@ describe('pets: arquivar, limite e reserva', () => {
     expect((await listPets(dono, cliente.id, { includeArchived: true }))[0]?.archived).toBe(true)
     expect((await restorePet(dono, p.id)).archived).toBe(false)
     expect(await listPets(dono, cliente.id)).toHaveLength(1)
+  })
+
+  test('horários marcados do pet (para o aviso de arquivar): só os pendentes e confirmados que não começaram; o de outro cliente some', async () => {
+    const { b, cliente } = await conta()
+    const c = await clienteCtx(b, cliente)
+    const thor = await makePet(b.id, cliente.id, { name: 'Thor' })
+    const banho = await makeService(b.id, { name: 'Banho', durationMin: 60 })
+    const ana = await makeProfessional(b.id, { name: 'Ana', serviceIds: [banho.id] })
+    const marcar = (startsAt: Date, status: 'PENDING' | 'CONFIRMED' | 'CANCELED' | 'COMPLETED' = 'CONFIRMED') =>
+      makeAppointment(b.id, { customerId: cliente.id, professionalId: ana.id, serviceId: banho.id, petId: thor.id, startsAt, status })
+    await marcar(addMinutes(AGORA, 60 * 24))
+    await marcar(addMinutes(AGORA, 60 * 48), 'PENDING')
+    await marcar(addMinutes(AGORA, 60 * 72), 'CANCELED')
+    await marcar(addMinutes(AGORA, -60 * 24), 'COMPLETED')
+    await marcar(addMinutes(AGORA, -60))
+    expect(await countUpcomingAppointments(c, thor.id)).toBe(2)
+    const outro = await makeCustomer(b.id)
+    expect((await domainError(countUpcomingAppointments(await clienteCtx(b, outro), thor.id))).code).toBe('not_found')
   })
 
   test('21º pet ativo → validation; arquivar um libera', async () => {

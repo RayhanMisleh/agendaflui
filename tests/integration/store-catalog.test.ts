@@ -201,15 +201,20 @@ describe('categorias', () => {
     expect((await domainError(createCategory(c.dono, { name: 'B' }))).code).toBe('module_disabled')
   })
 
-  test('o app vê só as categorias não arquivadas, com a contagem de produtos à venda', async () => {
+  test('o app vê só as categorias não arquivadas e com produto à venda, com a contagem', async () => {
     const a = await createCategory(c.dono, { name: 'Cabelo' })
     const b = await createCategory(c.dono, { name: 'Barba' })
+    const vazia = await createCategory(c.dono, { name: 'Brinquedos' })
     await produto(c.dono, { categoryId: a.id })
     await produto(c.dono, { categoryId: a.id, active: false })
+    await produto(c.dono, { categoryId: vazia.id, active: false })
+    await produto(c.dono, { categoryId: b.id })
     await archiveCategory(c.dono, b.id)
     const lista = await listCategories(c.ctxCliente)
     expect(lista.map((x) => [x.name, x.productCount])).toEqual([['Cabelo', 1]])
     expect(await listCategories(c.ctxCliente, { includeArchived: true })).toHaveLength(1)
+    // A equipe continua vendo a categoria sem produto à venda (e conta os inativos).
+    expect((await listCategories(c.dono)).map((x) => [x.name, x.productCount])).toEqual([['Cabelo', 2], ['Brinquedos', 1]])
   })
 })
 

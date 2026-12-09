@@ -42,7 +42,7 @@ async function montar(o: { modulo?: boolean } = {}) {
   return { ...s, slug }
 }
 type Cena = Awaited<ReturnType<typeof montar>>
-const lerCarrinho = (): unknown => (jar.has(CART_COOKIE) ? JSON.parse(jar.get(CART_COOKIE) ?? '[]') : [])
+const lerCarrinho = (): unknown => (jar.has(CART_COOKIE) ? (JSON.parse(jar.get(CART_COOKIE) ?? '{}') as { linhas?: unknown }).linhas : [])
 const pôr = (c: Cena, productId: string, quantity: string) => porNoCarrinho(c.slug, ESTADO_VAZIO, form({ productId, quantity }))
 
 beforeEach(async () => {
@@ -113,6 +113,35 @@ describe('porNoCarrinho', () => {
     expect(gravados).toHaveLength(0)
   })
 
+  test('pôr mais do que cabe com o que já está no carrinho: a mensagem diz quanto já tem e quanto ainda cabe', async () => {
+    const c = await montar()
+    const p = await produto(c.dono, { stock: 3 })
+    await pôr(c, p.id, '2')
+    expect(await pôr(c, p.id, '2')).toMatchObject({ ok: false, message: 'Você já tem 2 de Shampoo no carrinho: dá para pôr mais 1.' })
+    expect((await pôr(c, p.id, '1')).ok).toBe(true)
+    expect(await pôr(c, p.id, '1')).toMatchObject({ ok: false, message: 'Você já tem 3 de Shampoo no carrinho: não dá para pôr mais.' })
+    expect(lerCarrinho()).toEqual([{ productId: p.id, quantity: 3 }])
+  })
+
+  test('com 99 no carrinho, mais 1 explica o limite (e não pede "de 1 a 99"); pôr 0 é erro no campo', async () => {
+    const c = await montar()
+    const p = await produto(c.dono, { stock: 500 })
+    await pôr(c, p.id, '99')
+    expect(await pôr(c, p.id, '1')).toMatchObject({ ok: false, message: 'Você já tem 99 de Shampoo no carrinho: não dá para pôr mais.' })
+    expect(await pôr(c, p.id, '0')).toMatchObject({ ok: false, fields: { quantity: 'Informe a quantidade, de 1 a 99.' } })
+    expect(lerCarrinho()).toEqual([{ productId: p.id, quantity: 99 }])
+  })
+
+  test('o carrinho é da pessoa: quem entra depois no mesmo aparelho não vê nem muda o carrinho de quem saiu', async () => {
+    const c = await montar()
+    const p = await produto(c.dono, { stock: 10 })
+    await pôr(c, p.id, '2')
+    await entrarComoCliente(jar, c.b.id, c.outro.id)
+    expect(await mudarQuantidade(c.slug, ESTADO_VAZIO, form({ productId: p.id, quantity: '1' }))).toMatchObject({ ok: false, message: 'Este item não está no seu carrinho.' })
+    expect((await pôr(c, p.id, '1')).ok).toBe(true)
+    expect(lerCarrinho()).toEqual([{ productId: p.id, quantity: 1 }])
+  })
+
   test('o 21º produto diferente é recusado', async () => {
     const c = await montar()
     for (let i = 0; i < 20; i++) expect((await pôr(c, (await produto(c.dono, { stock: 5, name: `P${i}` })).id, '1')).ok).toBe(true)
@@ -130,6 +159,29 @@ describe('mudarQuantidade e tirarDoCarrinho', () => {
     expect(lerCarrinho()).toEqual([{ productId: p.id, quantity: 1 }])
     expect((await mudarQuantidade(c.slug, ESTADO_VAZIO, form({ productId: p.id, quantity: '4' }))).ok).toBe(true)
     expect(lerCarrinho()).toEqual([{ productId: p.id, quantity: 4 }])
+  })
+
+  test('o estoque caiu abaixo do que está no carrinho: o "−" não é recusado e leva a linha ao que há', async () => {
+    const c = await montar()
+    const p = await produto(c.dono, { stock: 10 })
+    await pôr(c, p.id, '5')
+    await prisma.product.update({ where: { id: p.id }, data: { stock: 2 } })
+    expect(await mudarQuantidade(c.slug, ESTADO_VAZIO, form({ productId: p.id, quantity: '4' }))).toMatchObject({ ok: true })
+    expect(lerCarrinho()).toEqual([{ productId: p.id, quantity: 2 }])
+    // Aumentar continua conferindo o estoque.
+    expect(await mudarQuantidade(c.slug, ESTADO_VAZIO, form({ productId: p.id, quantity: '3' }))).toMatchObject({ ok: false, message: 'Só restam 2 unidades de Shampoo.' })
+    expect(lerCarrinho()).toEqual([{ productId: p.id, quantity: 2 }])
+  })
+
+  test('diminuir dentro do estoque grava o número pedido; diminuir item que saiu da loja não é recusado', async () => {
+    const c = await montar()
+    const p = await produto(c.dono, { stock: 10 })
+    await pôr(c, p.id, '5')
+    expect((await mudarQuantidade(c.slug, ESTADO_VAZIO, form({ productId: p.id, quantity: '4' }))).ok).toBe(true)
+    expect(lerCarrinho()).toEqual([{ productId: p.id, quantity: 4 }])
+    await prisma.product.update({ where: { id: p.id }, data: { archivedAt: new Date() } })
+    expect((await mudarQuantidade(c.slug, ESTADO_VAZIO, form({ productId: p.id, quantity: '3' }))).ok).toBe(true)
+    expect(lerCarrinho()).toEqual([{ productId: p.id, quantity: 3 }])
   })
 
   test('quantidade 0 tira o item; produto fora do carrinho não muda nada', async () => {

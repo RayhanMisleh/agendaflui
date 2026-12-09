@@ -4,7 +4,7 @@ import { requireCustomer } from '@/server/auth/guards'
 import { DomainError } from '@/server/domain/errors'
 import { listCategories } from '@/server/domain/store/categories'
 import { listPublicProducts } from '@/server/domain/store/products'
-import { EmptyIllustration, LinkButton } from '@/ui/components'
+import { EmptyIllustration, LinkButton, Pagination } from '@/ui/components'
 import { um } from '@/app/_lib/params'
 import { ClientePagina } from '@/ui/shells'
 import { modulosDaLoja } from '../../_lib/modulos'
@@ -20,7 +20,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return metadataDaLoja((await params).slug, 'Loja')
 }
 
-/** A vitrine da Loja: categorias em chips, produtos em grade e "Carregar mais" por cursor. */
+/** A vitrine da Loja: categorias em chips (só as que têm produto à venda), produtos em grade e páginas por cursor. */
 export default async function LojaVitrinePage({ params, searchParams }: Props) {
   const { slug } = await params
   const visit = await requireCustomer(slug, `/${slug}/loja`)
@@ -34,13 +34,16 @@ export default async function LojaVitrinePage({ params, searchParams }: Props) {
   const q = await searchParams
   const categoria = um(q.categoria)
   const cursor = um(q.cursor)
-  const [categorias, unidades] = await Promise.all([listCategories(visit.ctx), readCart().then(totalDeUnidades)])
+  const [categorias, unidades] = await Promise.all([listCategories(visit.ctx), readCart(visit.customerId).then(totalDeUnidades)])
   const filtro = categorias.some((c) => c.id === categoria) ? categoria : ''
   let pagina
+  // Cursor velho ou adulterado: recomeça do início (e a página não oferece "Voltar ao início").
+  let adiante = cursor !== undefined && cursor !== ''
   try {
     pagina = await listPublicProducts(visit.ctx, { ...(filtro ? { categoryId: filtro } : {}), ...(cursor ? { cursor } : {}) })
   } catch (err) {
     if (!(err instanceof DomainError) || err.fields?.['cursor'] === undefined) throw err
+    adiante = false
     pagina = await listPublicProducts(visit.ctx, filtro ? { categoryId: filtro } : {})
   }
   const base = `/${slug}/loja`
@@ -63,7 +66,7 @@ export default async function LojaVitrinePage({ params, searchParams }: Props) {
           <span className="af-cl-state__art">
             <EmptyIllustration name="carrinho" size={96} />
           </span>
-          <p className="af-cl-state__title">A loja ainda não tem produtos à venda.</p>
+          <p className="af-cl-state__title">{filtro ? 'Nada nesta categoria por enquanto.' : 'A loja ainda não tem produtos à venda.'}</p>
           <p className="af-cl-state__text">{filtro ? 'Nenhum produto nesta categoria.' : 'Volte mais tarde: a loja vai avisar quando houver novidade.'}</p>
           {filtro ? (
             <LinkButton href={base} variant="secondary">
@@ -78,11 +81,7 @@ export default async function LojaVitrinePage({ params, searchParams }: Props) {
           ))}
         </ul>
       )}
-      {pagina.nextCursor ? (
-        <LinkButton href={`${base}?${filtro ? `categoria=${filtro}&` : ''}cursor=${encodeURIComponent(pagina.nextCursor)}`} variant="secondary">
-          Carregar mais
-        </LinkButton>
-      ) : null}
+      <Pagination basePath={base} params={{ categoria: filtro || undefined }} cursor={adiante ? (cursor ?? null) : null} nextCursor={pagina.nextCursor} />
     </ClientePagina>
   )
 }

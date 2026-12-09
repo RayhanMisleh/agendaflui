@@ -1,14 +1,29 @@
 'use client'
-import { useToast } from '@/ui/components'
+import { useState } from 'react'
+import { Button, ConfirmDialog, useToast } from '@/ui/components'
 import { pointsText } from '@/shared/terms'
-import { ClienteForm } from '../../../_lib/ClienteForm'
+import type { EstadoCliente } from '../../../_lib/estado'
 import { cancelarResgate } from '../actions'
 
-export type ResgatePendente = { id: string; prizeName: string; costPoints: number; createdLabel: string }
+export type ResgatePendente = {
+  id: string
+  prizeName: string
+  costPoints: number
+  createdLabel: string
+  /** O cliente ainda cancela (pouco depois do pedido; depois pode já ter retirado no balcão, e só a loja cancela). */
+  podeCancelar: boolean
+  cancelarAte: string | null
+}
 
-/** Os resgates que esperam a retirada no balcão, cada um com "Cancelar resgate" (os pontos voltam). */
+const VAZIO = { ok: false, message: null, fields: {} }
+
+/**
+ * Os resgates que esperam a retirada no balcão. Dentro do prazo, "Cancelar resgate" pede confirmação (os pontos voltam);
+ * passado o prazo, só a loja cancela.
+ */
 export function Resgates({ slug, resgates }: { slug: string; resgates: ResgatePendente[] }) {
   const toast = useToast()
+  const [cancelando, setCancelando] = useState<ResgatePendente | null>(null)
   if (resgates.length === 0) return null
   return (
     <section className="af-cl-redemptions" aria-labelledby="resgates-titulo">
@@ -23,20 +38,42 @@ export function Resgates({ slug, resgates }: { slug: string; resgates: ResgatePe
               <p className="af-cl-redemption__meta">
                 {pointsText(r.costPoints)} · pedido em {r.createdLabel}
               </p>
-              <p className="af-cl-redemption__hint">Retire no balcão.</p>
+              {r.podeCancelar ? (
+                <>
+                  <p className="af-cl-redemption__hint">Retire no balcão.</p>
+                  {r.cancelarAte ? <p className="af-cl-redemption__hint">Dá para cancelar até {r.cancelarAte}, antes de retirar.</p> : null}
+                </>
+              ) : (
+                <p className="af-cl-redemption__hint">Retire no balcão. Para cancelar, fale com a loja.</p>
+              )}
             </div>
-            <ClienteForm
-              action={cancelarResgate}
-              slug={slug}
-              hidden={{ id: r.id }}
-              submit="Cancelar resgate"
-              variant="ghost"
-              size="sm"
-              onDone={(estado) => toast({ tone: 'success', message: estado.message ?? 'Resgate cancelado.' })}
-            />
+            {r.podeCancelar ? (
+              <Button variant="ghost" size="sm" onClick={() => setCancelando(r)}>
+                Cancelar resgate
+              </Button>
+            ) : null}
           </li>
         ))}
       </ul>
+      <ConfirmDialog
+        key={cancelando?.id ?? 'nenhum'}
+        open={cancelando !== null}
+        onClose={() => setCancelando(null)}
+        title={cancelando ? `Cancelar o resgate de ${cancelando.prizeName}?` : 'Cancelar resgate?'}
+        description={cancelando ? `Você recebe de volta ${pointsText(cancelando.costPoints)}.` : 'Os pontos voltam para você.'}
+        confirmLabel="Cancelar resgate"
+        cancelLabel="Manter resgate"
+        initialState={VAZIO}
+        hidden={{ id: cancelando?.id ?? '' }}
+        action={async (prev, fd) => {
+          const r = await cancelarResgate(slug, prev as EstadoCliente, fd)
+          if (r.ok) {
+            setCancelando(null)
+            toast({ tone: 'success', message: r.message ?? 'Resgate cancelado.' })
+          }
+          return r
+        }}
+      />
     </section>
   )
 }

@@ -167,6 +167,25 @@ test('erro de salvar aparece em role=alert e as respostas ficam', async () => {
   expect(router.push).not.toHaveBeenCalled()
 })
 
+test('foto: o campo de arquivo é limpo depois de cada escolha, então remover e escolher a mesma foto de novo funciona', async () => {
+  const { user } = ver()
+  await user.type(screen.getByLabelText('Nome do pet'), 'Thor')
+  await user.click(continuar())
+  await user.click(screen.getByRole('radio', { name: /Médio/ }))
+  await user.click(continuar())
+  for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: 'Pular' }))
+  const campo = screen.getByLabelText('Foto do pet') as HTMLInputElement
+  const foto = new File(['x'], 'thor.png', { type: 'image/png' })
+  await user.upload(campo, foto)
+  // Com o valor guardado no campo, o navegador não avisa a troca quando a mesma foto é escolhida de novo.
+  expect(campo.value).toBe('')
+  await user.click(screen.getByRole('button', { name: 'Remover foto' }))
+  expect(screen.getByRole('button', { name: 'Escolher foto' })).toBeInTheDocument()
+  await user.upload(campo, foto)
+  expect(screen.getByRole('button', { name: 'Trocar foto' })).toBeInTheDocument()
+  expect(campo.value).toBe('')
+})
+
 test('boas-vindas: tela inicial com o nome e "Começar" abre a primeira pergunta', async () => {
   const { user } = ver({ welcome: true })
   expect(screen.getByRole('heading', { name: 'Boas-vindas, Marina' })).toBeInTheDocument()

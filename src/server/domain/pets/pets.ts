@@ -309,6 +309,18 @@ export async function updatePet(ctx: TenantContext, id: string, input: Partial<P
   })
 }
 
+/**
+ * Quantos horários marcados (pendentes ou confirmados) deste pet ainda não começaram. Arquivar não os desmarca: a tela avisa
+ * antes, para a pessoa cancelar em Horários se for o caso.
+ */
+export async function countUpcomingAppointments(ctx: TenantContext, id: string): Promise<number> {
+  authorizeStaff(ctx, false)
+  await requirePetNiche(ctx)
+  const row = await loadRow(ctx, ctx.db, id)
+  return ctx.db.appointment.count({ where: { petId: row.id, status: { in: ['PENDING', 'CONFIRMED'] }, startsAt: { gt: ctx.clock() } } })
+}
+
+/** Tira o pet do Agendar e guarda o histórico. Os horários já marcados dele continuam (ver `countUpcomingAppointments`). */
 export async function archivePet(ctx: TenantContext, id: string): Promise<void> {
   authorizeStaff(ctx, true)
   await requirePetNiche(ctx)

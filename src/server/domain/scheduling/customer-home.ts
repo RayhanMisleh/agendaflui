@@ -2,6 +2,7 @@ import type { TenantContext } from '@/server/auth/actor'
 import { listLiveBanners } from '@/server/domain/banners/banners'
 import { DomainError, orNotFound } from '@/server/domain/errors'
 import { getCustomerLoyalty } from '@/server/domain/loyalty/ledger'
+import { listPrizes } from '@/server/domain/loyalty/prizes'
 import { getModules } from '@/server/domain/modules'
 import { getNextAppointment } from '@/server/domain/scheduling/agenda'
 import type { AppointmentView } from '@/server/domain/scheduling/appointment-view'
@@ -34,6 +35,18 @@ export type CustomerHome = {
   rebook: RebookSuggestion | null
   banners: { id: string; title: string; imageUrl: string; linkUrl: string | null }[]
   points: number | null
+  /** Prêmios da vitrine (módulo Fidelidade; vazio desligado), os que dá para resgatar primeiro e depois do mais barato. */
+  prizes: HomePrize[]
+}
+
+export type HomePrize = { id: string; name: string; imageUrl: string | null; costPoints: number; stock: number | null }
+
+/** Ordem do carrossel de prêmios do Início: os que o saldo já paga primeiro; dentro de cada grupo, do mais barato (empate: a ordem da loja). */
+export function orderHomePrizes<T extends { costPoints: number }>(prizes: T[], balance: number): T[] {
+  return prizes
+    .map((p, i) => ({ p, i }))
+    .sort((a, b) => Number(b.p.costPoints <= balance) - Number(a.p.costPoints <= balance) || a.p.costPoints - b.p.costPoints || a.i - b.i)
+    .map(({ p }) => p)
 }
 
 function ownCustomerId(ctx: TenantContext): string {
@@ -94,7 +107,10 @@ export async function getRebookSuggestion(ctx: TenantContext): Promise<RebookSug
   }
 }
 
-/** Tudo do Início de uma vez. Só o cliente (ator `customer`): o próximo horário é sempre o dele. */
+/**
+ * Tudo do Início de uma vez, numa rodada de leituras em paralelo (os blocos de módulo desligado nem consultam). Só o cliente
+ * (ator `customer`): o próximo horário é sempre o dele.
+ */
 export async function getCustomerHome(ctx: TenantContext): Promise<CustomerHome> {
   const customerId = ownCustomerId(ctx)
   const [customer, modules, nicho] = await Promise.all([
@@ -103,12 +119,15 @@ export async function getCustomerHome(ctx: TenantContext): Promise<CustomerHome>
     getNicheSettings(ctx),
   ])
   const nome = orNotFound(customer, 'Cliente').name
-  const [next, rebook, banners, loyalty, pets] = await Promise.all([
+  const [next, rebook, banners, loyalty, prizes, pets] = await Promise.all([
     getNextAppointment(ctx, customerId),
     getRebookSuggestion(ctx),
     modules.banners ? listLiveBanners(ctx) : Promise.resolve([]),
     modules.loyalty ? getCustomerLoyalty(ctx, customerId) : Promise.resolve(null),
+    modules.loyalty ? listPrizes(ctx) : Promise.resolve([]),
     nicho.niche !== null ? listMyPets(ctx) : Promise.resolve([]),
   ])
-  return { firstName: nome.trim().split(/\s+/)[0] ?? nome, pets, next, rebook, banners, points: loyalty ? loyalty.balance : null }
+  const points = loyalty ? loyalty.balance : null
+  const vitrine = prizes.map((p) => ({ id: p.id, name: p.name, imageUrl: p.imageUrl, costPoints: p.costPoints, stock: p.stock }))
+  return { firstName: nome.trim().split(/\s+/)[0] ?? nome, pets, next, rebook, banners, points, prizes: orderHomePrizes(vitrine, points ?? 0) }
 }

@@ -4,7 +4,7 @@ import { paidWhileSuspendedFor } from '@/server/domain/platform/billing/queries'
 import { Button, CopyButton, LinkButton, NavTabs, Card, StatusBadge, StatusDot, businessStatusDot } from '@/ui/components'
 import { ShellPage } from '@/ui/shells'
 import { carregarConta } from './_data'
-import { arquivarConta, reativarConta, suspenderConta } from './actions'
+import { apagarConta, arquivarConta, reativarConta, suspenderConta } from './actions'
 import { StatusMenu } from './StatusMenu'
 import { accountTabs } from './tabs'
 
@@ -71,7 +71,12 @@ export default async function ContaLayout({ children, params }: { children: Reac
             key={conta.status}
             name={conta.name}
             status={conta.status}
-            acoes={{ suspender: suspenderConta.bind(null, conta.id), reativar: reativarConta.bind(null, conta.id), arquivar: arquivarConta.bind(null, conta.id) }}
+            acoes={{
+              suspender: suspenderConta.bind(null, conta.id),
+              reativar: reativarConta.bind(null, conta.id),
+              arquivar: arquivarConta.bind(null, conta.id),
+              apagar: apagarConta.bind(null, conta.id),
+            }}
           />
         </div>
       </Card>

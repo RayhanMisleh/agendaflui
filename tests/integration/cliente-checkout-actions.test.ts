@@ -31,13 +31,14 @@ vi.mock('next/navigation', () => ({
     if (e instanceof Error && e.message.startsWith('NEXT_')) throw e
   },
 }))
-vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
+const cache = vi.hoisted(() => ({ revalidatePath: vi.fn() }))
+vi.mock('next/cache', () => cache)
 vi.mock('@/server/auth/request-info', () => ({ requestInfo: async () => ({ ip: '203.0.113.7', userAgent: 'teste' }) }))
 
 import { apagarEndereco, fazerPedido, salvarEndereco } from '@/app/app/[slug]/(area)/loja/actions'
 import { buscarCep, cotarFrete } from '@/app/app/[slug]/(area)/loja/consultas'
 import { cancelarPedido, pagarPedido } from '@/app/app/[slug]/(area)/loja/pedidos/actions'
-import { CART_COOKIE } from '@/app/app/[slug]/(area)/loja/_lib/carrinho'
+import { cartCookieValue, CART_COOKIE } from '@/app/app/[slug]/(area)/loja/_lib/carrinho'
 import { ESTADO_VAZIO } from '@/app/app/[slug]/_lib/estado'
 
 type Cena = CenaPagamento & { slug: string }
@@ -45,10 +46,13 @@ async function cenaComMp(): Promise<Cena> {
   const c = await cenaPagamento()
   const slug = (await prisma.business.findUniqueOrThrow({ where: { id: c.b.id } })).slug
   await entrarComoCliente(jar, c.b.id, c.cliente.id)
+  dono = c.cliente.id
   // O pedido que a cena já criou (2 unidades) não é do carrinho: o teste monta o carrinho de que precisa.
   return { ...c, slug }
 }
-const carrinho = (productId: string, quantity: number) => jar.set(CART_COOKIE, JSON.stringify([{ productId, quantity }]))
+/** Cliente que entrou por último: o carrinho do cookie é dele. */
+let dono = ''
+const carrinho = (productId: string, quantity: number) => jar.set(CART_COOKIE, cartCookieValue(dono, [{ productId, quantity }]))
 const pedir = (c: Cena, campos: Record<string, string>) => fazerPedido(c.slug, ESTADO_VAZIO, form(campos))
 const destino = async (p: Promise<unknown>): Promise<string> => {
   try {
@@ -66,6 +70,7 @@ beforeEach(async () => {
   vi.setSystemTime(AGORA)
   jar.clear()
   gravados.length = 0
+  cache.revalidatePath.mockClear()
   await resetDb()
   setIntegrationsForTests(null)
 })
@@ -110,10 +115,58 @@ describe('fazerPedido', () => {
     expect(jar.has(CART_COOKIE)).toBe(true)
   })
 
+  test('cotação vencida ou que não vale mais: pede nova cotação à tela (recotar), relê a página, nada criado e carrinho intacto', async () => {
+    const c = await cenaComMp()
+    await prepararEntrega(c)
+    const endereco = await enderecoDe(c.ctxCliente)
+    const token = await cotar(c.ctxCliente, endereco, [{ productId: c.produto.id, quantity: 2 }])
+    carrinho(c.produto.id, 2)
+    const antes = await prisma.order.count()
+    vi.setSystemTime(new Date(AGORA.getTime() + 31 * 60_000))
+    const vencida = await pedir(c, { delivery: 'SHIPPING', addressId: endereco, quoteToken: token, key: 'k-q1', note: 'portão azul' })
+    expect(vencida).toMatchObject({ ok: false, message: 'A cotação do frete venceu. O frete foi calculado de novo: confira e toque outra vez em "Ir para o pagamento".', fields: {} })
+    expect(vencida.values).toMatchObject({ recotar: '1', note: 'portão azul' })
+    expect(vencida.values).not.toHaveProperty('quoteToken')
+    expect(cache.revalidatePath).toHaveBeenCalled()
+    // O carrinho mudou em outra aba depois da cotação: o hash não bate.
+    vi.setSystemTime(AGORA)
+    carrinho(c.produto.id, 1)
+    const outra = await pedir(c, { delivery: 'SHIPPING', addressId: endereco, quoteToken: token, key: 'k-q2' })
+    expect(outra).toMatchObject({ ok: false, message: 'O carrinho ou o endereço mudou depois da cotação. O frete foi calculado de novo: confira e toque outra vez em "Ir para o pagamento".', fields: {} })
+    expect(outra.values['recotar']).toBe('1')
+    expect(await prisma.order.count()).toBe(antes)
+    expect(jar.has(CART_COOKIE)).toBe(true)
+  })
+
+  test('preço mudou depois de a tela abrir: recusa com aviso, relê a página e não leva ao Mercado Pago', async () => {
+    const c = await cenaComMp()
+    carrinho(c.produto.id, 2)
+    const antes = await prisma.order.count()
+    const r = await pedir(c, { delivery: 'PICKUP', key: 'k-p1', subtotalVisto: '4000' })
+    expect(r).toMatchObject({ ok: false, message: 'O preço de um item mudou. Confira o novo total e toque de novo em "Ir para o pagamento".' })
+    expect(cache.revalidatePath).toHaveBeenCalled()
+    expect(await prisma.order.count()).toBe(antes)
+    expect(jar.has(CART_COOKIE)).toBe(true)
+    expect(c.fake.preferences).toHaveLength(0)
+    expect(await destino(pedir(c, { delivery: 'PICKUP', key: 'k-p2', subtotalVisto: '5000' }))).toBe('https://mercadopago.fake/checkout/fake-pref-1')
+  })
+
+  test('Mercado Pago falhou ao abrir o pagamento (instabilidade): a tela do pedido recebe ?pagamento=falhou', async () => {
+    const c = await cenaComMp()
+    c.fake.failWith('unavailable')
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    carrinho(c.produto.id, 1)
+    const para = await destino(pedir(c, { delivery: 'PICKUP', key: 'k-f1' }))
+    const pedido = await prisma.order.findFirstOrThrow({ where: { customerId: c.cliente.id, idempotencyKey: 'k-f1' } })
+    expect(para).toBe(`/${c.slug}/loja/pedidos/${pedido.id}?pagamento=falhou`)
+    expect(pedido.status).toBe('AWAITING_PAYMENT')
+  })
+
   test('pagamento indisponível: o pedido fica aguardando e o redirect leva à tela do pedido com ?pagamento=indisponivel', async () => {
     const s = await cenaLoja()
     const slug = (await prisma.business.findUniqueOrThrow({ where: { id: s.b.id } })).slug
     await entrarComoCliente(jar, s.b.id, s.cliente.id)
+    dono = s.cliente.id
     const p = await produto(s.dono, { stock: 5 })
     carrinho(p.id, 1)
     const para = await destino(fazerPedido(slug, ESTADO_VAZIO, form({ delivery: 'PICKUP', key: 'k-4' })))

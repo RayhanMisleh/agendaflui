@@ -102,13 +102,26 @@ Menu conforme capacidade e módulos (`src/ui/shells/painel-nav.ts`):
 ## Área do cliente (`/<slug>`)
 
 - Para quem não é cliente: página pública da loja (serviços, entrar, cadastrar). Loja inativa: página "indisponível".
-- **Cadastro** (`/<slug>/cadastro`), em quiz: nome → e-mail e senha → código enviado por e-mail → WhatsApp. Ou "Continuar com Google".
+- **Cadastro** (`/<slug>/cadastro`), em quiz: nome → e-mail e senha → código enviado por e-mail (a conta nasce e a sessão
+  abre) → WhatsApp (`/<slug>/cadastro/whatsapp`, pode pular) → quiz do pet, `volta` ou Início. Ou "Continuar com Google".
 - **Quiz do pet** (`/<slug>/boas-vindas`): depois de entrar, loja pet sem pet ativo leva ao quiz (nome, espécie se a loja
   atende gatos, porte, raça, idade, pelagem, cuidados, foto).
-- **Início**: próximo horário, banners, atalhos. **Agendar**: serviço, pet, profissional (ou "Qualquer um"), horário (grade de 4 semanas com os dias em 7 colunas e os horários do dia em 3 colunas; uma consulta por bloco de 4 semanas); sucesso e detalhe com "Conectar Google Agenda" (uma vez só; depois mostram "Na sua Google Agenda").
+- **Menu** (barra de baixo no celular, do topo no computador): **Início**, **Loja** (só com o módulo Loja) e **Mais**. Mais fica
+  marcado em tudo o que não é Início nem Loja. Agendar, remarcar e o quiz do pet escondem a barra de baixo; a tela de sucesso
+  do agendamento não.
+- **Início**, de cima para baixo, cada bloco só quando tem o que mostrar: "Oi, {nome}" com a pílula de pontos (Fidelidade);
+  banners em carrossel 16:9 (avança sozinho a cada 5 s só para quem não pediu menos movimento; para ao tocar, rolar, passar
+  o mouse ou com a aba oculta); prêmios em carrossel (os que o saldo paga primeiro, depois do mais barato; barra do saldo até
+  o custo, "Faltam X pontos" ou "Resgatar", com a mesma confirmação da tela Prêmios; "Últimas unidades" com estoque de 1 a 3);
+  o próximo horário (leva ao detalhe; "Ver todos" leva a Meus horários); os pets (loja pet) com "Adicionar"; e "Agende um
+  serviço": "De novo" (repete o último atendimento) e um cartão por serviço da loja, que abre o Agendar com ele escolhido.
+- **Link de banner**: `https://` abre em nova aba; um caminho da loja (`/loja`, `/premios`, `/servicos`) vale dentro dela
+  (`/<slug>/loja`); `/<slug>/...` também vale. `/<slug>/servicos` leva ao bloco de serviços.
+- **Agendar**: pet, serviço, profissional (ou "Qualquer um"), horário (grade de 4 semanas com os dias em 7 colunas e os horários do dia em 3 colunas; uma consulta por bloco de 4 semanas); sucesso e detalhe com "Conectar Google Agenda" (uma vez só; depois mostram "Na sua Google Agenda"). Vindo de um cartão de serviço (`?servicos=`): com um pet só (ou loja sem nicho) abre no passo seguinte, com o serviço marcado; com 2+ pets abre no pet e, escolhido o pet, segue ao profissional com o serviço, ou para na lista de serviços com o aviso "X não é oferecido para {pet}" (serviço do Clube para quem não é: "X é só para quem é do Clube"). A tela de sucesso de um horário que não está mais aberto (cancelado, concluído, falta) leva ao detalhe. Remarcar com um profissional que não faz mais o serviço volta ao passo do profissional, com o aviso.
 - **Horários**: lista, detalhe, remarcar e cancelar dentro do prazo (fora do prazo, mostra o telefone da loja).
-- **Pets**, **Prêmios** (Fidelidade) e **Loja** (Loja), estes dois dentro de **Mais**. Mais também tem avisos por e-mail,
-  Minha conta e excluir a conta na loja.
+- **Mais**: Meus horários, Meus pets (loja pet; arquivar tira o pet do Agendar, os horários já marcados dele continuam e a
+  confirmação avisa quantos são), Prêmios (Fidelidade, com o saldo); Minha conta, trocar de loja (2+ lojas), abrir o painel
+  (equipe); avisos por e-mail; Sair (volta à entrada da loja, `/<slug>/entrar`); excluir a conta na loja.
 - O tema segue a marca da loja (cores, logo, símbolo).
 
 ## Módulos opcionais
@@ -116,11 +129,14 @@ Menu conforme capacidade e módulos (`src/ui/shells/painel-nav.ts`):
 Ligados por conta pelo admin (aba Módulos no painel dev). Desligado, o menu some, a rota dá 404 e os dados ficam guardados.
 
 - **Fidelidade** (`loyalty`): pontos por serviço creditados ao concluir o atendimento (estornados se desfeito), prêmios com
-  resgate e entrega, ajuste manual, extrato, ranking opcional.
+  resgate e entrega, ajuste manual, extrato, ranking opcional. O cliente cancela o próprio resgate pendente (com confirmação) só
+  até 30 min depois do pedido, porque depois pode já ter retirado no balcão; a equipe cancela qualquer pendente.
 - **Banners** (`banners`): imagens com link no Início do cliente.
 - **Loja** (`store`): produtos, categorias e imagens; carrinho, endereços (CEP pelo ViaCEP), frete pela Frenet ou retirada;
   pagamento pelo Mercado Pago (Pix e cartão); pedidos com prazo para pagar e vencimento automático; o dono marca a entrega.
-  Estorno é feito no Mercado Pago.
+  Estorno é feito no Mercado Pago. Para o cliente: a vitrine só mostra categorias com produto à venda; o carrinho é de quem o
+  encheu; diminuir a quantidade nunca é recusado por estoque (se o estoque caiu, a linha vai ao que há); o pedido recusa preço
+  que mudou depois de a tela abrir e recalcula o frete quando a cotação (30 min) venceu.
 
 ## Avisos (e-mail)
 
@@ -140,6 +156,7 @@ não seja o login de outra pessoa (a agenda não vincula o login). Não há mais
 própria, "Agenda Flui", criada no Google da pessoa (a agenda principal dela não é tocada); escopo `calendar.app.created`, que
 não é sensível. Entrar, cadastrar-se ou aceitar convite com Google já pede essa permissão e, se a pessoa a deu, liga a agenda
 sozinho; quem desliga a agenda em Minha conta não a tem religada pelo login.
+Apagar uma conta de vez (painel dev) não tira da agenda os eventos já enviados.
 Detalhes técnicos em `docs/ARQUITETURA.md`.
 
 ## Painel dev
@@ -147,6 +164,15 @@ Detalhes técnicos em `docs/ARQUITETURA.md`.
 - **Visão geral**: métricas da plataforma.
 - **Contas**: criar (nicho pet, "atende gatos"), dados, equipe, marca, módulos, integrações (Mercado Pago, Frenet), regras,
   auditoria da conta, "entrar como".
+- **Situações da conta**: ativa, suspensa e arquivada, sempre confirmando com o nome da conta. Suspender derruba as sessões e
+  para a loja, com os dados guardados; arquivar cancela antes a mensalidade no Asaas e derruba as sessões; a arquivada pode
+  ser reativada. Só a arquivada pode ser **apagada de vez** ("Apagar de vez"): some tudo da conta (equipe, clientes, pets,
+  agendamentos, fidelidade, banners, produtos, pedidos, endereços, cobrança e os arquivos no disco), e a pessoa que só tinha
+  vínculo com ela perde o cadastro (quem é de outra loja, mesmo com acesso inativo, fica). Não tem volta. É recusado com
+  mensalidade aberta (inclusive cancelamento que o Asaas não confirmou) e com pedido aguardando pagamento (o link do Mercado
+  Pago vale até o pedido vencer). Fica só a auditoria, sem a conta, com um registro da exclusão (nome, identificador e quantos clientes,
+  agendamentos, pedidos e meses pagos havia); o identificador fica livre para outra conta. Os eventos já enviados ao Google
+  Agenda da equipe e dos clientes não são apagados, e o cliente da loja no Asaas continua lá.
 - **Cobrança** (`/cobranca`): cobra a mensalidade de cada loja pelo Asaas (PIX, boleto ou os dois; sem cartão). O admin ativa a mensalidade na aba Cobrança da loja (valor, forma, primeiro vencimento; o dia fica fixo de 1 a 28), recebe em dinheiro e desfaz, cancela e estorna. Suspender a loja não cancela a mensalidade; arquivar cancela. Seis números (a receber no mês, recebido no mês, vencido, MRR, inadimplência, próximos 7 dias;
   quatro levam à lista de meses filtrada) e três abas: **Para cobrar hoje** (fila da régua manual, uma linha por loja, com
   copiar mensagem, WhatsApp, marcar como enviado e pular), **Mensalidades** (um mês por linha, com busca, situação, forma e

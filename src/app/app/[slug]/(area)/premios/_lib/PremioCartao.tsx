@@ -1,10 +1,8 @@
 'use client'
-import { useState } from 'react'
 import { Gift } from 'lucide-react'
-import { Button, Dialog, useToast } from '@/ui/components'
+import { Button } from '@/ui/components'
 import { pointsText } from '@/shared/terms'
-import { ClienteForm } from '../../../_lib/ClienteForm'
-import { resgatarPremio } from '../actions'
+import { BotaoResgatar } from './BotaoResgatar'
 
 export type PremioDoCartao = { id: string; name: string; description: string | null; imageUrl: string | null; costPoints: number; stock: number | null }
 
@@ -20,9 +18,6 @@ export function avisoDeEstoque(stock: number | null): string | null {
  * resgata uma vez só.
  */
 export function PremioCartao({ slug, prize, balance }: { slug: string; prize: PremioDoCartao; balance: number }) {
-  const toast = useToast()
-  const [aberto, setAberto] = useState(false)
-  const [chave, setChave] = useState('')
   const falta = prize.costPoints - balance
   const aviso = avisoDeEstoque(prize.stock)
   return (
@@ -44,40 +39,8 @@ export function PremioCartao({ slug, prize, balance }: { slug: string; prize: Pr
           Faltam {pointsText(falta)}
         </Button>
       ) : (
-        <Button
-          variant="primary"
-          onClick={() => {
-            setChave(crypto.randomUUID())
-            setAberto(true)
-          }}
-        >
-          Resgatar
-        </Button>
+        <BotaoResgatar slug={slug} prize={prize} balance={balance} />
       )}
-      <Dialog open={aberto} onClose={() => setAberto(false)} title="Resgatar prêmio">
-        <ClienteForm
-          action={resgatarPremio}
-          slug={slug}
-          hidden={{ prizeId: prize.id, expectedCostPoints: String(prize.costPoints), key: chave }}
-          submit="Resgatar"
-          size="md"
-          secondary={
-            <Button variant="ghost" onClick={() => setAberto(false)}>
-              Cancelar
-            </Button>
-          }
-          onDone={(estado) => {
-            setAberto(false)
-            toast({ tone: 'success', message: estado.message ?? 'Resgate pedido. Retire no balcão.' })
-          }}
-        >
-          {() => (
-            <p className="af-cl-form__text">
-              Resgatar {prize.name} por {pointsText(prize.costPoints)}? Seu saldo fica em {pointsText(Math.max(0, balance - prize.costPoints))}.
-            </p>
-          )}
-        </ClienteForm>
-      </Dialog>
     </li>
   )
 }

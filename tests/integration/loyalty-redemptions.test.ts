@@ -276,6 +276,30 @@ describe('cancelar', () => {
     expect(await prisma.loyaltyTransaction.count({ where: { businessId: s.b.id, kind: 'REDEEM_REVERSAL' } })).toBe(1)
   })
 
+  test('o cliente só cancela até 30 min depois do pedido (depois pode já ter retirado no balcão); a equipe cancela depois', async () => {
+    const s = await cena(200)
+    const r = await redeemPrize(s.ctxCliente, { prizeId: s.prize.id })
+    expect(r.redemption.customerCancel).toEqual({ allowed: true, untilLabel: expect.stringContaining('11:30') })
+    const noLimite = await ctxDoCliente(s.b, s.cliente, addMinutes(AGORA, 30))
+    const depois = await ctxDoCliente(s.b, s.cliente, addMinutes(AGORA, 31))
+    const [vistoDepois] = (await listRedemptions(depois, { status: 'PENDING' })).items
+    expect(vistoDepois?.customerCancel).toEqual({ allowed: false, untilLabel: expect.stringContaining('11:30') })
+    const e = await domainError(cancelRedemption(depois, r.redemption.id))
+    expect(e).toMatchObject({ code: 'conflict', reason: 'too_late', message: 'O prazo para cancelar este resgate por aqui terminou. Fale com a loja.' })
+    expect(await saldoNoBanco(s.b.id, s.cliente.id)).toBe(100)
+    expect((await cancelRedemption(noLimite, r.redemption.id)).status).toBe('CANCELED')
+
+    const r2 = await redeemPrize(s.ctxCliente, { prizeId: s.prize.id })
+    const equipeDepois = await makeCtx(s.b, { now: addMinutes(AGORA, 120) })
+    expect((await cancelRedemption(equipeDepois, r2.redemption.id)).status).toBe('CANCELED')
+  })
+
+  test('resgate entregue ou cancelado não oferece cancelamento ao cliente', async () => {
+    const s = await cena(200)
+    const d = await redeemPrize(s.dono, { prizeId: s.prize.id, customerId: s.cliente.id, deliverNow: true })
+    expect(d.redemption.customerCancel).toEqual({ allowed: false, untilLabel: null })
+  })
+
   test('a equipe cancela qualquer resgate pendente, com motivo aparado', async () => {
     const s = await cena(100)
     const r = await redeemPrize(s.ctxCliente, { prizeId: s.prize.id })

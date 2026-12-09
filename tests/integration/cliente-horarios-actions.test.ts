@@ -70,17 +70,16 @@ describe('cancelarHorario', () => {
     vi.setSystemTime(new Date('2026-11-23T16:30:00Z'))
     const r = await cancelar(c.slug, a.id)
     expect(r.ok).toBe(false)
-    expect(r.message).toContain('O prazo para cancelar pelo link da loja é de 2 h antes do horário.')
-    expect(r.message).toContain('Fale com a loja: (11) 98765-4321.')
+    // Uma orientação só, com o telefone, e sem "link da loja" (aqui é o app).
+    expect(r.message).toBe('O prazo para cancelar por aqui terminou. Fale com a loja: (11) 98765-4321.')
     expect((await prisma.appointment.findUniqueOrThrow({ where: { id: a.id } })).status).toBe('CONFIRMED')
   })
 
-  test('depois do prazo sem telefone: só a mensagem do domínio', async () => {
+  test('depois do prazo sem telefone: a mesma frase, sem o número', async () => {
     const a = await marcar()
     vi.setSystemTime(new Date('2026-11-23T16:30:00Z'))
     const r = await cancelar(c.slug, a.id)
-    expect(r.message).not.toContain('Fale com a loja:')
-    expect(r.message).toContain('Fale com o estabelecimento.')
+    expect(r.message).toBe('O prazo para cancelar por aqui terminou. Fale com a loja.')
   })
 
   test('horário de outro cliente → não encontrado e nada muda', async () => {
