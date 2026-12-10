@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 
-export type ClienteSkeletonVariant = 'inicio' | 'lista' | 'detalhe' | 'fluxo' | 'grade'
+export type ClienteSkeletonVariant = 'inicio' | 'lista' | 'detalhe' | 'fluxo' | 'grade' | 'vitrine'
 
 function Bloco({ w, h, className }: { w?: string; h?: string; className?: string }) {
   const style = { '--w': w, '--h': h } as CSSProperties
@@ -13,14 +13,20 @@ function Corpo({ variant }: { variant: ClienteSkeletonVariant }) {
       return (
         <>
           <Bloco h="11rem" className="af-skel--block" />
-          <Bloco w="8rem" h="1.25rem" />
-          <Bloco h="6.5rem" className="af-skel--card" />
-          <Bloco w="10rem" h="1.25rem" />
-          <div className="af-cl-skel__grid">
-            {Array.from({ length: 4 }, (_, i) => (
-              <Bloco key={i} h="10rem" className="af-skel--card" />
+          <Bloco w="6rem" h="1.25rem" />
+          <div className="af-cl-skel__line">
+            {Array.from({ length: 5 }, (_, i) => (
+              <Bloco key={i} w="11.5rem" h="18rem" className="af-skel--card" />
             ))}
           </div>
+          <Bloco w="7rem" h="1.25rem" />
+          <div className="af-cl-skel__line">
+            {Array.from({ length: 4 }, (_, i) => (
+              <Bloco key={i} w="4.5rem" h="4.5rem" className="af-skel--round" />
+            ))}
+          </div>
+          <Bloco w="6rem" h="1.25rem" />
+          <Bloco h="13rem" className="af-skel--card" />
         </>
       )
     case 'lista':
@@ -66,6 +72,27 @@ function Corpo({ variant }: { variant: ClienteSkeletonVariant }) {
             <Bloco key={i} h="11rem" className="af-skel--card" />
           ))}
         </div>
+      )
+    case 'vitrine':
+      return (
+        <>
+          <div className="af-cl-skel__line">
+            {['4rem', '5.5rem', '6rem', '7rem', '5.5rem'].map((w, i) => (
+              <Bloco key={i} w={w} h="2.75rem" />
+            ))}
+          </div>
+          <div className="af-cl-products">
+            {Array.from({ length: 10 }, (_, i) => (
+              <div key={i} className="af-cl-product" aria-hidden="true">
+                <span className="af-cl-product__media" />
+                <span className="af-cl-skel__texts">
+                  <Bloco w="55%" h="1rem" />
+                  <Bloco w="90%" />
+                </span>
+              </div>
+            ))}
+          </div>
+        </>
       )
   }
 }

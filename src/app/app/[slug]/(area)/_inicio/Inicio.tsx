@@ -6,6 +6,7 @@ import type { Storefront } from '@/server/domain/storefront/storefront'
 import { pointsText } from '@/shared/terms'
 import { Carrossel, LinkButton } from '@/ui/components'
 import { AgendarCascata } from '../agendar/AgendarCascata'
+import { LevarAoAgendar } from '../agendar/LevarAoAgendar'
 import type { CascataPreparada } from '../agendar/preparar'
 import { AgendarDeNovo } from './AgendarDeNovo'
 import { Banners } from './Banners'
@@ -15,9 +16,9 @@ import { Secao } from './Secao'
 import { SeusPets } from './SeusPets'
 
 /**
- * O Início do cliente, de cima para baixo: a saudação (com a pílula dos pontos), os banners, o Agendar (o próximo horário e a
- * cascata de escolhas), os prêmios e os pets. Cada bloco só aparece quando tem o que mostrar (módulo ligado, nicho pet, dado).
- * Não há nada de outro cliente aqui: o domínio só entrega o que é dele.
+ * O Início do cliente, de cima para baixo: a saudação (com a pílula dos pontos), os banners, os prêmios, os pets e, por último, o
+ * Agendar (o próximo horário, "De novo" e a cascata de escolhas; `#agendar` e `#servicos` rolam até ele). Cada bloco só aparece quando
+ * tem o que mostrar (módulo ligado, nicho pet, dado). Não há nada de outro cliente aqui: o domínio só entrega o que é dele.
  */
 export function Inicio({
   slug,
@@ -51,12 +52,23 @@ export function Inicio({
         ) : null}
       </header>
       <Banners slug={slug} banners={home.banners} />
+      {home.points !== null && home.prizes.length > 0 ? (
+        <Secao id="premios" title="Prêmios" more={{ href: `/${slug}/premios`, label: 'Ver tudo' }}>
+          <Carrossel
+            label="Prêmios"
+            variant="card"
+            items={home.prizes.map((p) => ({ key: p.id, label: p.name, content: <PremioDoInicio slug={slug} prize={p} balance={saldo} /> }))}
+          />
+        </Secao>
+      ) : null}
+      {storefront.petNiche ? <SeusPets slug={slug} pets={home.pets} /> : null}
       <Secao id="agendar" title="Agendar">
         {/* A âncora de antes (`#servicos`, de /servicos) continua valendo: leva ao Agendar. */}
         <span id="servicos" className="af-cl-anchor" />
         {home.next ? <ProximoHorario slug={slug} next={home.next} today={today} total={home.upcomingCount} /> : null}
         {cascata.semPets ? (
           <div className="af-cl-invite">
+            <LevarAoAgendar />
             <span className="af-cl-invite__icon" aria-hidden="true">
               <PawPrint size={26} />
             </span>
@@ -83,16 +95,6 @@ export function Inicio({
           </>
         )}
       </Secao>
-      {home.points !== null && home.prizes.length > 0 ? (
-        <Secao id="premios" title="Prêmios" more={{ href: `/${slug}/premios`, label: 'Ver tudo' }}>
-          <Carrossel
-            label="Prêmios"
-            variant="card"
-            items={home.prizes.map((p) => ({ key: p.id, label: p.name, content: <PremioDoInicio slug={slug} prize={p} balance={saldo} /> }))}
-          />
-        </Secao>
-      ) : null}
-      {storefront.petNiche ? <SeusPets slug={slug} pets={home.pets} /> : null}
     </div>
   )
 }

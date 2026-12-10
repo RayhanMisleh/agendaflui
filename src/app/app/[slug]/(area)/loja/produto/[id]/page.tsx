@@ -13,8 +13,9 @@ import { ModuloDesligado } from '../../../../_lib/ModuloDesligado'
 import { metadataDaLoja } from '../../../../_lib/loja'
 import { BotaoDoCarrinho } from '../../_lib/BotaoDoCarrinho'
 import { Galeria } from '../../_lib/Galeria'
+import { GradeDeProdutos } from '../../_lib/GradeDeProdutos'
+import { nomeSemQuebra } from '../../_lib/nome'
 import { PorNoCarrinho } from '../../_lib/PorNoCarrinho'
-import { ProdutoCartao } from '../../_lib/ProdutoCartao'
 import { descontoDe } from '../../_lib/preco'
 import { readCart, totalDeUnidades } from '../../_lib/carrinho'
 
@@ -62,10 +63,10 @@ export default async function ProdutoPage({ params }: Props) {
           <div className="af-cl-pdp__head">
             {categoria ? <p className="af-cl-pdp__category">{categoria}</p> : null}
             <p className="af-cl-pdp__name" aria-hidden="true">
-              {produto.name}
+              {nomeSemQuebra(produto.name)}
             </p>
             <p className="af-cl-pdp__price">
-              {produto.promoPriceCents !== null ? <s className="af-cl-product__old">{formatMoney(produto.priceCents)}</s> : null}
+              {produto.promoPriceCents !== null ? <s className="af-cl-pdp__old">{formatMoney(produto.priceCents)}</s> : null}
               <span>{formatMoney(produto.finalPriceCents)}</span>
               {desconto ? <span className="af-cl-pdp__off">-{desconto}%</span> : null}
             </p>
@@ -104,11 +105,7 @@ export default async function ProdutoPage({ params }: Props) {
           <h2 id="pdp-parecidos" className="af-cl-section">
             Você também pode gostar
           </h2>
-          <ul className="af-cl-products">
-            {outros.map((p) => (
-              <ProdutoCartao key={p.id} slug={slug} produto={p} />
-            ))}
-          </ul>
+          <GradeDeProdutos slug={slug} produtos={outros} />
         </section>
       ) : null}
     </ClientePagina>

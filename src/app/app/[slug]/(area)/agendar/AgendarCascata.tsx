@@ -13,6 +13,7 @@ import { BlocoServicos } from './blocos/BlocoServicos'
 import { Comemoracao, type Marcado } from './blocos/Comemoracao'
 import { profissionaisPara, semanasLivres, servicosDoPet, type ProfissionalDaLista } from './consultas'
 import { blocosDe, fluxoReducer, iniciarFluxo, novaChave, type ServicoPedido, type Sugestao } from './fluxo'
+import { rolarAteAgendar } from './LevarAoAgendar'
 import type { Consultas, PetDoFluxo } from './tipos'
 import { useConsulta } from './use-consulta'
 
@@ -67,12 +68,7 @@ export function AgendarCascata(p: AgendarCascataProps) {
   // A carga direta por endereço (âncora, pré-seleção) para no esqueleto: quando a cascata monta, leva até o Agendar.
   useEffect(() => {
     if (p.modo !== 'novo') return
-    const ancora = typeof window !== 'undefined' && ['#agendar', '#servicos'].includes(window.location.hash)
-    if (p.aberta !== true && !ancora) return
-    const el = document.getElementById('agendar')
-    if (!el || typeof el.scrollIntoView !== 'function') return
-    const movimento = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: no-preference)').matches
-    el.scrollIntoView({ behavior: movimento ? 'smooth' : 'auto', block: 'start' })
+    rolarAteAgendar(p.aberta === true)
     // Só quando a cascata monta (ou recomeça por um "De novo": a `key` da página a remonta).
   }, [p.modo, p.aberta])
   if (!aberta) {

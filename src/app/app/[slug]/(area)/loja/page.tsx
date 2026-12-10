@@ -11,7 +11,7 @@ import { modulosDaLoja } from '../../_lib/modulos'
 import { ModuloDesligado } from '../../_lib/ModuloDesligado'
 import { metadataDaLoja } from '../../_lib/loja'
 import { BotaoDoCarrinho } from './_lib/BotaoDoCarrinho'
-import { ProdutoCartao } from './_lib/ProdutoCartao'
+import { GradeDeProdutos } from './_lib/GradeDeProdutos'
 import { readCart, totalDeUnidades } from './_lib/carrinho'
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }
@@ -75,11 +75,7 @@ export default async function LojaVitrinePage({ params, searchParams }: Props) {
           ) : null}
         </div>
       ) : (
-        <ul className="af-cl-products">
-          {pagina.items.map((p) => (
-            <ProdutoCartao key={p.id} slug={slug} produto={p} />
-          ))}
-        </ul>
+        <GradeDeProdutos slug={slug} produtos={pagina.items} />
       )}
       <Pagination basePath={base} params={{ categoria: filtro || undefined }} cursor={adiante ? (cursor ?? null) : null} nextCursor={pagina.nextCursor} />
     </ClientePagina>
