@@ -51,7 +51,9 @@ export default async function MarcaPage({
         />
       </Card>
       <Card className="af-listpanel">
-        <h2 className="af-section__title">Imagens</h2>
+        <h2 id="imagens" className="af-section__title">
+          Imagens
+        </h2>
         {aviso ? (
           <p role={aviso.ok ? 'status' : 'alert'} className={aviso.ok ? 'af-acctform__ok' : 'af-wizard__note'}>
             {aviso.texto}

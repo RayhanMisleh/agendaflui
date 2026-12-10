@@ -7,7 +7,7 @@ import { accessStatus } from '@/server/domain/team/access-status'
 import { getTeamSheet } from '@/server/domain/team/sheet'
 import type { TeamSheet } from '@/server/domain/team/sheet'
 import { formatDateTime } from '@/server/time'
-import { Avatar, AvatarUpload, Card, EmptyState, LinkButton, NavTabs, StatusDot } from '@/ui/components'
+import { Avatar, Card, EmptyState, ImageUpload, LinkButton, NavTabs, StatusDot } from '@/ui/components'
 import { weekFromMinutes } from '@/ui/week'
 import { formatPercentInput } from '@/shared/percent'
 import { um, porCodigo } from '@/app/_lib/params'
@@ -87,23 +87,25 @@ export default async function FichaPage({
     >
       <div className="af-profile">
         <Card as="section" aria-label="Resumo da ficha" className="af-profile">
-          <div className="af-profile__head">
-            <Avatar name={p.name} src={p.avatarUrl} size="lg" />
-            <div className="af-profile__meta">
-              {p.archived ? <StatusDot tone="neutral" label="Ficha arquivada" /> : p.active ? <StatusDot tone="success" label="Disponível para marcar" /> : <StatusDot tone="warning" label="Fora de uso" detail="Não aparece para marcar" />}
+          {p.archived ? (
+            <div className="af-profile__head">
+              <Avatar name={p.name} src={p.avatarUrl} size="lg" />
+              <div className="af-profile__meta">
+                <StatusDot tone="neutral" label="Ficha arquivada" />
+              </div>
             </div>
-          </div>
+          ) : (
+            <ImageUpload variant="round" align="start" action={`/painel/equipe/${p.id}/foto`} label={`Foto de ${p.name}`} name={p.name} src={p.avatarUrl}>
+              <div className="af-profile__meta">
+                {p.active ? <StatusDot tone="success" label="Disponível para marcar" /> : <StatusDot tone="warning" label="Fora de uso" detail="Não aparece para marcar" />}
+              </div>
+            </ImageUpload>
+          )}
           {foto ? (
             <p role={foto.ok ? 'status' : 'alert'} className={foto.ok ? 'af-acctform__ok' : 'af-rowerror'}>
               {foto.texto}
             </p>
           ) : null}
-          {p.archived ? null : (
-            <details className="af-profile__photo">
-              <summary>Trocar a foto</summary>
-              <AvatarUpload action={`/painel/equipe/${p.id}/foto`} name={p.name} src={p.avatarUrl} />
-            </details>
-          )}
         </Card>
 
         {abasVisiveis.length > 1 ? (

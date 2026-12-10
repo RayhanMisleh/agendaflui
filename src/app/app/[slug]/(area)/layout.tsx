@@ -23,7 +23,7 @@ export default async function AreaDoClienteLayout({ params, children }: Props) {
     <ClienteShell
       store={{ name: loja.brand.name, logoUrl: loja.brand.logoUrl, symbolUrl: loja.brand.symbolUrl, slug }}
       shop={modulos.store}
-      person={{ name: visit.person.name }}
+      person={{ name: visit.person.name, avatarUrl: visit.person.avatarUrl }}
     >
       {children}
     </ClienteShell>

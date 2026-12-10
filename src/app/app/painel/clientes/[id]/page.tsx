@@ -4,6 +4,7 @@ import { Mail, MessageCircle, Phone, Plus } from 'lucide-react'
 import type { TenantContext } from '@/server/auth/actor'
 import { can } from '@/server/auth/capabilities'
 import { requireTenant } from '@/server/auth/guards'
+import { customerPersonAvatarUrl } from '@/server/auth/user-public'
 import { DomainError } from '@/server/domain/errors'
 import { getCustomer, isCustomerAnonymized } from '@/server/domain/customers/customers'
 import type { CustomerView } from '@/server/domain/customers/customers'
@@ -88,6 +89,7 @@ export default async function ClientePage({
     listCustomerAppointments(ctx, { customerId: id, scope: 'past', limit: 10, ...(cursor ? { cursor } : {}) }),
   ])
   const terms = TERMS
+  const fotoDoCliente = cliente.avatarUrl ?? (cliente.hasAccount ? await customerPersonAvatarUrl(ctx.businessId, cliente.id) : null)
   const podeEscrever = can(ctx.actor, 'manage_clients')
   const removido = await isCustomerAnonymized(ctx, id)
   const todos = can(ctx.actor, 'view_all_agendas')
@@ -119,7 +121,7 @@ export default async function ClientePage({
       <div className="af-profile">
         <Card as="section" aria-label="Resumo" className="af-profile">
           <div className="af-profile__head">
-            <Avatar name={cliente.name} src={cliente.avatarUrl} size="lg" />
+            <Avatar name={cliente.name} src={fotoDoCliente} size="lg" />
             <div className="af-profile__meta">
               {cliente.archived ? <StatusDot tone="neutral" label={removido ? 'Dados removidos' : 'Arquivado'} /> : <StatusDot tone="success" label="Ativo" {...(cliente.hasAccount ? { detail: 'Tem conta' } : {})} />}
               {clube && cliente.isClubMember ? <span>Do {clube}</span> : null}

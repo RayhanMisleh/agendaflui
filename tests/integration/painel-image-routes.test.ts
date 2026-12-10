@@ -107,7 +107,7 @@ describe('envio da foto do serviço', () => {
   test('envia, troca (apaga a antiga) e remove, voltando à lista com o código', async () => {
     const servico = await makeService(businessId)
     const coluna = async () => (await prisma.service.findUniqueOrThrow({ where: { id: servico.id } })).imageUploadId
-    const volta = (c: string) => `/painel/servicos?imagem=${c}`
+    const volta = (c: string, id = servico.id) => `/painel/servicos?imagem=${c}&servico=${id}`
     expect(Object.keys(rotaServico)).toEqual(['POST'])
     const r = await rotaServico.POST(...pedido('/servicos', servico.id, { file: await png() }))
     expect([r.status, r.headers.get('location')]).toEqual([303, volta('ok')])
@@ -122,7 +122,7 @@ describe('envio da foto do serviço', () => {
 
   test('profissional, serviço arquivado e serviço de outra conta são recusados sem gravar', async () => {
     const servico = await makeService(businessId)
-    const volta = (c: string) => `/painel/servicos?imagem=${c}`
+    const volta = (c: string, id = servico.id) => `/painel/servicos?imagem=${c}&servico=${id}`
     guards.requireTenant.mockResolvedValue(await ctxWithRole({ id: businessId }, 'PROFESSIONAL'))
     expect((await rotaServico.POST(...pedido('/servicos', servico.id, { file: await png() }))).headers.get('location')).toBe(volta('refused'))
     const dono = await ctxWithRole({ id: businessId }, 'OWNER')

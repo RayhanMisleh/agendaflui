@@ -7,11 +7,11 @@ import { listClosuresFor } from '@/server/domain/settings/closures'
 import { getNotificationSettingsView } from '@/server/domain/settings/notification-settings'
 import { getSchedulingRules, RULE_LIMITS, SLOT_STEPS } from '@/server/domain/settings/scheduling-rules'
 import { addDays, todayIn } from '@/server/time'
-import { Card, EmptyHint, LinkButton, NavTabs, SubmitButton } from '@/ui/components'
+import { Card, EmptyHint, ImageUpload, LinkButton, NavTabs } from '@/ui/components'
 import { labelOf, SIDEBAR_FIELD_LABEL, SIDEBAR_OPTIONS } from '@/shared/theme/labels'
 import { tiposDeAviso } from '@/app/_lib/avisos'
 import { porCodigo, um } from '@/app/_lib/params'
-import { LOGO } from '../_lib/logo-mensagens'
+import { LOGO, ONDE_A_LOGO_APARECE, SEM_LOGO } from '../_lib/logo-mensagens'
 import { ShellPage } from '@/ui/shells'
 import { AnimaisForm, AvisosForm, CoresForm, FechamentoForm, FechamentosLista, NegocioForm, RegrasForm } from './Formularios'
 
@@ -63,36 +63,8 @@ export default async function ConfiguracoesPage({ searchParams }: { searchParams
         <h2 id="cfg-titulo" className="af-section__title">
           Aparência
         </h2>
-        <form method="post" action="/painel/configuracoes/logo" encType="multipart/form-data" className="af-acctform">
-          <div className="af-field">
-            <label htmlFor="cfg-logo" className="af-field__label">
-              Logo
-            </label>
-            <p className="af-field__hint">Aparece na barra lateral e na entrada. JPEG, PNG ou WebP, até 8 MB.</p>
-            {a.logoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element -- imagem da conta servida pela rota /arquivos
-              <img src={a.logoUrl} alt="Logo atual" className="af-imgslot__img" />
-            ) : (
-              <EmptyHint>Sem logo. O nome do negócio aparece no lugar.</EmptyHint>
-            )}
-            <input id="cfg-logo" type="file" name="file" accept="image/png,image/jpeg,image/webp" className="af-input" />
-          </div>
-          <div className="af-acctform__foot">
-            <SubmitButton variant="primary">
-              Enviar logo
-            </SubmitButton>
-            {a.logoUrl ? (
-              <SubmitButton name="intent" value="remove" formNoValidate>
-                Remover logo
-              </SubmitButton>
-            ) : null}
-            {logo ? (
-              <p role={logo.ok ? 'status' : 'alert'} className={logo.ok ? 'af-acctform__ok' : 'af-field__error'}>
-                {logo.texto}
-              </p>
-            ) : null}
-          </div>
-        </form>
+        <ImageUpload variant="logo" action="/painel/configuracoes/logo" label="Logo da loja" src={a.logoUrl} notice={logo} hint={a.logoUrl ? ONDE_A_LOGO_APARECE : SEM_LOGO} />
+        <h3 className="af-settings__subtitle">Cores</h3>
         <CoresForm version={a.version} storeName={perfil.name} primary={a.primary} accent={a.accent} material={a.material} logoUrl={a.logoUrl} />
         <dl className="af-settings__readonly">
           <div>

@@ -575,58 +575,6 @@
     line-height: var(--text-small-lh);
   }
 
-  /* Foto, serviços marcados, bloqueios */
-  .af-avatarup {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    gap: 1rem;
-    min-width: 0;
-  }
-  .af-avatarup__body {
-    display: grid;
-    gap: 0.5rem;
-    flex: 1 1 16rem;
-    min-width: 0;
-  }
-  .af-avatarup__actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-  }
-  /* Imagem retangular (banner, prêmio): prévia em 16:9 */
-  .af-imgup {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    gap: 1rem;
-    min-width: 0;
-  }
-  .af-imgup__frame {
-    display: grid;
-    place-items: center;
-    flex: 0 1 20rem;
-    width: 100%;
-    max-width: 20rem;
-    aspect-ratio: 16 / 9;
-    overflow: hidden;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-chip);
-    background-color: var(--brand-tint);
-    color: var(--ink-muted);
-    font-size: var(--text-small);
-  }
-  .af-imgup__img {
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-  }
-  .af-imgup__body {
-    display: grid;
-    gap: 0.5rem;
-    flex: 1 1 16rem;
-    min-width: 0;
-  }
   /* Miniatura de lista: proporção fixa 16:9; sem imagem, só o ícone centralizado (nunca texto). */
   .af-thumb {
     display: inline-grid;
@@ -648,17 +596,6 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
-  }
-  .af-profile__photo > summary {
-    min-height: 44px;
-    display: flex;
-    align-items: center;
-    color: var(--brand-text);
-    font-weight: 600;
-    cursor: pointer;
-  }
-  .af-profile__photo[open] > summary {
-    margin-bottom: 0.5rem;
   }
   /* Formulário do serviço na folha: a foto e os dados, separados e com respiro. */
   .af-svcform {
@@ -967,6 +904,14 @@
     display: grid;
     gap: 1rem;
     min-width: 0;
+  }
+  /* Um assunto novo dentro do mesmo cartão (Aparência: a logo e, abaixo, as cores). */
+  .af-settings__subtitle {
+    margin: 0.5rem 0 0;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--line);
+    font-size: var(--text-body);
+    font-weight: 700;
   }
   .af-settings__readonly {
     display: grid;

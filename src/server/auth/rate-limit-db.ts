@@ -24,6 +24,8 @@ export const LIMITS = {
   codeEmailDaily: { limit: 6, windowSec: 86_400 },
   /** Códigos errados por conta e e-mail (os dois propósitos juntos): vale entre códigos sucessivos. */
   codeFailures: { limit: 10, windowSec: 86_400 },
+  /** Trocas da foto da própria pessoa (cada uma recodifica uma imagem). */
+  personPhoto: { limit: 20, windowSec: 3600 },
   booking: { limit: 20, windowSec: 60 },
   /** Resgates de prêmio por pessoa (a rota conta por cliente). */
   redeem: { limit: 10, windowSec: 60 },

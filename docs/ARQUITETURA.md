@@ -73,6 +73,11 @@ proxy do servidor precisa preservar o `Host`; as rotas POST do painel dev confer
   `af-wizard__grid` (2 colunas a partir de 48 rem, dica depois do campo para as linhas alinharem); fatos rótulo e valor em
   `af-facts`; números em `af-metrics` e `af-tiles` (grade automática, número de 1,75 rem); tabela que não vira cartão no celular
   é `af-compact`; ação de perigo discreta é `af-button--perigo`.
+- Envio de imagem: um componente só, `ImageUpload` (`src/ui/components`), com as formas `logo`, `square`, `wide` (16:9) e `round`
+  (foto com botão de câmera). A área inteira abre o seletor e aceita arrastar e soltar; escolher mostra a prévia e envia sozinho
+  (`requestSubmit`), com tipo e tamanho conferidos na hora. É um formulário POST multipart para a rota da imagem, que volta à tela
+  com o código no endereço; `anchor` leva de volta ao trecho da página. Antes de o JavaScript assumir, ou sem ele, o formulário
+  também envia. O quiz do pet guarda a foto até salvar e tem controle próprio.
 - Listas usam `DataList`: tabela no desktop, cartões no celular. Movimento só com `transform` e `opacity`, respeitando
   `prefers-reduced-motion`.
 
@@ -261,7 +266,10 @@ enfileiramento roda sob as travas da operação que o chama.
 Imagens enviadas (logo, fotos da equipe, banners, produtos) passam por `storage/images.ts` (valida e recodifica) e
 vão para a interface `Storage` (`storage/storage.ts`), hoje em disco (`local-disk.ts`) em `STORAGE_DIR`; produção usa um
 volume persistente. São servidas por `GET /arquivos/{chave}` em qualquer host, com cabeçalhos de segurança. A chave começa pelo id
-da conta (`<businessId>/…`; as da plataforma, por `platform/`). Apagar a conta de vez remove, depois do commit, cada arquivo
+da conta (`<businessId>/…`; as da plataforma, por `platform/`). A foto da pessoa (`users.avatar_upload_id`,
+`auth/person-photo.ts`, rota `POST /conta/foto`) é da plataforma, porque a pessoa não é de uma loja só: só a da própria sessão,
+até 20 envios por hora, trocada sob `lockUserAccess` e apagada com a pessoa. Aparece para ela (topo da loja, Mais, Minha conta) e,
+na ficha do cliente no painel, quando o cadastro não tem foto (`customerPersonAvatarUrl`); nunca para outros clientes. Apagar a conta de vez remove, depois do commit, cada arquivo
 registrado e a pasta inteira da conta (`deleteFolder`): o `DELETE` no banco não mexe no disco.
 
 ## Saúde e partida

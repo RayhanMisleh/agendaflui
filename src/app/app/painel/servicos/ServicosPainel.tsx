@@ -1,14 +1,13 @@
 'use client'
 import { useState } from 'react'
 import { ArrowDown, ArrowUp, Archive, ArchiveRestore, Pencil, Plus } from 'lucide-react'
-import { Button, Checkbox, ConfirmDialog, DataList, DurationField, EmptyState, Field, Input, LinkButton, MoneyField, NavTabs, Sheet, StatusDot, Textarea } from '@/ui/components'
-import type { DataColumn } from '@/ui/components'
+import { Button, Checkbox, ConfirmDialog, DataList, DurationField, EmptyState, Field, ImageUpload, Input, LinkButton, MoneyField, NavTabs, Sheet, StatusDot, Textarea } from '@/ui/components'
+import type { DataColumn, ImageUploadNotice } from '@/ui/components'
 import { formatDuration, formatInt, formatMoney } from '@/ui/format'
 import { formatMoneyInput } from '@/ui/money'
 import { ServiceIcon } from '@/ui/service-icon'
 import { SERVICE_ICON_LABELS, SERVICE_ICON_NAMES } from '@/shared/service-icons'
 import { AcaoDeLinha } from '../_lib/AcaoDeLinha'
-import { ImagemUpload } from '../_lib/ImagemUpload'
 import { PainelForm } from '../_lib/PainelForm'
 import type { EstadoPainel } from '../_lib/PainelForm'
 import type { PricingMode } from '@/server/db/generated/client'
@@ -63,7 +62,7 @@ const ROTULOS_DE_PORTE: Record<string, string> = Object.fromEntries(
 )
 
 /** O formulário do serviço, dentro da folha: cria (sem `servico`) ou edita. */
-function ServicoForm({ servico, ctx, onDone }: { servico: ServicoLinha | null; ctx: Contexto; onDone: () => void }) {
+function ServicoForm({ servico, ctx, avisoDaFoto, onDone }: { servico: ServicoLinha | null; ctx: Contexto; avisoDaFoto: ImageUploadNotice | null; onDone: () => void }) {
   const inicial: EstadoPainel = {
     ok: false,
     message: null,
@@ -86,7 +85,7 @@ function ServicoForm({ servico, ctx, onDone }: { servico: ServicoLinha | null; c
   return (
     <div className="af-svcform">
       {servico ? (
-        <ImagemUpload action={`/painel/servicos/${servico.id}/imagem`} rotulo={`Foto de ${servico.name}`} src={servico.imageUrl} dica="JPEG, PNG ou WebP, até 8 MB. Aparece para o cliente ao escolher o serviço; sem foto, vale o ícone." />
+        <ImageUpload variant="wide" action={`/painel/servicos/${servico.id}/imagem`} label={`Foto de ${servico.name}`} src={servico.imageUrl} notice={avisoDaFoto} hint="Aparece para o cliente ao escolher o serviço. Sem foto, vale o ícone." />
       ) : (
         <p className="af-wizard__note">Salve o serviço para enviar a foto.</p>
       )}
@@ -189,10 +188,23 @@ function ServicoCampos({ servico, ctx, state }: { servico: ServicoLinha | null; 
 }
 
 /** A lista de serviços: ordem por botões, folha para criar e editar, confirmação para arquivar. */
-export function ServicosPainel({ servicos, arquivados, ctx }: { servicos: ServicoLinha[]; arquivados: boolean; ctx: Contexto }) {
-  const [folha, setFolha] = useState<ServicoLinha | 'novo' | null>(null)
+export function ServicosPainel({ servicos, arquivados, ctx, fotoEnviada = null }: {
+  servicos: ServicoLinha[]
+  arquivados: boolean
+  ctx: Contexto
+  /** Voltou do envio da foto de um serviço: a folha dele abre de novo, com o resultado. */
+  fotoEnviada?: { servicoId: string; aviso: ImageUploadNotice } | null
+}) {
+  const [folha, setFolha] = useState<ServicoLinha | 'novo' | null>(() => servicos.find((s) => s.id === fotoEnviada?.servicoId) ?? null)
   const [arquivando, setArquivando] = useState<ServicoLinha | null>(null)
-  const fechar = () => setFolha(null)
+  const [enviada, setEnviada] = useState(fotoEnviada)
+  const fechar = () => {
+    setFolha(null)
+    if (enviada === null) return
+    // O resultado já foi visto: recarregar a página não reabre a folha.
+    setEnviada(null)
+    window.history.replaceState(null, '', '/painel/servicos')
+  }
 
   const colunas: DataColumn<ServicoLinha>[] = [
     {
@@ -313,7 +325,7 @@ export function ServicosPainel({ servicos, arquivados, ctx }: { servicos: Servic
       </div>
       <DataList label="Serviços" columns={colunas} rows={servicos} rowKey={(s) => s.id} empty={vazio} stack="lg" />
       <Sheet open={folha !== null} onClose={fechar} title={folha === 'novo' ? 'Novo serviço' : folha ? `Editar ${folha.name}` : ''}>
-        {folha !== null ? <ServicoForm servico={folha === 'novo' ? null : folha} ctx={ctx} onDone={fechar} /> : null}
+        {folha !== null ? <ServicoForm servico={folha === 'novo' ? null : folha} ctx={ctx} avisoDaFoto={folha !== 'novo' && folha.id === enviada?.servicoId ? enviada.aviso : null} onDone={fechar} /> : null}
       </Sheet>
       <ConfirmDialog
         open={arquivando !== null}

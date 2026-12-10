@@ -1,7 +1,9 @@
 import type { Metadata } from 'next'
 import { requirePerson } from '@/server/auth/guards'
 import { getPersonAccount } from '@/server/auth/person-account'
-import { Button } from '@/ui/components'
+import { FotoDaPessoa } from '@/app/_lib/FotoDaPessoa'
+import { um } from '@/app/_lib/params'
+import { Button, Card } from '@/ui/components'
 import { AccountPage } from '@/ui/shells'
 import { LogOut } from 'lucide-react'
 import { GoogleAviso } from '../google/GoogleAviso'
@@ -23,12 +25,12 @@ const agendaAviso = (codigo: string): boolean => CODIGOS_DA_AGENDA.has(codigo)
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> }
 
-/** Minha conta: o que é da pessoa (dados, e-mail, senha, Google), os avisos da equipe e a troca de loja do cliente e a exclusão da conta em cada loja. */
+/** Minha conta: o que é da pessoa (foto, dados, e-mail, senha, Google), os avisos da equipe e a troca de loja do cliente e a exclusão da conta em cada loja. */
 export default async function ContaPage({ searchParams }: Props) {
   const sessao = await requirePerson()
   const conta = await getPersonAccount(sessao.user.id, sessao.customerBusinessId)
-  const bruto = (await searchParams)['google']
-  const codigo = typeof bruto === 'string' ? bruto : ''
+  const q = await searchParams
+  const codigo = um(q['google'])
   const lojaAtual = conta.stores.find((s) => s.current) ?? conta.stores[0] ?? null
   const voltar = conta.staff
     ? { href: '/painel', label: 'Voltar ao painel' }
@@ -37,6 +39,9 @@ export default async function ContaPage({ searchParams }: Props) {
       : null
   return (
     <AccountPage title="Minha conta" back={voltar}>
+      <Card as="section" aria-label="Sua foto" className="af-conta__card">
+        <FotoDaPessoa pessoa={conta} destino="/conta" codigo={um(q['foto'])} />
+      </Card>
       <DadosForm name={conta.name} phoneLabel={conta.phoneLabel} shared={conta.stores.length > 0} />
       <EmailForm email={conta.email} google={conta.google ? { email: conta.google.email } : null} hasPassword={conta.hasPassword} />
       <SenhaForm hasPassword={conta.hasPassword} />

@@ -33,6 +33,8 @@ export default async function ServicosPage({ searchParams }: { searchParams: Pro
     getPainelContext(ctx),
     getSchedulingRules(ctx),
   ])
+  const enviada = um(q.servico)
+  const naFolha = aviso !== undefined && todos.some((s) => s.id === enviada && !s.archived)
   const doGrupo = todos.filter((s) => s.archived === arquivados)
   const servesCats = painel.niche?.servesCats ?? false
   const servicos: ServicoLinha[] = doGrupo.map((s, i) => {
@@ -64,7 +66,7 @@ export default async function ServicosPage({ searchParams }: { searchParams: Pro
   return (
     <ShellPage title="Serviços">
       <div className="af-stack">
-        {aviso ? (
+        {aviso && !naFolha ? (
           <p role={aviso.ok ? 'status' : 'alert'} className={aviso.ok ? 'af-acctform__ok' : 'af-rowerror'}>
             {aviso.texto}
           </p>
@@ -73,6 +75,7 @@ export default async function ServicosPage({ searchParams }: { searchParams: Pro
           <ServicosPainel
             servicos={servicos}
             arquivados={arquivados}
+            fotoEnviada={aviso && naFolha && enviada ? { servicoId: enviada, aviso } : null}
             ctx={{ step: regras.slotStepMin, loyalty: painel.modules.loyalty, pontos: TERMS.pointsPlural, clube: TERMS.club, niche: painel.niche ? { servesCats: painel.niche.servesCats } : null }}
           />
         </Card>

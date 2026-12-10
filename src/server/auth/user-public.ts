@@ -19,3 +19,12 @@ export async function publicUsers(businessId: string, userIds: string[]): Promis
   })
   return new Map(linhas.map((u) => [u.id, { name: u.name, email: u.email, avatarUrl: uploadUrl(u.avatar) }]))
 }
+
+/**
+ * A foto que o próprio cliente pôs na conta dele, para a ficha no painel quando a loja não tem foto do cadastro. Só de cliente
+ * DESTA conta e ligado a uma pessoa; senão `null`. Só para a equipe: a foto nunca vai a outro cliente.
+ */
+export async function customerPersonAvatarUrl(businessId: string, customerId: string): Promise<string | null> {
+  const cliente = await prisma.customer.findFirst({ where: { id: customerId, businessId }, select: { user: { select: { avatar: { select: { path: true } } } } } })
+  return uploadUrl(cliente?.user?.avatar)
+}
