@@ -10,7 +10,7 @@ try {
   // Sem .env: valem as variáveis do ambiente.
 }
 
-const PORTA = 3000
+const PORTA = Number(process.env['PORT'] || 3000)
 
 function frase(err: unknown): string {
   return (err instanceof Error ? err.message : String(err)).split('\n')[0] ?? ''

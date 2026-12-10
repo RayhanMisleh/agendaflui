@@ -6,7 +6,8 @@ import EmbeddedPostgres from 'embedded-postgres'
 const USUARIO = 'agendaflui'
 const SENHA = 'agendaflui'
 
-export const DEV_DB = { dataDir: '.local/pg', port: 54329, database: 'agendaflui' }
+// DEV_DB_PORT e PORT, no comando, permitem um servidor local por cópia de trabalho.
+export const DEV_DB = { dataDir: '.local/pg', port: Number(process.env['DEV_DB_PORT'] || 54329), database: 'agendaflui' }
 // TEST_DB_PORT permite rodar várias suítes ao mesmo tempo (uma por cópia de trabalho), cada uma no seu banco.
 export const TEST_DB = { dataDir: '.local/pg-test', port: Number(process.env['TEST_DB_PORT'] || 54330), database: 'agendaflui_test' }
 
