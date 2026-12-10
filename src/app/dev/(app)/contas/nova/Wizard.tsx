@@ -323,11 +323,11 @@ function AssistenteDeConta({ initial, grades, limites, planos, onAgain }: { init
               <span />
             )}
             {hidratado && !ultima ? (
-              <Button variant="primary" onClick={() => ir(step + 1)} icon={<ArrowRight size={18} />}>
+              <Button key="continuar" variant="primary" onClick={() => ir(step + 1)} icon={<ArrowRight size={18} />}>
                 Continuar
               </Button>
             ) : (
-              <Button type="submit" variant="primary" size="lg" loading={pending}>
+              <Button key="criar" type="submit" variant="primary" size="lg" loading={pending}>
                 Criar conta
               </Button>
             )}

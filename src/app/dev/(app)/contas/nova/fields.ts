@@ -84,7 +84,7 @@ export const STEPS: ReadonlyArray<{ id: StepId; label: string; fields: readonly 
   { id: 'modulos', label: 'Módulos', fields: ['loyalty', 'banners', 'store'] },
   {
     id: 'regras',
-    label: 'Regras de agenda',
+    label: 'Regras',
     fields: ['slotStepMin', 'minLeadMin', 'maxAdvanceDays', 'customerChangeWindowMin', 'bufferMin', 'autoConfirm'],
   },
   { id: 'plano', label: 'Plano', fields: ['planId'] },

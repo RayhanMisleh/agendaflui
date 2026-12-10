@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { renderToString } from 'react-dom/server'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { EMPTY_VALUES } from '@/app/dev/(app)/contas/nova/fields'
 import type { WizardData } from '@/app/dev/(app)/contas/nova/fields'
@@ -148,4 +148,23 @@ test('depois de criar, mostra a conta criada e o convite do dono, sem chave e se
   expect(screen.getByText('Link para clientes')).toBeInTheDocument()
   expect(screen.getByDisplayValue('https://app.agendaflui.com.br/pata-viva')).toHaveAttribute('readonly')
   expect(screen.getByRole('button', { name: 'Copiar o link para clientes' })).toBeInTheDocument()
+})
+
+test('chegar à última etapa com Continuar não envia o formulário: só Criar conta envia', async () => {
+  acao.criarConta.mockResolvedValue(inicial)
+  render(<Wizard initial={inicial} grades={SLOT_STEPS} limites={RULE_LIMITS} planos={PLANOS} />)
+  for (let i = 0; i < 5; i++) await userEvent.click(screen.getByRole('button', { name: 'Continuar' }))
+  // O React não pode reaproveitar o mesmo <button> trocando o tipo para submit durante o clique (o navegador envia o formulário).
+  const ultimoContinuar = screen.getByRole('button', { name: 'Continuar' })
+  await userEvent.click(ultimoContinuar)
+  expect(ultimoContinuar.isConnected).toBe(false)
+  expect(screen.getByRole('button', { name: 'Criar conta' })).not.toBe(ultimoContinuar)
+  expect(screen.getByRole('heading', { name: 'Dono da conta' })).toBeVisible()
+  expect(acao.criarConta).not.toHaveBeenCalled()
+  // Voltar uma etapa e avançar de novo também não envia.
+  await userEvent.click(screen.getByRole('button', { name: 'Voltar' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Continuar' }))
+  expect(acao.criarConta).not.toHaveBeenCalled()
+  await userEvent.click(screen.getByRole('button', { name: 'Criar conta' }))
+  await waitFor(() => expect(acao.criarConta).toHaveBeenCalledTimes(1))
 })
