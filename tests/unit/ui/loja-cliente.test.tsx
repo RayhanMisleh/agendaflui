@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react'
 import { BotaoDoCarrinho } from '@/app/app/[slug]/(area)/loja/_lib/BotaoDoCarrinho'
 import { ProdutoCartao } from '@/app/app/[slug]/(area)/loja/_lib/ProdutoCartao'
 import { descontoDe } from '@/app/app/[slug]/(area)/loja/_lib/preco'
+import { ToastProvider } from '@/ui/components'
 import { ClientePagina } from '@/ui/shells'
 import { ExcluirLojaSecao } from '@/app/app/conta/_partes/ExcluirLojaSecao'
 
@@ -19,13 +20,13 @@ describe('descontoDe', () => {
 
 describe('ProdutoCartao', () => {
   test('selo de desconto e botão "+" que põe no carrinho', () => {
-    render(<ul><ProdutoCartao slug="a" produto={produto} /></ul>)
+    render(<ToastProvider><ul><ProdutoCartao slug="a" produto={produto} /></ul></ToastProvider>)
     expect(screen.getByText('-11%')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Pôr Ração premium no carrinho' })).toBeInTheDocument()
   })
 
   test('esgotado: sem botão e com o aviso', () => {
-    render(<ul><ProdutoCartao slug="a" produto={{ ...produto, available: false, maxQuantity: 0 }} /></ul>)
+    render(<ToastProvider><ul><ProdutoCartao slug="a" produto={{ ...produto, available: false, maxQuantity: 0 }} /></ul></ToastProvider>)
     expect(screen.queryByRole('button')).toBeNull()
     expect(screen.getByText('Esgotado')).toBeInTheDocument()
   })
