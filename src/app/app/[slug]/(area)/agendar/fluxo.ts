@@ -1,19 +1,15 @@
 /*
- * Máquina do Agendar: funções puras, sem React. O fluxo anda por passos (pet, serviços, profissional, horário, confirmar);
- * cada escolha limpa o que depende dela, e um horário tomado entre escolher e confirmar volta ao passo do horário mantendo o
- * resto. `AgendarFluxo` só despacha ações e desenha o passo atual.
+ * Máquina do Agendar: funções puras, sem React. As escolhas são pet, serviços, profissional, dia e horário; cada uma limpa o
+ * que depende dela, e um horário tomado entre escolher e confirmar volta ao horário mantendo o resto. `AgendarCascata` só
+ * despacha ações e desenha os blocos que `blocosDe` manda mostrar, um abaixo do outro.
  */
 
-export type FluxoPasso = 'pet' | 'servicos' | 'profissional' | 'horario' | 'confirmar'
 export type Sugestao = { iso: string; label: string; date: string }
 /** Um serviço pedido pelo endereço (o cartão do Início) antes de saber o pet. */
 export type ServicoPedido = { id: string; name: string }
 
 export type FluxoEstado = {
   modo: 'novo' | 'remarcar'
-  passos: FluxoPasso[]
-  passo: FluxoPasso
-  direction: 1 | -1
   petId: string | null
   serviceIds: string[]
   professionalId: string | null
@@ -29,9 +25,11 @@ export type FluxoEstado = {
   key: string
   aviso: string | null
   sugestoes: Sugestao[]
-  /** Só um profissional faz os serviços escolhidos: o passo do profissional some. */
+  /** Sobe a cada horário tomado: a grade de horários é lida de novo. */
+  rodada: number
+  /** Só um profissional faz os serviços escolhidos: o bloco do profissional some. */
   semProfissional: boolean
-  /** O fluxo começa sem passo de pet (um só pet agendável, ou loja sem pets). */
+  /** O fluxo começa sem bloco de pet (um só pet agendável, ou loja sem pets). */
   semPet: boolean
   /**
    * Serviços pedidos pelo endereço quando ainda falta escolher o pet (2+ pets): ficam guardados e, escolhido o pet, só os
@@ -40,7 +38,7 @@ export type FluxoEstado = {
   pedidos: ServicoPedido[]
   /** O pet para o qual os pedidos já foram conferidos (`null`: ainda não). */
   pedidosDoPet: string | null
-  /** Aviso curto sobre a escolha ("Tosa não é oferecido para Thor."), mostrado acima do passo até a pessoa seguir. */
+  /** Aviso curto sobre a escolha ("Tosa não é oferecido para Thor."), mostrado acima da cascata até a pessoa mexer. */
   avisoFluxo: string | null
 }
 
@@ -52,48 +50,24 @@ export type FluxoAcao =
   | { type: 'dia'; date: string }
   | { type: 'horario'; iso: string; label: string }
   | { type: 'nota'; text: string }
-  | { type: 'avancar' }
-  | { type: 'voltar' }
-  | { type: 'ir'; passo: FluxoPasso }
   | { type: 'ocupado'; message: string; sugestoes: Sugestao[] }
   /** Chegaram os serviços do pet escolhido: aplica os pedidos que valem para ele (os do Clube, `locked`, caem). */
   | { type: 'ofertados'; petId: string; servicos: { id: string; locked: boolean }[]; petName: string }
-  /** O profissional escolhido não faz mais os serviços (ex.: remarcar com quem saiu): volta ao passo do profissional. */
+  /** O profissional escolhido não faz mais os serviços (ex.: remarcar com quem saiu): volta à escolha do profissional. */
   | { type: 'profissionalSaiu'; message: string }
 
-function passosDe(modo: 'novo' | 'remarcar', o: { semPet: boolean; semProfissional: boolean }): FluxoPasso[] {
-  if (modo === 'remarcar') return ['profissional', 'horario', 'confirmar']
-  const todos: FluxoPasso[] = ['pet', 'servicos', 'profissional', 'horario', 'confirmar']
-  return todos.filter((p) => !(p === 'pet' && o.semPet) && !(p === 'profissional' && o.semProfissional))
-}
+/** Quais blocos da cascata aparecem, só pelas escolhas já feitas (a lista de profissionais e a grade de dias são de quem desenha). */
+export type Blocos = { pet: boolean; servicos: boolean; profissional: boolean; dia: boolean; resumo: boolean }
 
-export function podeAvancar(s: FluxoEstado): boolean {
-  switch (s.passo) {
-    case 'pet':
-      return s.petId !== null
-    case 'servicos':
-      return s.serviceIds.length > 0
-    case 'profissional':
-      return s.professionalChosen
-    case 'horario':
-      return s.startsAt !== null
-    case 'confirmar':
-      return true
-  }
-}
-
-function completo(s: Pick<FluxoEstado, 'petId' | 'serviceIds' | 'professionalChosen' | 'startsAt'>, p: FluxoPasso): boolean {
-  switch (p) {
-    case 'pet':
-      return s.petId !== null
-    case 'servicos':
-      return s.serviceIds.length > 0
-    case 'profissional':
-      return s.professionalChosen
-    case 'horario':
-      return s.startsAt !== null
-    case 'confirmar':
-      return false
+export function blocosDe(s: FluxoEstado): Blocos {
+  const novo = s.modo === 'novo'
+  const comServicos = s.serviceIds.length > 0
+  return {
+    pet: novo && !s.semPet,
+    servicos: novo && (s.petId !== null || s.semPet),
+    profissional: comServicos && !s.semProfissional,
+    dia: comServicos && s.professionalChosen,
+    resumo: s.startsAt !== null,
   }
 }
 
@@ -133,7 +107,7 @@ export function iniciarFluxo(i: {
   aviso?: string | null
 }): FluxoEstado {
   const agendaveis = i.pets.filter((p) => p.bookable)
-  // Sem o passo do pet só quando há um único pet agendável ou nenhum cadastro; com pets não agendáveis (ex.: só gatos e a loja desligou gatos) o passo fica, com o aviso.
+  // Sem o bloco do pet só quando há um único pet agendável ou nenhum cadastro; com pets não agendáveis (ex.: só gatos e a loja desligou gatos) o bloco fica, com o aviso.
   const semPet = i.modo === 'novo' && (agendaveis.length === 1 || i.pets.length === 0)
   const pedido = i.petId && agendaveis.some((p) => p.id === i.petId) ? i.petId : null
   const remarcando = i.modo === 'remarcar'
@@ -142,23 +116,12 @@ export function iniciarFluxo(i: {
   const serviceIds = remarcando ? [...new Set(i.serviceIds ?? [])] : petId !== null || i.pets.length === 0 ? [...new Set(i.serviceIds ?? [])] : []
   const professionalChosen = i.modo === 'novo' ? serviceIds.length > 0 && i.professionalId !== undefined : i.professionalId !== undefined
   const semProfissional = i.singleProfessional === true && i.modo === 'novo'
-  const passos = passosDe(i.modo, { semPet, semProfissional })
-  const base = {
-    petId,
-    serviceIds,
-    professionalChosen: i.modo === 'remarcar' ? professionalChosen : semProfissional ? serviceIds.length > 0 : professionalChosen,
-    startsAt: null,
-  }
-  const primeiro = passos.find((p) => !completo(base, p)) ?? 'horario'
   return {
     modo: i.modo,
-    passos,
-    passo: primeiro,
-    direction: 1,
     petId,
     serviceIds,
     professionalId: professionalChosen ? (i.professionalId ?? null) : null,
-    professionalChosen: base.professionalChosen,
+    professionalChosen: remarcando ? professionalChosen : semProfissional ? serviceIds.length > 0 : professionalChosen,
     date: null,
     startsAt: null,
     startsLabel: null,
@@ -166,6 +129,7 @@ export function iniciarFluxo(i: {
     key: i.key,
     aviso: null,
     sugestoes: [],
+    rodada: 0,
     semProfissional,
     semPet,
     pedidos: i.modo === 'novo' && petId === null && i.pets.length > 0 ? (i.pedidos ?? []) : [],
@@ -174,35 +138,26 @@ export function iniciarFluxo(i: {
   }
 }
 
-function recalcular(s: FluxoEstado, mudanca: Partial<FluxoEstado>): FluxoEstado {
-  const n = { ...s, ...mudanca }
-  const passos = passosDe(n.modo, n)
-  return { ...n, passos, passo: passos.includes(n.passo) ? n.passo : (passos[passos.length - 1] ?? n.passo) }
-}
-
 const semHorario = (): Pick<FluxoEstado, 'startsAt' | 'startsLabel' | 'aviso' | 'sugestoes'> => ({ startsAt: null, startsLabel: null, aviso: null, sugestoes: [] })
 
 export function fluxoReducer(s: FluxoEstado, a: FluxoAcao): FluxoEstado {
   switch (a.type) {
     case 'pet': {
       if (a.petId === s.petId) return s
-      return recalcular(s, { petId: a.petId, serviceIds: [], professionalId: null, professionalChosen: false, semProfissional: false, date: null, pedidosDoPet: null, avisoFluxo: null, ...semHorario() })
+      return { ...s, petId: a.petId, serviceIds: [], professionalId: null, professionalChosen: false, semProfissional: false, date: null, pedidosDoPet: null, avisoFluxo: null, ...semHorario() }
     }
     case 'servico': {
       const ja = s.serviceIds.includes(a.serviceId)
       const serviceIds = ja ? s.serviceIds.filter((id) => id !== a.serviceId) : [...s.serviceIds, a.serviceId]
-      return recalcular(s, { serviceIds, professionalId: null, professionalChosen: false, semProfissional: false, pedidos: [], avisoFluxo: null, ...semHorario() })
+      return { ...s, serviceIds, professionalId: null, professionalChosen: false, semProfissional: false, pedidos: [], avisoFluxo: null, ...semHorario() }
     }
     case 'profissional': {
       if (s.professionalChosen && a.id === s.professionalId) return s
       return { ...s, professionalId: a.id, professionalChosen: true, ...semHorario() }
     }
-    case 'unico': {
-      // Só um profissional faz tudo: escolhido sem perguntar, e o passo sai do caminho (ao voltar, pula-se por cima dele).
-      const depois = s.passos[s.passos.indexOf('profissional') + 1]
-      const n = recalcular(s, { professionalId: a.id, professionalChosen: true, semProfissional: true, ...semHorario() })
-      return depois && s.passo === 'profissional' ? { ...n, passo: depois, direction: 1 } : n
-    }
+    // Só um profissional faz tudo: escolhido sem perguntar, e o bloco sai do caminho.
+    case 'unico':
+      return { ...s, professionalId: a.id, professionalChosen: true, semProfissional: true, ...semHorario() }
     case 'dia': {
       if (a.date === s.date) return s
       return { ...s, date: a.date, ...semHorario() }
@@ -213,35 +168,24 @@ export function fluxoReducer(s: FluxoEstado, a: FluxoAcao): FluxoEstado {
     }
     case 'nota':
       return { ...s, note: a.text }
-    case 'avancar': {
-      if (!podeAvancar(s)) return s
-      // Pet escolhido e os serviços pedidos já valem para ele: pula a lista de serviços (voltar ainda passa por ela).
-      const pula = s.passo === 'pet' && s.pedidosDoPet === s.petId && s.serviceIds.length > 0
-      const proximo = s.passos[s.passos.indexOf(s.passo) + (pula ? 2 : 1)]
-      // O aviso fica no passo onde a pessoa chega; ao seguir dele, some.
-      const aviso = s.passo === 'pet' ? s.avisoFluxo : null
-      return proximo ? { ...s, passo: proximo, direction: 1, avisoFluxo: aviso } : s
-    }
-    case 'voltar': {
-      const anterior = s.passos[s.passos.indexOf(s.passo) - 1]
-      return anterior ? { ...s, passo: anterior, direction: -1 } : s
-    }
-    case 'ir': {
-      if (!s.passos.includes(a.passo)) return s
-      return { ...s, passo: a.passo, direction: s.passos.indexOf(a.passo) >= s.passos.indexOf(s.passo) ? 1 : -1 }
-    }
     case 'ocupado':
-      return { ...s, passo: 'horario', direction: -1, startsAt: null, startsLabel: null, aviso: a.message, sugestoes: a.sugestoes }
+      return { ...s, startsAt: null, startsLabel: null, aviso: a.message, sugestoes: a.sugestoes, rodada: s.rodada + 1 }
     case 'ofertados': {
       if (a.petId !== s.petId || s.pedidos.length === 0 || s.pedidosDoPet === s.petId) return s
       const { ids, aviso } = filtrarPedidos(s.pedidos, a.servicos, a.petName)
-      return recalcular(s, { serviceIds: ids, pedidosDoPet: a.petId, avisoFluxo: aviso, professionalId: null, professionalChosen: false, semProfissional: false, ...semHorario() })
+      return { ...s, serviceIds: ids, pedidosDoPet: a.petId, avisoFluxo: aviso, professionalId: null, professionalChosen: false, semProfissional: false, ...semHorario() }
     }
-    case 'profissionalSaiu': {
-      if (!s.passos.includes('profissional')) return s
-      return { ...s, passo: 'profissional', direction: -1, professionalId: null, professionalChosen: false, avisoFluxo: a.message, ...semHorario() }
-    }
+    case 'profissionalSaiu':
+      return { ...s, professionalId: null, professionalChosen: false, avisoFluxo: a.message, ...semHorario() }
   }
+}
+
+export type Periodo = 'Manhã' | 'Tarde' | 'Noite'
+
+/** Em que parte do dia cai um horário ("09:00" é manhã, "12:00" a "17:59" tarde, depois noite). */
+export function periodoDe(label: string): Periodo {
+  const hora = Number(label.slice(0, 2))
+  return hora < 12 ? 'Manhã' : hora < 18 ? 'Tarde' : 'Noite'
 }
 
 /** Chave nova de idempotência (1 a 80 caracteres `[A-Za-z0-9_-]`): UUID sem hífens. */

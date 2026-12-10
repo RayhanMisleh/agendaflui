@@ -1,10 +1,8 @@
-import type { ReactElement } from 'react'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { prisma } from '@/server/db/client'
-import { bookAppointment, cancelAppointment } from '@/server/domain/scheduling/appointments'
 import { resetDb } from '../setup/db'
-import { makeCtx, makeService, makeServicePrice } from '../setup/factories'
-import { AGORA, as14h, cenaPet, type CenaPet } from '../setup/cliente-agenda'
+import { makeService, makeServicePrice } from '../setup/factories'
+import { AGORA, cenaPet, type CenaPet } from '../setup/cliente-agenda'
 
 const jar = new Map<string, string>()
 vi.mock('next/headers', () => ({
@@ -26,9 +24,9 @@ vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 vi.mock('@/server/auth/request-info', () => ({ requestInfo: async () => ({ ip: '203.0.113.7', userAgent: 'teste' }) }))
 
 import AgendarPage from '@/app/app/[slug]/(area)/agendar/page'
-import FeitoPage from '@/app/app/[slug]/(area)/agendar/feito/[id]/page'
+import { readStoreVisit } from '@/server/auth/guards'
+import { prepararCascata } from '@/app/app/[slug]/(area)/agendar/preparar'
 
-type Props<T> = { props: T }
 type Inicial = { petId: string | null; serviceIds: string[]; pedidos?: { id: string; name: string }[]; aviso?: string | null }
 
 let c: CenaPet
@@ -44,10 +42,11 @@ async function redirecionou(p: Promise<unknown>): Promise<string> {
   throw new Error('esperava redirect')
 }
 
-/** O `inicial` que a página passa ao fluxo (a página é `<ClientePagina><AgendarFluxo inicial=… /></ClientePagina>`). */
+/** O `inicial` que a cascata do Início recebe, preparado pelo servidor a partir do endereço. */
 async function inicialDe(sp: Record<string, string>): Promise<Inicial> {
-  const el = (await AgendarPage({ params: Promise.resolve({ slug: c.slug }), searchParams: Promise.resolve(sp) })) as ReactElement<{ children: ReactElement<{ inicial: Inicial }> }>
-  return (el as Props<{ children: Props<{ inicial: Inicial }> }>).props.children.props.inicial
+  const visit = await readStoreVisit(c.slug)
+  if (visit.kind !== 'customer') throw new Error('esperava cliente')
+  return (await prepararCascata(visit, sp)).inicial
 }
 
 describe('Agendar começando pelo serviço', () => {
@@ -85,33 +84,14 @@ describe('Agendar começando pelo serviço', () => {
   })
 })
 
-describe('tela de sucesso', () => {
-  beforeEach(async () => {
+describe('/agendar', () => {
+  test('não é mais uma página: leva ao Início com a pré-seleção e a âncora', async () => {
     jar.clear()
     await resetDb()
     vi.useFakeTimers({ toFake: ['Date'], now: AGORA })
     c = await cenaPet(jar)
-  })
-
-  const marcar = async () => {
-    const dono = await makeCtx(c.b, { now: AGORA })
-    return bookAppointment(dono, { customerId: c.cliente.id, petId: c.thor.id, professionalId: c.ana.id, serviceIds: [c.banho.id], startsAt: as14h })
-  }
-  const abrir = (id: string, sp: Record<string, string> = {}) => FeitoPage({ params: Promise.resolve({ slug: c.slug, id }), searchParams: Promise.resolve(sp) })
-
-  test('horário cancelado não é comemorado: vai ao detalhe', async () => {
-    const a = await marcar()
-    await cancelAppointment(await makeCtx(c.b, { now: AGORA }), a.id, {})
-    expect(await redirecionou(abrir(a.id))).toBe(`/${c.slug}/horarios/${a.id}`)
-  })
-
-  test('remarcado: a volta da Google Agenda mantém o remarcado=1', async () => {
-    const a = await marcar()
-    type Sucesso = { d: { remarcado: boolean }; agenda: Props<{ volta: string }> }
-    const el = (await abrir(a.id, { remarcado: '1' })) as unknown as Props<{ children: Props<Sucesso> }>
-    expect(el.props.children.props.d.remarcado).toBe(true)
-    expect(el.props.children.props.agenda.props.volta).toBe(`/${c.slug}/agendar/feito/${a.id}?remarcado=1`)
-    const sem = (await abrir(a.id)) as unknown as Props<{ children: Props<Sucesso> }>
-    expect(sem.props.children.props.agenda.props.volta).toBe(`/${c.slug}/agendar/feito/${a.id}`)
+    const ir = (sp: Record<string, string>) => redirecionou(AgendarPage({ params: Promise.resolve({ slug: c.slug }), searchParams: Promise.resolve(sp) }))
+    expect(await ir({})).toBe(`/${c.slug}#agendar`)
+    expect(await ir({ pet: c.thor.id, servicos: c.banho.id, outra: 'x' })).toBe(`/${c.slug}?pet=${c.thor.id}&servicos=${c.banho.id}#agendar`)
   })
 })

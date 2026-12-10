@@ -20,7 +20,7 @@ describe('clienteNav', () => {
     expect(ativos('/a-loja/loja/pedidos/abc')).toEqual(['Loja'])
   })
 
-  test.each(['/a-loja/mais', '/a-loja/horarios', '/a-loja/horarios/abc', '/a-loja/pets/x', '/a-loja/premios', '/a-loja/premios/extrato', '/a-loja/agendar', '/a-loja/agendar/feito/x', '/a-loja/boas-vindas', '/a-loja/mais/excluir'])(
+  test.each(['/a-loja/mais', '/a-loja/horarios', '/a-loja/horarios/abc', '/a-loja/pets/x', '/a-loja/premios', '/a-loja/premios/extrato', '/a-loja/agendar', '/a-loja/boas-vindas', '/a-loja/mais/excluir'])(
     'Mais fica ativo em %s',
     (p) => {
       expect(ativos(p)).toEqual(['Mais'])
@@ -66,10 +66,10 @@ describe('maisItems', () => {
 
 describe('clienteImersivo', () => {
   test.each([
-    ['/a-loja/agendar', true],
-    ['/a-loja/agendar/feito/abc', false],
     ['/a-loja/boas-vindas', true],
-    ['/a-loja/horarios/abc/remarcar', true],
+    ['/a-loja/boas-vindas/x', true],
+    ['/a-loja/agendar', false],
+    ['/a-loja/horarios/abc/remarcar', false],
     ['/a-loja', false],
     ['/a-loja/horarios', false],
     ['/a-loja/horarios/abc', false],

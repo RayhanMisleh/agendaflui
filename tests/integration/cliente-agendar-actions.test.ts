@@ -26,7 +26,7 @@ vi.mock('@/server/auth/request-info', () => ({ requestInfo: async () => ({ ip: '
 
 import { marcarHorario, remarcarHorario } from '@/app/app/[slug]/(area)/agendar/actions'
 import { OCUPADO } from '@/app/app/[slug]/(area)/agendar/mensagens'
-import { tituloDoSucesso } from '@/app/app/[slug]/(area)/agendar/feito/[id]/Sucesso'
+import { tituloDaComemoracao } from '@/app/app/[slug]/(area)/agendar/blocos/Comemoracao'
 import { ESTADO_VAZIO } from '@/app/app/[slug]/_lib/estado'
 
 let c: CenaPet
@@ -49,21 +49,11 @@ function pedido(o: { petId?: string; serviceIds?: string[]; professionalId?: str
   return fd
 }
 
-async function redirecionou(p: Promise<unknown>): Promise<string> {
-  try {
-    await p
-  } catch (e) {
-    if (e instanceof Error && 'to' in e && typeof e.to === 'string') return e.to
-    throw e
-  }
-  throw new Error('esperava redirect')
-}
-
 describe('marcarHorario', () => {
-  test('marca para o próprio pet com o preço do porte e redireciona para feito', async () => {
-    const para = await redirecionou(marcarHorario(c.slug, ESTADO_VAZIO, pedido({ note: 'Cuidado com o secador' })))
+  test('marca para o próprio pet com o preço do porte e devolve o agendamento (a cascata mostra a comemoração)', async () => {
+    const r = await marcarHorario(c.slug, ESTADO_VAZIO, pedido({ note: 'Cuidado com o secador' }))
     const a = await prisma.appointment.findFirstOrThrow({ where: { businessId: c.b.id }, include: { items: true } })
-    expect(para).toBe(`/${c.slug}/agendar/feito/${a.id}`)
+    expect(r).toMatchObject({ ok: true, values: { id: a.id, status: 'CONFIRMED' } })
     expect(a).toMatchObject({ customerId: c.cliente.id, petId: c.thor.id, professionalId: c.ana.id, startsAt: as14h, totalCents: 6500, status: 'CONFIRMED', customerNote: 'Cuidado com o secador' })
     expect(a.items).toMatchObject([{ name: 'Banho', priceCents: 6500, durationMin: 60 }])
   })
@@ -76,10 +66,11 @@ describe('marcarHorario', () => {
     expect(await prisma.appointment.count()).toBe(0)
   })
 
-  test('mesma key duas vezes: um agendamento só e o mesmo redirect', async () => {
-    const um = await redirecionou(marcarHorario(c.slug, ESTADO_VAZIO, pedido({})))
-    const dois = await redirecionou(marcarHorario(c.slug, ESTADO_VAZIO, pedido({})))
-    expect(dois).toBe(um)
+  test('mesma key duas vezes: um agendamento só e o mesmo id', async () => {
+    const um = await marcarHorario(c.slug, ESTADO_VAZIO, pedido({}))
+    const dois = await marcarHorario(c.slug, ESTADO_VAZIO, pedido({}))
+    expect(um.ok && dois.ok).toBe(true)
+    expect(dois.values.id).toBe(um.values.id)
     expect(await prisma.appointment.count()).toBe(1)
   })
 
@@ -120,12 +111,12 @@ describe('marcarHorario', () => {
 
   test('conta sem autoConfirm: o agendamento fica pendente e o título diz "Pedido de horário enviado"', async () => {
     await prisma.businessSettings.update({ where: { businessId: c.b.id }, data: { autoConfirm: false } })
-    await redirecionou(marcarHorario(c.slug, ESTADO_VAZIO, pedido({})))
+    await marcarHorario(c.slug, ESTADO_VAZIO, pedido({}))
     const a = await prisma.appointment.findFirstOrThrow()
     expect(a.status).toBe('PENDING')
-    expect(tituloDoSucesso({ status: a.status, remarcado: false })).toBe('Pedido de horário enviado')
-    expect(tituloDoSucesso({ status: 'CONFIRMED', remarcado: false })).toBe('Horário marcado')
-    expect(tituloDoSucesso({ status: 'CONFIRMED', remarcado: true })).toBe('Horário remarcado')
+    expect(tituloDaComemoracao({ status: a.status === 'PENDING' ? 'PENDING' : 'CONFIRMED' }, false)).toBe('Pedido de horário enviado')
+    expect(tituloDaComemoracao({ status: 'CONFIRMED' }, false)).toBe('Horário marcado')
+    expect(tituloDaComemoracao({ status: 'CONFIRMED' }, true)).toBe('Horário remarcado')
   })
 
   test('21ª marcação em 60 s → muitas tentativas', async () => {
@@ -145,14 +136,14 @@ describe('remarcarHorario', () => {
     return bookAppointment(dono, { customerId: c.cliente.id, petId: c.thor.id, professionalId: c.ana.id, serviceIds: [c.banho.id], startsAt: as14h })
   }
 
-  test('remarcar para horário livre grava e leva a feito?remarcado=1', async () => {
+  test('remarcar para horário livre grava e devolve o agendamento', async () => {
     const a = await marcada()
     const novo = new Date('2026-11-23T18:00:00Z')
     const fd = new FormData()
     fd.set('appointmentId', a.id)
     fd.set('startsAt', novo.toISOString())
     fd.set('professionalId', c.ana.id)
-    expect(await redirecionou(remarcarHorario(c.slug, ESTADO_VAZIO, fd))).toBe(`/${c.slug}/agendar/feito/${a.id}?remarcado=1`)
+    expect(await remarcarHorario(c.slug, ESTADO_VAZIO, fd)).toMatchObject({ ok: true, values: { id: a.id } })
     expect((await prisma.appointment.findUniqueOrThrow({ where: { id: a.id } })).startsAt).toEqual(novo)
   })
 
@@ -162,7 +153,7 @@ describe('remarcarHorario', () => {
     fd.set('appointmentId', a.id)
     fd.set('startsAt', new Date('2026-11-23T17:30:00Z').toISOString())
     fd.set('professionalId', '')
-    await redirecionou(remarcarHorario(c.slug, ESTADO_VAZIO, fd))
+    expect((await remarcarHorario(c.slug, ESTADO_VAZIO, fd)).ok).toBe(true)
     expect((await prisma.appointment.findUniqueOrThrow({ where: { id: a.id } })).startsAt).toEqual(new Date('2026-11-23T17:30:00Z'))
   })
 

@@ -5,6 +5,7 @@
 
 const SEMANA = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'] as const
 const SEMANA_CURTA = ['dom.', 'seg.', 'ter.', 'qua.', 'qui.', 'sex.', 'sáb.'] as const
+const SEMANA_MINUSCULA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'] as const
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'] as const
 const MESES_CURTOS = ['jan.', 'fev.', 'mar.', 'abr.', 'mai.', 'jun.', 'jul.', 'ago.', 'set.', 'out.', 'nov.', 'dez.'] as const
 
@@ -60,6 +61,14 @@ export function relativeDayLabel(date: string, today: string): string {
   if (diff === 0) return 'Hoje'
   if (diff === 1) return 'Amanhã'
   return formatShortDayMonth(date)
+}
+
+/** O dia numa ficha estreita: "Hoje", "Amanhã" ou "qui 12". */
+export function formatDayChip(date: string, today: string): string {
+  const diff = dayNumber(date) - dayNumber(today)
+  if (diff === 0) return 'Hoje'
+  if (diff === 1) return 'Amanhã'
+  return `${SEMANA_MINUSCULA[weekdayIndex(date)]} ${Number(date.slice(8, 10))}`
 }
 
 /** "novembro de 2026" (mês de uma data local). */

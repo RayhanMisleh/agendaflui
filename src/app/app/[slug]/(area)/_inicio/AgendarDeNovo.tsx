@@ -8,11 +8,11 @@ export function textoDeNovo(rebook: RebookSuggestion): string {
   return `${servicos}${rebook.petName ? ` para ${rebook.petName}` : ''} com ${rebook.professionalName ?? 'qualquer profissional'}`
 }
 
-/** "De novo": o primeiro cartão de serviços, que repete o último atendimento (pet, serviços e profissional) com um toque. */
+/** "De novo": repete o último atendimento (pet, serviços e profissional) com um toque, preenchendo a cascata logo abaixo. */
 export function AgendarDeNovo({ slug, rebook }: { slug: string; rebook: RebookSuggestion }) {
   const texto = textoDeNovo(rebook)
   return (
-    <Link href={`/${slug}/agendar${rebook.query}`} className="af-cl-again" aria-label={`De novo: ${texto}`}>
+    <Link href={`/${slug}${rebook.query}#agendar`} className="af-cl-again" aria-label={`De novo: ${texto}`}>
       <span className="af-cl-again__icon" aria-hidden="true">
         <RotateCw size={22} />
       </span>

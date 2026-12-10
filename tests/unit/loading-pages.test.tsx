@@ -23,8 +23,6 @@ test.each(ROTAS_COM_DADOS)('%s tem loading.tsx com ShellSkeleton', async (rota) 
 const CLIENTE = [
   '',
   'boas-vindas',
-  'agendar',
-  'agendar/feito/[id]',
   'horarios',
   'horarios/[id]',
   'horarios/[id]/remarcar',

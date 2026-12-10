@@ -4,11 +4,15 @@ import { getStorefront } from '@/server/domain/storefront/storefront'
 import { um } from '@/app/_lib/params'
 import { safeReturnPath } from '@/shared/return-path'
 import { getCustomerHome } from '@/server/domain/scheduling/customer-home'
+import { GoogleAviso } from '@/app/app/google/GoogleAviso'
 import { todayIn } from '@/server/time'
 import { ClienteForaDaMoldura, ClientePagina } from '@/ui/shells'
 import { LojaIndisponivel } from '../_lib/LojaIndisponivel'
 import { LojaPublica } from '../_lib/LojaPublica'
 import { carregarLoja, metadataDaLoja } from '../_lib/loja'
+import { prepararCascata } from './agendar/preparar'
+import { agendaDoCliente } from './horarios/_lib/agenda'
+import { GoogleAgenda } from './horarios/_lib/GoogleAgenda'
 import { Inicio } from './_inicio/Inicio'
 
 /** A página da loja indisponível, também nunca dentro da moldura do cliente. */
@@ -36,10 +40,20 @@ export default async function LojaPage({ params, searchParams }: Props) {
   const visit = await readStoreVisit(slug)
   if (visit.kind === 'unavailable') return <Indisponivel />
   if (visit.kind === 'customer') {
-    const [home, storefront] = await Promise.all([getCustomerHome(visit.ctx), getStorefront(visit.ctx)])
+    const sp = await searchParams
+    const [home, storefront, cascata, agenda] = await Promise.all([getCustomerHome(visit.ctx), getStorefront(visit.ctx), prepararCascata(visit, sp), agendaDoCliente(visit.person.userId)])
+    const google = um(sp.google)
     return (
       <ClientePagina title="Início" hideTitle>
-        <Inicio slug={slug} home={home} storefront={storefront} today={todayIn(visit.ctx.timeZone, visit.ctx.clock())} />
+        {google !== '' ? <GoogleAviso codigo={google} /> : null}
+        <Inicio
+          slug={slug}
+          home={home}
+          storefront={storefront}
+          today={todayIn(visit.ctx.timeZone, visit.ctx.clock())}
+          cascata={cascata}
+          agenda={<GoogleAgenda agenda={agenda} slug={slug} volta={`/${slug}`} />}
+        />
       </ClientePagina>
     )
   }

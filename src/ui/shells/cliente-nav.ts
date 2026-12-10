@@ -32,15 +32,10 @@ export function maisItems(slug: string, i: { loyalty: boolean; pets: boolean; po
 }
 
 /**
- * Telas de fluxo (agendar, boas-vindas, remarcar): sem a navegação da base, para a barra "Continuar" ocupar o lugar dela.
- * A tela de sucesso (`/agendar/feito/<id>`) não é de fluxo: o cliente chega ao fim e a navegação volta. Decidido pelo
- * endereço, na moldura do layout, que não remonta ao navegar.
+ * Telas de fluxo (boas-vindas): sem a navegação da base, para a barra "Continuar" ocupar o lugar dela. Agendar e remarcar são
+ * a cascata do Início e da tela do horário, com a navegação. Decidido pelo endereço, na moldura do layout, que não remonta ao
+ * navegar.
  */
 export function clienteImersivo(slug: string, pathname: string): boolean {
-  const base = `/${slug}`
-  if (isNavActive(pathname, `${base}/agendar/feito`)) return false
-  if (isNavActive(pathname, `${base}/agendar`) || isNavActive(pathname, `${base}/boas-vindas`)) return true
-  if (!isNavActive(pathname, `${base}/horarios`)) return false
-  const [, , id, tela] = pathname.slice(base.length).split('/')
-  return Boolean(id) && tela === 'remarcar'
+  return isNavActive(pathname, `/${slug}/boas-vindas`)
 }

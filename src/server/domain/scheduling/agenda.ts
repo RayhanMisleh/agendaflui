@@ -383,6 +383,12 @@ export async function getNextAppointment(ctx: TenantContext, customerId?: string
   return toView(ctx, row, await viewScope(ctx), (await getSchedulingRules(ctx)).customerChangeWindowMin)
 }
 
+/** Quantos horários futuros em aberto o cliente tem (o Início só oferece "Ver todos" com mais de um). */
+export async function countUpcomingAppointments(ctx: TenantContext, customerId?: string): Promise<number> {
+  const id = await resolveCustomer(ctx, customerId)
+  return ctx.db.appointment.count({ where: { customerId: id, endsAt: { gt: ctx.clock() }, status: { in: UPCOMING } } })
+}
+
 function emptySummary(): DaySummary {
   return {
     total: 0,
