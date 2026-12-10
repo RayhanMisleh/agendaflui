@@ -1,5 +1,6 @@
 'use client'
 import { useState } from 'react'
+import type { ReactNode } from 'react'
 import { METHOD_LABEL } from '@/server/domain/platform/billing/methods'
 import type { BillingSubscriptionStatus } from '@/server/db/generated/client'
 import type { BusinessBilling } from '@/server/domain/platform/billing/queries'
@@ -25,6 +26,9 @@ const SITUACAO_ASSINATURA: Record<BillingSubscriptionStatus, { tone: StateTone; 
   CANCELED: { tone: 'neutral', label: 'Cancelada' },
   CANCEL_FAILED: { tone: 'danger', label: 'Cancelamento pendente' },
 }
+
+/** A linha do tempo mostra as mais recentes; as outras ficam recolhidas. */
+const LINHAS_VISIVEIS = 8
 
 const plural = (n: number, um: string, varios: string): string => `${n} ${n === 1 ? um : varios}`
 
@@ -62,7 +66,7 @@ function Linha({ at, label }: { at: Date; label: string }) {
 }
 
 /** Com cobrança: o cartão do link, o plano e as condições, e a linha do tempo. */
-export function MensalidadeAtiva({ dados, acoes }: { dados: BusinessBilling; acoes: AcoesMensalidade }) {
+export function MensalidadeAtiva({ dados, acoes, meses }: { dados: BusinessBilling; acoes: AcoesMensalidade; meses?: ReactNode }) {
   const mensalidade = dados.subscription
   const [valor, setValor] = useState(false)
   const [cancelar, setCancelar] = useState(false)
@@ -132,7 +136,7 @@ export function MensalidadeAtiva({ dados, acoes }: { dados: BusinessBilling; aco
         {ativa ? (
           <>
             <p className="af-integration__help">Para trocar o plano, cancele esta cobrança e gere outra.</p>
-            <div className="af-acctform__foot">
+            <div className="af-actions">
               <Button variant="secondary" onClick={() => setValor(true)}>
                 Alterar valor
               </Button>
@@ -164,6 +168,7 @@ export function MensalidadeAtiva({ dados, acoes }: { dados: BusinessBilling; aco
         cancelLabel="Manter cobrança"
         hidden={{ version: String(mensalidade.version) }}
       />
+      {meses}
       <Card as="section" aria-labelledby="linha-titulo">
         <h2 id="linha-titulo" className="af-section__title">
           Linha do tempo
@@ -171,11 +176,23 @@ export function MensalidadeAtiva({ dados, acoes }: { dados: BusinessBilling; aco
         {dados.timeline.length === 0 ? (
           <EmptyHint>Nada registrado ainda.</EmptyHint>
         ) : (
-          <ul className="af-acctform">
-            {dados.timeline.map((t, i) => (
-              <Linha key={`${t.at.getTime()}-${i}`} at={t.at} label={t.label} />
-            ))}
-          </ul>
+          <>
+            <ul className="af-acctform">
+              {dados.timeline.slice(0, LINHAS_VISIVEIS).map((t, i) => (
+                <Linha key={`${t.at.getTime()}-${i}`} at={t.at} label={t.label} />
+              ))}
+            </ul>
+            {dados.timeline.length > LINHAS_VISIVEIS ? (
+              <details>
+                <summary>Ver as {dados.timeline.length - LINHAS_VISIVEIS} mais antigas</summary>
+                <ul className="af-acctform">
+                  {dados.timeline.slice(LINHAS_VISIVEIS).map((t, i) => (
+                    <Linha key={`${t.at.getTime()}-${i}`} at={t.at} label={t.label} />
+                  ))}
+                </ul>
+              </details>
+            ) : null}
+          </>
         )}
       </Card>
     </>

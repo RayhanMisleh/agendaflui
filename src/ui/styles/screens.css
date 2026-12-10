@@ -62,7 +62,7 @@
     color: var(--ink-muted);
     font-size: var(--text-small);
   }
-  .af-plan__actions {
+  .af-actions {
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;

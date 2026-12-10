@@ -82,7 +82,7 @@ function CartaoDoPlano({ plano, acoes }: { plano: PlanView; acoes: AcoesPlanos }
         <li>{fidelidadeDoPlano(plano.commitmentMonths)}</li>
         <li>{plano.accounts === 1 ? '1 conta usa' : `${plano.accounts} contas usam`}</li>
       </ul>
-      <div className="af-plan__actions">
+      <div className="af-actions">
         <Button variant="secondary" size="sm" onClick={() => setEditando(true)}>
           Editar
         </Button>
@@ -114,7 +114,7 @@ export function PlanosTab({ planos, acoes }: { planos: PlanView[]; acoes: AcoesP
   const [criando, setCriando] = useState(false)
   return (
     <>
-      <div className="af-acctform__foot">
+      <div className="af-actions">
         <Button variant="primary" onClick={() => setCriando(true)}>
           Novo plano
         </Button>

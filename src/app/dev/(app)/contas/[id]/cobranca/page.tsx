@@ -74,9 +74,9 @@ export default async function CobrancaPage({ params }: { params: Promise<{ id: s
             )}
           </>
         ) : (
-          <MensalidadeAtiva dados={dados} acoes={{ alterarValor: alterarValor.bind(null, conta.id), cancelar: cancelarMensalidade.bind(null, conta.id) }} />
+          <MensalidadeAtiva dados={dados} meses={meses} acoes={{ alterarValor: alterarValor.bind(null, conta.id), cancelar: cancelarMensalidade.bind(null, conta.id) }} />
         )}
-        {meses}
+        {dados.subscription === null ? meses : null}
       </>
     </ToastProvider>
   )

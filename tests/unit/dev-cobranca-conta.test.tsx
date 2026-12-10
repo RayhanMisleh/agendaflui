@@ -136,6 +136,15 @@ describe('com cobrança', () => {
     expect(screen.queryByRole('button', { name: /avisos|mensagem/i })).toBeNull()
   })
 
+  test('a tabela de meses vem antes da linha do tempo, que recolhe o que passa de 8 linhas', () => {
+    const linhas = Array.from({ length: 12 }, (_, i) => ({ at: new Date(Date.UTC(2026, 11, 7, 15, 0, 0) - i * 60_000), label: `Evento ${i}` }))
+    comToast(<MensalidadeAtiva dados={dados({ timeline: linhas })} acoes={acoesMensalidade} meses={<MesesTable payments={dados().payments} acoes={acoesMes} hoje={HOJE} />} />)
+    const tabela = screen.getByRole('table', { name: 'Meses da cobrança' })
+    const titulo = screen.getByRole('heading', { name: 'Linha do tempo' })
+    expect(tabela.compareDocumentPosition(titulo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByText('Ver as 4 mais antigas')).toBeInTheDocument()
+  })
+
   test('cobrança antiga, sem plano, aparece como tal e anual mostra "por ano"', () => {
     const { unmount } = comToast(<MensalidadeAtiva dados={dados({ subscription: { ...dados().subscription!, planName: null } })} acoes={acoesMensalidade} />)
     expect(screen.getByText('Sem plano (cobrança antiga)')).toBeInTheDocument()

@@ -203,7 +203,7 @@ function Conectada({ dados, acoes }: { dados: AsaasDados; acoes: AcoesAsaas }) {
           </Field>
         </Simples>
       ) : null}
-      <div className="af-acctform__foot">
+      <div className="af-actions">
         <Button variant="secondary" size="sm" onClick={() => {
             setTrocando((v) => !v)
             setNovaChave('')
