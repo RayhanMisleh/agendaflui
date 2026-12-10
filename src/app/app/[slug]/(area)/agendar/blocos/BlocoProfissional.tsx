@@ -25,7 +25,7 @@ export function BlocoProfissional({
   onEscolher: (id: string | null) => void
 }) {
   return (
-    <Bloco id="profissional" title="Com quem?" rolar={rolar}>
+    <Bloco id="profissional" title="Com quem?" rolar={rolar} perto>
       {falha !== null ? (
         <ConsultaFalhou message={falha} onTentar={tentar} />
       ) : lista === null || lista.length === 0 ? (

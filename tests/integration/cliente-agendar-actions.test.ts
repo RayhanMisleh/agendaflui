@@ -53,9 +53,15 @@ describe('marcarHorario', () => {
   test('marca para o próprio pet com o preço do porte e devolve o agendamento (a cascata mostra a comemoração)', async () => {
     const r = await marcarHorario(c.slug, ESTADO_VAZIO, pedido({ note: 'Cuidado com o secador' }))
     const a = await prisma.appointment.findFirstOrThrow({ where: { businessId: c.b.id }, include: { items: true } })
-    expect(r).toMatchObject({ ok: true, values: { id: a.id, status: 'CONFIRMED' } })
+    expect(r).toMatchObject({ ok: true, values: { id: a.id, status: 'CONFIRMED', professionalName: c.ana.name, totalCents: '6500' } })
     expect(a).toMatchObject({ customerId: c.cliente.id, petId: c.thor.id, professionalId: c.ana.id, startsAt: as14h, totalCents: 6500, status: 'CONFIRMED', customerNote: 'Cuidado com o secador' })
     expect(a.items).toMatchObject([{ name: 'Banho', priceCents: 6500, durationMin: 60 }])
+  })
+
+  test('"Qualquer um" (profissional vazio): devolve o nome de quem foi designado', async () => {
+    const r = await marcarHorario(c.slug, ESTADO_VAZIO, pedido({ professionalId: '' }))
+    const a = await prisma.appointment.findFirstOrThrow({ where: { businessId: c.b.id }, include: { professional: true } })
+    expect(r).toMatchObject({ ok: true, values: { professionalName: a.professional.name } })
   })
 
   test('pet de outro cliente → mensagem de pet e nada gravado', async () => {
@@ -143,7 +149,7 @@ describe('remarcarHorario', () => {
     fd.set('appointmentId', a.id)
     fd.set('startsAt', novo.toISOString())
     fd.set('professionalId', c.ana.id)
-    expect(await remarcarHorario(c.slug, ESTADO_VAZIO, fd)).toMatchObject({ ok: true, values: { id: a.id } })
+    expect(await remarcarHorario(c.slug, ESTADO_VAZIO, fd)).toMatchObject({ ok: true, values: { id: a.id, professionalName: c.ana.name, totalCents: '6500' } })
     expect((await prisma.appointment.findUniqueOrThrow({ where: { id: a.id } })).startsAt).toEqual(novo)
   })
 

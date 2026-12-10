@@ -462,6 +462,7 @@
   .af-cl-casc__done {
     display: grid;
     gap: 1.25rem;
+    scroll-margin-top: 5rem;
   }
 
   @media (hover: hover) and (min-width: 60rem) {

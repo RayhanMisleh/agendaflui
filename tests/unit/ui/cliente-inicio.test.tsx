@@ -9,8 +9,8 @@ import { orderHomePrizes, type CustomerHome, type HomePrize } from '@/server/dom
 import { ToastProvider } from '@/ui/components'
 import { relativeDayLabel } from '@/ui/format'
 
-const acoes = vi.hoisted(() => ({ resgatar: vi.fn() }))
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }))
+const acoes = vi.hoisted(() => ({ resgatar: vi.fn(), push: vi.fn() }))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: acoes.push, refresh: vi.fn() }) }))
 vi.mock('@/app/app/[slug]/(area)/agendar/actions', () => ({ marcarHorario: vi.fn(), remarcarHorario: vi.fn() }))
 vi.mock('@/app/app/[slug]/(area)/agendar/consultas', () => ({ servicosDoPet: vi.fn(async () => ({ ok: true, servicos: [] })), profissionaisPara: vi.fn(), semanasLivres: vi.fn() }))
 vi.mock('@/app/app/[slug]/(area)/premios/actions', () => ({ resgatarPremio: acoes.resgatar, cancelarResgate: vi.fn() }))
@@ -53,16 +53,19 @@ function home(o: Partial<CustomerHome> = {}): CustomerHome {
   return { firstName: 'Marina', pets: [pet('thor', 'Thor'), pet('mel', 'Mel')], next: horario(), upcomingCount: 1, rebook: null, banners: [], points: null, prizes: [], ...o }
 }
 
-const ver = (h: CustomerHome, petNiche = true, cascata: CascataPreparada = cascataPadrao) =>
-  render(
-    <ToastProvider>
-      <Inicio slug="a" home={h} storefront={{ petNiche }} today="2026-11-25" cascata={cascata} agenda={null} />
-    </ToastProvider>,
-  )
+const tela = (h: CustomerHome, petNiche = true, cascata: CascataPreparada = cascataPadrao, pedido = '') => (
+  <ToastProvider>
+    <Inicio slug="a" home={h} storefront={{ petNiche }} today="2026-11-25" cascata={cascata} pedido={pedido} agenda={null} />
+  </ToastProvider>
+)
+const ver = (h: CustomerHome, petNiche = true, cascata: CascataPreparada = cascataPadrao) => render(tela(h, petNiche, cascata))
 
 const regiao = (nome: string) => screen.queryByRole('region', { name: nome })
 
-beforeEach(() => acoes.resgatar.mockReset())
+beforeEach(() => {
+  acoes.resgatar.mockReset()
+  acoes.push.mockReset()
+})
 
 describe('cabeçalho', () => {
   test('"Oi, Marina"; com Fidelidade, a pílula de pontos leva a Prêmios', () => {
@@ -244,6 +247,32 @@ describe('agendar', () => {
     ver(home({ rebook: { petId: 'thor', petName: 'Thor', serviceIds: ['s1'], serviceNames: ['Banho'], professionalId: 'p1', professionalName: 'Ana', query: '?pet=thor&servicos=s1&profissional=p1' } }))
     const link = screen.getByRole('link', { name: 'De novo: Banho para Thor com Ana' })
     expect(link).toHaveAttribute('href', '/a?pet=thor&servicos=s1&profissional=p1#agendar')
+  })
+
+  test('"De novo" vai ao endereço com um número de pedido novo a cada toque, e o número novo recomeça a cascata pré-selecionada', async () => {
+    const consultas = await import('@/app/app/[slug]/(area)/agendar/consultas')
+    vi.mocked(consultas.servicosDoPet).mockResolvedValue({
+      ok: true,
+      servicos: [{ id: 's1', name: 'Banho', description: null, icon: 'bath', imageUrl: null, priceCents: 6500, durationMin: 60, durationLabel: '1 h', clubOnly: false, locked: false }],
+    })
+    vi.mocked(consultas.profissionaisPara).mockResolvedValue({ ok: true, profissionais: [{ id: 'p1', name: 'Ana', avatarUrl: null }, { id: 'p2', name: 'Bia', avatarUrl: null }] })
+    vi.mocked(consultas.semanasLivres).mockResolvedValue({ ok: true, dias: [], anterior: null, proximo: null })
+    const rebook = { petId: 'thor', petName: 'Thor', serviceIds: ['s1'], serviceNames: ['Banho'], professionalId: 'p1', professionalName: 'Ana', query: '?pet=thor&servicos=s1&profissional=p1' }
+    const user = userEvent.setup()
+    const primeira = ver(home({ rebook }), true, { ...cascataPadrao, preselecionada: true })
+    await user.click(screen.getByRole('link', { name: /^De novo/ }))
+    await user.click(screen.getByRole('link', { name: /^De novo/ }))
+    const [a, b] = acoes.push.mock.calls.map((c) => String(c[0]))
+    expect(a).toMatch(/^\/a\?pet=thor&servicos=s1&profissional=p1&r=\d+#agendar$/)
+    expect(b).toMatch(/&r=\d+#agendar$/)
+    primeira.unmount()
+    // Chegou o número novo com a mesma pré-seleção: a cascata recomeça (o serviço desmarcado volta marcado).
+    const pre: CascataPreparada = { ...cascataPadrao, preselecionada: true, inicial: { ...cascataPadrao.inicial, serviceIds: ['s1'] } }
+    const r = render(tela(home({ next: null, rebook }), true, pre, '1'))
+    await user.click(await screen.findByRole('checkbox', { name: /Banho/ }))
+    expect(screen.getByRole('checkbox', { name: /Banho/ })).not.toBeChecked()
+    r.rerender(tela(home({ next: null, rebook }), true, pre, '2'))
+    expect(await screen.findByRole('checkbox', { name: /Banho/ })).toBeChecked()
   })
 
   test('sem sugestão: sem "De novo"; "só a sugestão" sem pets mostra o convite', () => {

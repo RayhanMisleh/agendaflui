@@ -52,6 +52,7 @@ export default async function LojaPage({ params, searchParams }: Props) {
           storefront={storefront}
           today={todayIn(visit.ctx.timeZone, visit.ctx.clock())}
           cascata={cascata}
+          pedido={um(sp.r)}
           agenda={<GoogleAgenda agenda={agenda} slug={slug} volta={`/${slug}`} />}
         />
       </ClientePagina>

@@ -1,10 +1,12 @@
-import type { ReactNode } from 'react'
+'use client'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { CalendarPlus, House, ListChecks } from 'lucide-react'
 import { Bubbles, Button, Celebration, LinkButton } from '@/ui/components'
 import { formatMoney } from '@/ui/format'
 import type { ResumoDoAgendamento } from './BlocoResumo'
 
-export type Marcado = { id: string; status: 'PENDING' | 'CONFIRMED' }
+/** O agendamento como o servidor gravou (quem atende e o total, não o que o navegador escolheu: "Qualquer um" já tem nome). */
+export type Marcado = { id: string; status: 'PENDING' | 'CONFIRMED'; professionalName: string | null; totalCents: number | null }
 
 export function tituloDaComemoracao(m: Pick<Marcado, 'status'>, remarcado: boolean): string {
   if (remarcado) return 'Horário remarcado'
@@ -35,12 +37,24 @@ export function Comemoracao({
   agenda: ReactNode
   onNovo: () => void
 }) {
+  const total = marcado.totalCents ?? resumo.totalCents
+  const secao = useRef<HTMLElement>(null)
+  const titulo = useRef<HTMLHeadingElement>(null)
+  // A cascata comprida some e o bloco curto ocupa o lugar: sem isto a tela ficaria abaixo do título. Foco no título (o leitor de
+  // tela o anuncia) e rolagem até o topo da comemoração, suave só com `prefers-reduced-motion: no-preference`.
+  useEffect(() => {
+    titulo.current?.focus({ preventScroll: true })
+    const el = secao.current
+    if (!el || typeof el.scrollIntoView !== 'function') return
+    const movimento = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: no-preference)').matches
+    el.scrollIntoView({ behavior: movimento ? 'smooth' : 'auto', block: 'start' })
+  }, [])
   return (
-    <section className="af-cl-casc__done" aria-labelledby="casc-sucesso">
+    <section ref={secao} className="af-cl-casc__done" aria-labelledby="casc-sucesso">
       <div className="af-cl-done__hero">
         <Bubbles on="brand" />
         <Celebration play />
-        <h3 id="casc-sucesso" className="af-cl-done__title">
+        <h3 ref={titulo} id="casc-sucesso" tabIndex={-1} className="af-cl-done__title">
           {tituloDaComemoracao(marcado, remarcado)}
         </h3>
         {marcado.status === 'PENDING' ? <p className="af-cl-done__sub">A loja confirma e avisa você por e-mail.</p> : null}
@@ -62,13 +76,13 @@ export function Comemoracao({
         </div>
         <div className="af-cl-casc__row">
           <dt>Com</dt>
-          <dd>{resumo.profissional}</dd>
+          <dd>{marcado.professionalName ?? resumo.profissional}</dd>
         </div>
-        {resumo.totalCents !== null ? (
+        {total !== null ? (
           <div className="af-cl-casc__row">
             <dt>Total</dt>
             <dd className="af-tabular">
-              <strong>{formatMoney(resumo.totalCents)}</strong>
+              <strong>{formatMoney(total)}</strong>
             </dd>
           </div>
         ) : null}

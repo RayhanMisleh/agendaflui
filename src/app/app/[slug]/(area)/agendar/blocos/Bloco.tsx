@@ -7,17 +7,32 @@ import { Button } from '@/ui/components'
  * Um bloco da cascata: título e conteúdo. Ao surgir (depois da primeira tela) a página rola até ele, suave só com
  * `prefers-reduced-motion: no-preference`; `rolar={false}` é para o que já estava lá quando a tela abriu.
  */
-export function Bloco({ id, title, hint, rolar = true, children }: { id: string; title: string; hint?: string; rolar?: boolean; children: ReactNode }) {
+export function Bloco({
+  id,
+  title,
+  hint,
+  rolar = true,
+  perto = false,
+  children,
+}: {
+  id: string
+  title: string
+  hint?: string
+  rolar?: boolean
+  /** Surge logo abaixo de algo que ainda se usa (os serviços, que se somam): rola só o necessário para o bloco caber à vista. */
+  perto?: boolean
+  children: ReactNode
+}) {
   const ref = useRef<HTMLElement>(null)
   useEffect(() => {
     const el = ref.current
     if (!rolar || !el || typeof el.scrollIntoView !== 'function') return
     const movimento = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: no-preference)').matches
-    el.scrollIntoView({ behavior: movimento ? 'smooth' : 'auto', block: 'start' })
-  }, [rolar])
+    el.scrollIntoView({ behavior: movimento ? 'smooth' : 'auto', block: perto ? 'nearest' : 'start' })
+  }, [rolar, perto])
   return (
     <section ref={ref} className="af-cl-casc__bloco" aria-labelledby={`casc-${id}`}>
-      <h3 id={`casc-${id}`} className="af-cl-casc__title">
+      <h3 id={`casc-${id}`} tabIndex={-1} className="af-cl-casc__title">
         {title}
       </h3>
       {hint ? <p className="af-cl-casc__hint">{hint}</p> : null}

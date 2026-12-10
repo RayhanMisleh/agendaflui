@@ -13,7 +13,7 @@ import { OCUPADO } from './mensagens'
  * Marcar e remarcar pelo cliente. O cliente vem sempre da sessão (`clienteAction`); `petId`, `serviceIds` e `appointmentId` do
  * formulário nunca são autoridade: o domínio só os encontra se forem deste cliente. A chave de idempotência (`key`) faz o toque
  * duplo gravar um agendamento só. O horário que outro cliente tomou no meio do caminho volta como `conflict` com sugestões.
- * Marcou: a ação devolve `ok` com o agendamento (`id`, `status`) em `values`, e a cascata mostra a comemoração no lugar.
+ * Marcou: a ação devolve `ok` com o agendamento gravado (`id`, `status`, `professionalName`, `totalCents`) em `values`, e a cascata mostra a comemoração no lugar.
  */
 
 type Campos = Record<string, string>
@@ -55,7 +55,7 @@ export const marcarHorario = clienteAction(
   },
   (a, c): FormState<Campos> => {
     atualizarLoja()
-    return { ok: true, message: null, fields: {}, values: { ...c, id: a.id, status: a.status } }
+    return { ok: true, message: null, fields: {}, values: { ...c, id: a.id, status: a.status, professionalName: a.professional.name, totalCents: String(a.totalCents) } }
   },
 )
 
@@ -72,6 +72,6 @@ export const remarcarHorario = clienteAction(
   },
   (a, c): FormState<Campos> => {
     atualizarLoja()
-    return { ok: true, message: null, fields: {}, values: { ...c, id: a.id, status: a.status } }
+    return { ok: true, message: null, fields: {}, values: { ...c, id: a.id, status: a.status, professionalName: a.professional.name, totalCents: String(a.totalCents) } }
   },
 )

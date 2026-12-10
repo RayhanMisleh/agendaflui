@@ -25,6 +25,7 @@ export function Inicio({
   storefront,
   today,
   cascata,
+  pedido,
   agenda,
 }: {
   slug: string
@@ -32,6 +33,8 @@ export function Inicio({
   storefront: Pick<Storefront, 'petNiche'>
   today: string
   cascata: CascataPreparada
+  /** Número do último toque em "De novo" (`?r=`): muda a cada toque e recomeça a cascata. */
+  pedido: string
   /** A Google Agenda na comemoração de "Horário marcado". */
   agenda: ReactNode
 }) {
@@ -66,8 +69,8 @@ export function Inicio({
           <>
             {home.rebook ? <AgendarDeNovo slug={slug} rebook={home.rebook} /> : null}
             <AgendarCascata
-              // A pré-seleção do endereço muda: recomeça a cascata com ela.
-              key={JSON.stringify(cascata.inicial)}
+              // A pré-seleção do endereço muda, ou o "De novo" é tocado outra vez: recomeça a cascata com ela.
+              key={`${JSON.stringify(cascata.inicial)}|${pedido}`}
               slug={slug}
               today={today}
               pets={cascata.pets}

@@ -1809,11 +1809,11 @@
     color: var(--on-brand);
     cursor: pointer;
   }
-  .af-cl-product__plus:disabled {
+  .af-cl-product__plus[aria-disabled='true'] {
     opacity: 0.6;
     cursor: progress;
   }
-  .af-cl-product__plus:active:not(:disabled) {
+  .af-cl-product__plus:active:not([aria-disabled='true']) {
     transform: scale(0.94);
   }
   .af-cl-product__plus[data-done] {

@@ -1,5 +1,5 @@
 'use client'
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { CircleAlert } from 'lucide-react'
 import { Carrossel } from '@/ui/components'
 import { formatDayChip, formatLongDate } from '@/ui/format'
@@ -29,6 +29,8 @@ export function BlocoQuando(p: {
   sugestoes: Sugestao[]
   /** O bloco do dia já estava na tela quando ela abriu (remarcar): não rola até ele. */
   rolarDia: boolean
+  /** O dia surge logo abaixo dos serviços (um só profissional): rola só o necessário. */
+  perto?: boolean
   onDia: (date: string) => void
   onHorario: (iso: string, label: string) => void
 }) {
@@ -38,7 +40,7 @@ export function BlocoQuando(p: {
 
 type Acumulado = { dias: DiaLivre[]; proximo: string | null; lidos: string[] }
 
-function Corpo({ consultas, today, escopo, date, startsAt, aviso, sugestoes, rolarDia, onDia, onHorario }: Parameters<typeof BlocoQuando>[0]) {
+function Corpo({ consultas, today, escopo, date, startsAt, aviso, sugestoes, rolarDia, perto = false, onDia, onHorario }: Parameters<typeof BlocoQuando>[0]) {
   const chaveIds = escopo.serviceIds.join(',')
   const { petId, professionalId, rescheduling } = escopo
   const [from, setFrom] = useState(today)
@@ -53,6 +55,13 @@ function Corpo({ consultas, today, escopo, date, startsAt, aviso, sugestoes, rol
   const pronto = semanas.pedido?.ok ? semanas.pedido : null
   if (pronto !== null && !acum.lidos.includes(from)) setAcum({ dias: [...acum.dias, ...pronto.dias], proximo: pronto.proximo, lidos: [...acum.lidos, from] })
 
+  // O dia escolhido (ou o da sugestão) pode estar além da primeira leva: segue lendo até a leva que o contém.
+  const proximo = acum.proximo
+  const lido = acum.lidos.includes(from)
+  useEffect(() => {
+    if (date !== null && lido && proximo !== null && date >= proximo) setFrom(proximo)
+  }, [date, lido, proximo])
+
   const livres = acum.dias.filter((d) => d.horarios.length > 0)
   const ativo = date === null ? null : (livres.find((d) => d.date === date) ?? null)
   const carregando = semanas.pedido === null
@@ -60,7 +69,7 @@ function Corpo({ consultas, today, escopo, date, startsAt, aviso, sugestoes, rol
 
   return (
     <>
-      <Bloco id="dia" title="Qual dia?" rolar={rolarDia}>
+      <Bloco id="dia" title="Qual dia?" rolar={rolarDia} perto={perto}>
         {primeiraVez && carregando ? (
           <Carregando altura="4rem" />
         ) : semanas.pedido !== null && !semanas.pedido.ok ? (
@@ -107,8 +116,8 @@ function Corpo({ consultas, today, escopo, date, startsAt, aviso, sugestoes, rol
           </>
         )}
       </Bloco>
-      {ativo !== null ? (
-        <Bloco id="horario" title="Qual horário?" hint={formatLongDate(ativo.date)}>
+      {ativo !== null || aviso ? (
+        <Bloco id="horario" title="Qual horário?" {...(ativo ? { hint: formatLongDate(ativo.date) } : {})}>
           {aviso ? (
             <div role="alert" className="af-cl-casc__notice">
               <p className="af-cl-casc__error">
@@ -121,7 +130,7 @@ function Corpo({ consultas, today, escopo, date, startsAt, aviso, sugestoes, rol
                   <div className="af-cl-casc__times">
                     {sugestoes.map((s) => (
                       <button key={s.iso} type="button" className="af-cl-time af-tabular" onClick={() => onHorario(s.iso, s.label)}>
-                        {s.date !== '' && s.date !== ativo.date ? `${s.label} (${s.date.slice(8, 10)}/${s.date.slice(5, 7)})` : s.label}
+                        {s.date !== '' && s.date !== ativo?.date ? `${s.label} (${s.date.slice(8, 10)}/${s.date.slice(5, 7)})` : s.label}
                       </button>
                     ))}
                   </div>
@@ -130,7 +139,7 @@ function Corpo({ consultas, today, escopo, date, startsAt, aviso, sugestoes, rol
             </div>
           ) : null}
           {PERIODOS.map((periodo) => {
-            const doPeriodo = ativo.horarios.filter((h) => periodoDe(h.label) === periodo)
+            const doPeriodo = (ativo?.horarios ?? []).filter((h) => periodoDe(h.label) === periodo)
             return doPeriodo.length === 0 ? null : (
               <div key={periodo} role="group" aria-label={periodo} className="af-cl-casc__period">
                 <h4 className="af-cl-casc__periodname">{periodo}</h4>

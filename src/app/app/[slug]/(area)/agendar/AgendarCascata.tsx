@@ -1,5 +1,5 @@
 'use client'
-import { useCallback, useEffect, useMemo, useReducer, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import { CalendarPlus, Info } from 'lucide-react'
 import { Button } from '@/ui/components'
 import { formatLongDate } from '@/ui/format'
@@ -62,18 +62,45 @@ function consultasDe(slug: string): Consultas {
 export function AgendarCascata(p: AgendarCascataProps) {
   const [aberta, setAberta] = useState(p.aberta === true || p.recolhida !== true)
   const [ciclo, setCiclo] = useState(0)
+  // Abrir pelo botão: o botão some e o foco iria ao fim da página; vai ao título do primeiro bloco.
+  const [pelaTecla, setPelaTecla] = useState(false)
+  // A carga direta por endereço (âncora, pré-seleção) para no esqueleto: quando a cascata monta, leva até o Agendar.
+  useEffect(() => {
+    if (p.modo !== 'novo') return
+    const ancora = typeof window !== 'undefined' && ['#agendar', '#servicos'].includes(window.location.hash)
+    if (p.aberta !== true && !ancora) return
+    const el = document.getElementById('agendar')
+    if (!el || typeof el.scrollIntoView !== 'function') return
+    const movimento = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: no-preference)').matches
+    el.scrollIntoView({ behavior: movimento ? 'smooth' : 'auto', block: 'start' })
+    // Só quando a cascata monta (ou recomeça por um "De novo": a `key` da página a remonta).
+  }, [p.modo, p.aberta])
   if (!aberta) {
     return (
-      <Button variant="secondary" size="lg" icon={<CalendarPlus size={18} />} onClick={() => setAberta(true)} className="af-cl-casc__open">
+      <Button
+        variant="secondary"
+        size="lg"
+        icon={<CalendarPlus size={18} />}
+        onClick={() => {
+          setPelaTecla(true)
+          setAberta(true)
+        }}
+        className="af-cl-casc__open"
+      >
         Agendar outro horário
       </Button>
     )
   }
   // Marcou e quer outro: recomeça do zero (chave nova), sem a pré-seleção do endereço.
-  return <Fluxo key={ciclo} {...p} {...(ciclo > 0 ? { inicial: {} } : {})} onNovo={() => setCiclo((n) => n + 1)} />
+  return <Fluxo key={ciclo} {...p} {...(ciclo > 0 ? { inicial: {} } : {})} focar={pelaTecla} onNovo={() => setCiclo((n) => n + 1)} />
 }
 
-function Fluxo(p: AgendarCascataProps & { onNovo: () => void }) {
+function Fluxo(p: AgendarCascataProps & { onNovo: () => void; focar: boolean }) {
+  const raiz = useRef<HTMLDivElement>(null)
+  const { focar } = p
+  useEffect(() => {
+    if (focar) raiz.current?.querySelector<HTMLElement>('.af-cl-casc__title')?.focus({ preventScroll: true })
+  }, [focar])
   const consultas = useMemo(() => p.consultas ?? consultasDe(p.slug), [p.consultas, p.slug])
   const remarcando = p.modo === 'remarcar' && p.remarcacao !== undefined
   const [s, dispatch] = useReducer(fluxoReducer, undefined, () =>
@@ -149,7 +176,8 @@ function Fluxo(p: AgendarCascataProps & { onNovo: () => void }) {
         const sugestoes: Sugestao[] = r.conflict.nearest.map((n) => ({ iso: n.iso, label: n.label, date: n.date }))
         dispatch({ type: 'ocupado', message: r.message ?? 'Esse horário acabou de ser ocupado. Escolha outro.', sugestoes })
       } else if (r.ok) {
-        setMarcado({ id: r.values.id ?? '', status: r.values.status === 'PENDING' ? 'PENDING' : 'CONFIRMED' })
+        const total = Number(r.values.totalCents)
+        setMarcado({ id: r.values.id ?? '', status: r.values.status === 'PENDING' ? 'PENDING' : 'CONFIRMED', professionalName: r.values.professionalName || null, totalCents: r.values.totalCents && Number.isFinite(total) ? total : null })
       }
       return r
     },
@@ -166,7 +194,7 @@ function Fluxo(p: AgendarCascataProps & { onNovo: () => void }) {
 
   const escopo = { serviceIds: remarcando ? [] : s.serviceIds, petId: s.petId ?? '', professionalId: s.professionalId, rescheduling: remarcando && p.remarcacao ? p.remarcacao.id : null }
   return (
-    <div className={`af-cl-casc${remarcando ? ' af-cl-casc--solo' : ''}`}>
+    <div ref={raiz} className={`af-cl-casc${remarcando ? ' af-cl-casc--solo' : ''}`}>
       {s.avisoFluxo ? (
         <p className="af-cl-casc__aviso" role="status">
           <Info size={16} aria-hidden="true" />
@@ -207,6 +235,7 @@ function Fluxo(p: AgendarCascataProps & { onNovo: () => void }) {
           aviso={s.aviso}
           sugestoes={s.sugestoes}
           rolarDia={!naAbertura.dia}
+          perto={!mostraProf}
           onDia={(date) => dispatch({ type: 'dia', date })}
           onHorario={(iso, label) => dispatch({ type: 'horario', iso, label })}
         />

@@ -236,7 +236,100 @@ test('remarcar com o profissional que não atende mais: mostra "Com quem?" e exp
   })
   ver(c, [thor], { modo: 'remarcar', remarcacao: { id: 'h1', petId: 'thor', petName: 'Thor', serviceIds: ['banho'], services: [{ name: 'Banho', priceCents: 8500 }], totalCents: 8500, professionalId: 'ana', professionalName: 'Ana' } })
   expect(await screen.findByRole('heading', { name: 'Com quem?' })).toBeInTheDocument()
-  expect(screen.getByText('Ana não atende mais este serviço. Escolha outro profissional.')).toBeInTheDocument()
+  expect(await screen.findByText('Ana não atende mais este serviço. Escolha outro profissional.')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /Bia/ })).toHaveAttribute('aria-pressed', 'false')
   expect(titulo('Qual serviço?')).toBeNull()
+})
+
+describe('rolagem, foco e o que o servidor gravou', () => {
+  const rolar = vi.fn()
+  beforeEach(() => {
+    rolar.mockReset()
+    Element.prototype.scrollIntoView = rolar
+    window.location.hash = ''
+  })
+  afterEach(() => {
+    document.getElementById('agendar')?.remove()
+  })
+
+  const marcar = async (user: ReturnType<typeof userEvent.setup>, quem: RegExp) => {
+    await user.click(await servico(/Banho/))
+    await user.click(await screen.findByRole('button', { name: quem }))
+    await user.click(await screen.findByRole('button', { name: 'sábado, 28 de novembro' }))
+    await user.click(await screen.findByRole('button', { name: '14:30' }))
+    await user.click(screen.getByRole('button', { name: 'Confirmar horário' }))
+  }
+
+  test('marcado: o foco vai ao título, a rolagem ao topo da comemoração, e "Qualquer um" mostra quem foi designado e o total gravado', async () => {
+    acoes.marcar.mockResolvedValueOnce({ ok: true, message: null, fields: {}, values: { id: 'h9', status: 'CONFIRMED', professionalName: 'Bia', totalCents: '9000' } })
+    const user = ver(consultas())
+    await marcar(user, /Qualquer um/)
+    const t = await screen.findByRole('heading', { name: 'Horário marcado' })
+    expect(t).toHaveFocus()
+    const secao = t.closest('section')
+    const i = rolar.mock.contexts.lastIndexOf(secao)
+    expect(rolar.mock.calls[i]?.[0]).toMatchObject({ block: 'start' })
+    const linha = (nome: string) => screen.getByText(nome, { selector: 'dt' }).parentElement as HTMLElement
+    expect(within(linha('Com')).getByText('Bia')).toBeInTheDocument()
+    expect(within(linha('Total')).getByText('R$ 90,00')).toBeInTheDocument()
+  })
+
+  test('horário tomado num dia da segunda leva: o aviso e as sugestões aparecem, e a faixa volta ao dia escolhido', async () => {
+    const dia = (date: string, horas: string[]) => ({ date, horarios: horas.map((h) => ({ iso: `${date}T${h}:00.000Z`, label: h })) })
+    const semanas = vi.fn(async (q: { from: string }) =>
+      q.from === '2026-11-25'
+        ? { ok: true as const, dias: [dia('2026-11-28', ['12:00'])], anterior: null, proximo: '2026-12-23' }
+        : { ok: true as const, dias: [dia('2026-12-23', ['12:00', '13:00'])], anterior: '2026-11-25', proximo: null },
+    )
+    acoes.marcar.mockResolvedValueOnce({ ok: false, message: 'Esse horário acabou de ser ocupado. Escolha outro.', fields: {}, values: {}, conflict: { nearest: [{ iso: '2026-12-23T13:00:00.000Z', label: '13:00', date: '2026-12-23' }] } })
+    const user = ver(consultas({ semanas }))
+    await user.click(await servico(/Banho/))
+    await user.click(await screen.findByRole('button', { name: /Ana/ }))
+    await user.click(await screen.findByRole('button', { name: 'Mais datas' }))
+    await user.click(await screen.findByRole('button', { name: 'quarta-feira, 23 de dezembro' }))
+    await user.click(await screen.findByRole('button', { name: '12:00' }))
+    await user.click(screen.getByRole('button', { name: 'Confirmar horário' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Esse horário acabou de ser ocupado. Escolha outro.')
+    expect(screen.getAllByRole('button', { name: /^13:00/ }).length).toBeGreaterThan(0)
+    // a leva do dia escolhido é relida: o dia volta marcado, com seus horários
+    expect(await screen.findByRole('button', { name: 'quarta-feira, 23 de dezembro' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  test('horário tomado que era o último do dia: o aviso e as sugestões continuam na tela', async () => {
+    const lista = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, dias: [{ date: '2026-11-28', horarios: [{ iso: '2026-11-28T17:30:00.000Z', label: '14:30' }] }], anterior: null, proximo: null })
+      .mockResolvedValue({ ok: true, dias: [{ date: '2026-11-28', horarios: [] }], anterior: null, proximo: null })
+    acoes.marcar.mockResolvedValueOnce({ ok: false, message: 'Esse horário acabou de ser ocupado. Escolha outro.', fields: {}, values: {}, conflict: { nearest: [{ iso: '2026-11-30T12:00:00.000Z', label: '09:00', date: '2026-11-30' }] } })
+    const user = ver(consultas({ semanas: lista }))
+    await marcar(user, /Ana/)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Esse horário acabou de ser ocupado. Escolha outro.')
+    expect(screen.getByRole('button', { name: '09:00 (30/11)' })).toBeInTheDocument()
+  })
+
+  test('abrir pelo botão leva o foco ao título do primeiro bloco', async () => {
+    const user = ver(consultas(), [thor], { recolhida: true })
+    await user.click(screen.getByRole('button', { name: 'Agendar outro horário' }))
+    expect(await screen.findByRole('heading', { name: 'Qual serviço?' })).toHaveFocus()
+  })
+
+  test('aberta pela pré-seleção ou pela âncora: rola até o Agendar; aberta à toa, não', async () => {
+    const alvo = document.body.appendChild(document.createElement('section'))
+    alvo.id = 'agendar'
+    const a = render(<AgendarCascata slug="loja-a" today="2026-11-25" pets={[thor]} modo="novo" consultas={consultas()} />)
+    await servico(/Banho/)
+    expect(rolar.mock.contexts).not.toContain(alvo)
+    a.unmount()
+    render(<AgendarCascata slug="loja-a" today="2026-11-25" pets={[thor]} modo="novo" consultas={consultas()} aberta />)
+    await servico(/Banho/)
+    expect(rolar.mock.contexts).toContain(alvo)
+  })
+
+  test('o bloco que surge logo depois dos serviços rola só o necessário (os serviços continuam à vista)', async () => {
+    const user = ver(consultas())
+    await user.click(await servico(/Banho/))
+    const quem = await screen.findByRole('heading', { name: 'Com quem?' })
+    const i = rolar.mock.contexts.lastIndexOf(quem.closest('section'))
+    expect(rolar.mock.calls[i]?.[0]).toMatchObject({ block: 'nearest' })
+  })
 })
