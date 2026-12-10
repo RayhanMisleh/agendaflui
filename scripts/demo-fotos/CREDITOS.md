@@ -6,7 +6,7 @@ Licença: **Pexels License** (https://www.pexels.com/license/): uso comercial li
 A coluna "Autor" é só registro. O tratamento (corte, WebP, e nos banners a composição com texto) foi feito por nós.
 Os banners 1 a 3 são fotos com o fundo estendido e texto próprio sobre elas; as demais são só cortadas e reduzidas.
 
-pet-2 e pet-4 foram recortados de novo, centrados no rosto do pet. `produto-manta.webp` mostra um cão sobre almofadas listradas e é usada para a "Manta macia listrada". `premio-petisco.webp` e `produto-petisco-natural.webp` vêm da mesma foto.
+pet-2 e pet-4 foram recortados de novo, centrados no rosto do pet. `produto-manta.webp` mostra um cão sobre almofadas listradas e é usada para a "Caminha listrada". `premio-petisco.webp` e `produto-petisco-natural.webp` vêm da mesma foto, assim como `premio-hidratacao.webp` e `servico-hidratacao.webp`. `produto-corda.webp` é um recorte justo na corda. No `banner-2.webp` a segunda linha do texto original foi apagada.
 
 | Arquivo | Fonte | Endereço | Autor | Licença |
 |---|---|---|---|---|
@@ -39,7 +39,7 @@ pet-2 e pet-4 foram recortados de novo, centrados no rosto do pet. `produto-mant
 | produto-caixa-transporte.webp | Pexels | https://www.pexels.com/photo/35651203/ | Ros NL (https://www.pexels.com/@rosdel/) | Pexels License |
 | premio-petisco.webp | Pexels | https://www.pexels.com/photo/8121154/ | Rubenstein Rebello (https://www.pexels.com/@rubenstein111rebello/) | Pexels License |
 | premio-unhas.webp | Pexels | https://www.pexels.com/photo/16264607/ | Aliaksei Smalenski (https://www.pexels.com/@aksakal/) | Pexels License |
-| premio-hidratacao.webp | Pexels | https://www.pexels.com/photo/4588006/ | Anna Shvets (https://www.pexels.com/@shvetsa/) | Pexels License |
+| premio-hidratacao.webp | Pexels | https://www.pexels.com/photo/6131153/ | Tima Miroshnichenko (https://www.pexels.com/@tima-miroshnichenko/) | Pexels License |
 | premio-banho.webp | Pexels | https://www.pexels.com/photo/6222967/ | Adrian Frentescu (https://www.pexels.com/@frentescuphotography/) | Pexels License |
 | pet-1.webp | Pexels | https://www.pexels.com/photo/30810888/ | Masood Aslami (https://www.pexels.com/@masoodaslami/) | Pexels License |
 | pet-2.webp | Pexels | https://www.pexels.com/photo/20253209/ | Hamza Razuk (https://www.pexels.com/@hamza-razuk-925540394/) | Pexels License |
