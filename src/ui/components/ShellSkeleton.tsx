@@ -1,5 +1,7 @@
 import type { CSSProperties } from 'react'
 import { SkeletonTransition } from '../shells/PageTransition'
+import type { ShellPageWidth } from '../shells/ShellPage'
+import { cx } from './cx'
 
 export type ShellSkeletonVariant = 'dashboard' | 'list' | 'detail' | 'planner'
 
@@ -76,7 +78,7 @@ function Corpo({ variant }: { variant: ShellSkeletonVariant }) {
  * lugar do conteúdo. A moldura (barra lateral, topo e menu) mora no layout e fica viva em volta dele: o esqueleto nunca
  * a desenha, senão o menu piscaria a cada clique. Cada `loading.tsx` escolhe a forma da sua tela.
  */
-export function ShellSkeleton({ variant, nested = false }: { variant: ShellSkeletonVariant; nested?: boolean }) {
+export function ShellSkeleton({ variant, nested = false, width }: { variant: ShellSkeletonVariant; nested?: boolean; width?: ShellPageWidth | undefined }) {
   // Dentro de um layout que já desenha a página (`ShellPage`, como a ficha da conta no painel dev), só o corpo pulsa:
   // repetir o cabeçalho e a largura da página aninharia um título fantasma sob as abas.
   if (nested) {
@@ -91,7 +93,7 @@ export function ShellSkeleton({ variant, nested = false }: { variant: ShellSkele
   }
   return (
     <SkeletonTransition>
-      <div role="status" className="af-shell__inner">
+      <div role="status" className={cx('af-shell__inner', width && `af-shell__inner--${width}`)}>
         <span className="af-sr">Carregando</span>
         <div className="af-shell__head">
           <Bloco w="12rem" h="2rem" />

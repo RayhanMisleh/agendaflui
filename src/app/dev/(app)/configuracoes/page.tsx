@@ -35,7 +35,7 @@ export default async function ConfiguracoesPage() {
     },
   ]
   return (
-    <ShellPage title="Configurações">
+    <ShellPage width="medium" title="Configurações">
       <ConfiguracoesTabs />
       <ul className="af-linklist" aria-label="Integrações">
         {integracoes.map((i) => (

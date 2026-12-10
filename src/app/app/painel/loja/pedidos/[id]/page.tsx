@@ -81,6 +81,7 @@ export default async function PedidoPage({ params }: { params: Promise<{ id: str
 
   return (
     <ShellPage
+      width="column"
       title={`Pedido ${numero}`}
       actions={
         <LinkButton href="/painel/loja" variant="ghost">
@@ -88,7 +89,7 @@ export default async function PedidoPage({ params }: { params: Promise<{ id: str
         </LinkButton>
       }
     >
-      <div className="af-profile af-profile--narrow">
+      <div className="af-profile">
         <Card as="section" aria-labelledby="pedido-resumo" className="af-profile">
           <h2 id="pedido-resumo" className="af-section__title">
             Situação

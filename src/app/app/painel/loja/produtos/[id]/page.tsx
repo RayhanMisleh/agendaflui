@@ -41,6 +41,7 @@ export default async function ProdutoPage({
   const aviso = porCodigo(MENSAGENS_DE_IMAGEM, um(q.imagem))
   return (
     <ShellPage
+      width="column"
       title={produto.name}
       actions={
         <LinkButton href="/painel/loja?aba=produtos" variant="ghost">
@@ -48,7 +49,7 @@ export default async function ProdutoPage({
         </LinkButton>
       }
     >
-      <div className="af-profile af-profile--narrow">
+      <div className="af-profile">
         <Card as="section" aria-labelledby="produto-estoque-titulo" className="af-profile">
           <h2 id="produto-estoque-titulo" className="af-section__title">
             Estoque

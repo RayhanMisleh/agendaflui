@@ -35,7 +35,7 @@ export default async function BoasVindasPage({ params, searchParams }: Props) {
   const welcome = um(sp.novo) === '' && pets.length === 0
   const primeiroNome = visit.person.name.trim().split(/\s+/)[0] ?? ''
   return (
-    <ClientePagina title={welcome ? 'Boas-vindas' : 'Novo pet'} hideTitle>
+    <ClientePagina width="column" title={welcome ? 'Boas-vindas' : 'Novo pet'} hideTitle>
       {cheio ? (
         <section className="af-cl-state af-cl-state--inline" aria-labelledby="pets-cheio">
           <span className="af-cl-state__art">

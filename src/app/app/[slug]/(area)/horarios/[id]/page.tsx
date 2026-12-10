@@ -41,7 +41,7 @@ export default async function HorarioPage({ params, searchParams }: Props) {
   const telefone = vitrine.phone
   const agenda = aberto && futuro ? <GoogleAgenda agenda={conexao} slug={slug} volta={`/${slug}/horarios/${a.id}`} codigo={um(sp.google)} /> : null
   return (
-    <ClientePagina title={a.pet ? `Horário de ${a.pet.name}` : 'Horário'} back={{ href: `/${slug}/horarios`, label: 'Meus horários' }}>
+    <ClientePagina width="column" title={a.pet ? `Horário de ${a.pet.name}` : 'Horário'} back={{ href: `/${slug}/horarios`, label: 'Meus horários' }}>
       <div className="af-cl-pet">
         <div className="af-cl-detail__when">
           <p className="af-cl-detail__day">{dataDoHorario(a.local.date, todayIn(visit.store.timeZone, visit.ctx.clock()))}</p>

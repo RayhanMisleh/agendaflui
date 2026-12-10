@@ -25,6 +25,8 @@ export default async function PetsPage({ params, searchParams }: Props) {
   const todos = await listMyPets(visit.ctx, { includeArchived: true })
   return (
     <ClientePagina
+      // Até dois pets, a grade não enche a largura: vira coluna no meio da tela.
+      width={todos.length <= 2 ? 'column' : undefined}
       title="Meus pets"
       actions={
         <LinkButton href={`/${slug}/boas-vindas?novo=1`} variant="primary" icon={<Plus size={18} />}>

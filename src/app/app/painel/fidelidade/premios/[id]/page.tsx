@@ -38,6 +38,7 @@ export default async function PremioPage({
   const aviso = porCodigo(MENSAGENS_DE_IMAGEM, um(q.imagem))
   return (
     <ShellPage
+      width="column"
       title={premio.name}
       actions={
         <LinkButton href="/painel/fidelidade" variant="ghost">
@@ -45,7 +46,7 @@ export default async function PremioPage({
         </LinkButton>
       }
     >
-      <div className="af-profile af-profile--narrow">
+      <div className="af-profile">
         <Card as="section" aria-labelledby="premio-imagem" className="af-profile">
           <h2 id="premio-imagem" className="af-section__title">
             Imagem

@@ -466,10 +466,6 @@
   }
 
   @media (hover: hover) and (min-width: 60rem) {
-    /* Tudo cabe: as duas setas desligadas só ocupam lugar. */
-    .af-cl-casc .af-cl-carousel__arrows:has(.af-cl-carousel__arrow:first-child:disabled):has(.af-cl-carousel__arrow:last-child:disabled) {
-      display: none;
-    }
     /* As setas ficam embaixo do carrossel, à direita (a regra do bloco do Início as põe na linha do título). */
     .af-cl-casc .af-cl-carousel__arrows {
       position: static;
@@ -477,15 +473,27 @@
     }
   }
   @media (min-width: 60rem) {
-    .af-cl-casc,
-    .af-cl-casc__open {
-      max-width: 48rem;
-    }
     .af-cl-casc .af-cl-carousel--card .af-cl-carousel__item {
-      width: 15.5rem;
+      width: auto;
     }
-    .af-cl-casc--solo {
-      max-width: none;
+    /* No Início a cascata tem a largura da tela: o resumo fica à esquerda e o recado e o botão, à direita. */
+    .af-cl-casc:not(.af-cl-casc--solo) .af-cl-form:has(> .af-cl-casc__summary) {
+      grid-template-columns: minmax(0, 1fr) 22rem;
+      grid-auto-rows: max-content;
+      column-gap: 3rem;
+    }
+    .af-cl-casc:not(.af-cl-casc--solo) .af-cl-form:has(> .af-cl-casc__summary) > * {
+      grid-column: 2;
+    }
+    .af-cl-casc:not(.af-cl-casc--solo) .af-cl-form:has(> .af-cl-casc__summary) > .af-cl-casc__summary {
+      grid-column: 1;
+      grid-row: 1 / span 4;
+    }
+    /* A comemoração é leitura curta: coluna no meio. */
+    .af-cl-casc__done {
+      width: 100%;
+      max-width: 40rem;
+      margin-inline: auto;
     }
   }
 

@@ -6,7 +6,6 @@
   .af-onb {
     display: grid;
     gap: 1rem;
-    max-width: 62rem;
     min-width: 0;
   }
 

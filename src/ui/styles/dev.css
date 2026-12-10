@@ -77,6 +77,21 @@
   .af-shell--dev .af-tiles--wide {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
   }
+  /* Computador: seis números em 3 + 3 e sete em 4 + 3, para a última linha também encher. */
+  @media (min-width: 75rem) {
+    .af-shell--dev .af-tiles:has(> :nth-child(6):last-child) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .af-shell--dev .af-tiles:has(> :nth-child(7):last-child) {
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+    }
+    .af-shell--dev .af-tiles:has(> :nth-child(7):last-child) > * {
+      grid-column: span 3;
+    }
+    .af-shell--dev .af-tiles:has(> :nth-child(7):last-child) > :nth-child(n + 5) {
+      grid-column: span 4;
+    }
+  }
   .af-shell--dev .af-statnum--md .af-statnum__value,
   .af-shell--dev .af-statnum--lg .af-statnum__value {
     font-size: 1.75rem;

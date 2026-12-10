@@ -24,14 +24,14 @@ export default async function CarrinhoPage({ params }: Props) {
   const voltar = { href: `/${slug}/loja`, label: 'Loja' }
   if (!(await modulosDaLoja(visit)).store) {
     return (
-      <ClientePagina title="Carrinho" back={voltar}>
+      <ClientePagina width="column" title="Carrinho" back={voltar}>
         <ModuloDesligado slug={slug} what="Loja" />
       </ClientePagina>
     )
   }
   const resumo = await resumirCarrinho(visit.ctx, await readCart(visit.customerId))
   return (
-    <ClientePagina title="Carrinho" back={voltar}>
+    <ClientePagina width="column" title="Carrinho" back={voltar}>
       {resumo.itens.length === 0 ? (
         <div className="af-cl-state af-cl-state--inline">
           <span className="af-cl-state__art">

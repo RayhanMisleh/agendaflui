@@ -25,7 +25,7 @@ export default async function FinalizarPage({ params }: Props) {
   const voltar = { href: `/${slug}/loja/carrinho`, label: 'Carrinho' }
   if (!(await modulosDaLoja(visit)).store) {
     return (
-      <ClientePagina title="Finalizar" back={voltar}>
+      <ClientePagina width="column" title="Finalizar" back={voltar}>
         <ModuloDesligado slug={slug} what="Loja" />
       </ClientePagina>
     )
@@ -36,7 +36,7 @@ export default async function FinalizarPage({ params }: Props) {
   if (!resumo.podeContinuar) redirect(`/${slug}/loja/carrinho`)
   const [options, enderecos] = await Promise.all([getStoreOptions(visit.ctx), listAddresses(visit.ctx)])
   return (
-    <ClientePagina title="Finalizar" back={voltar}>
+    <ClientePagina width="column" title="Finalizar" back={voltar}>
       <FinalizarForm
         slug={slug}
         options={options}

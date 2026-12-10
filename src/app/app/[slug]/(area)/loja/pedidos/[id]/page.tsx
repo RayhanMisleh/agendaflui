@@ -35,7 +35,7 @@ export default async function PedidoPage({ params, searchParams }: Props) {
   const voltar = { href: `/${slug}/loja/pedidos`, label: 'Meus pedidos' }
   if (!(await modulosDaLoja(visit)).store) {
     return (
-      <ClientePagina title="Pedido" back={voltar}>
+      <ClientePagina width="column" title="Pedido" back={voltar}>
         <ModuloDesligado slug={slug} what="Loja" />
       </ClientePagina>
     )
@@ -54,7 +54,7 @@ export default async function PedidoPage({ params, searchParams }: Props) {
   const semPagamento = q['pagamento'] === 'indisponivel' && aguardando
   const pagamentoFalhou = q['pagamento'] === 'falhou' && aguardando
   return (
-    <ClientePagina title={`Pedido ${pedido.number}`} back={voltar}>
+    <ClientePagina width="column" title={`Pedido ${pedido.number}`} back={voltar}>
       <div className="af-cl-order-page">
         <div className="af-cl-order-page__status">
           <OrderStatusBadge status={pedido.status} fulfillmentStatus={pedido.fulfillmentStatus} deliveryMethod={pedido.deliveryMethod} />

@@ -98,7 +98,7 @@ export default async function ComecarPage({ searchParams }: { searchParams: Prom
   }
 
   return (
-    <ShellPage title="Começar">
+    <ShellPage width="medium" title="Começar">
       <div className="af-onb">
         <Card as="section" aria-labelledby="onb-progresso" className="af-onb__top">
           <div className="af-onb__top-head">

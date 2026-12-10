@@ -75,6 +75,8 @@ export function ClienteShell(p: {
  */
 export function ClientePagina(p: {
   title: string
+  /** `column`: coluna estreita no meio da tela (formulário, lista, quiz, Mais). Sem ele, a largura cheia da área (72 rem). */
+  width?: 'column' | undefined
   hideTitle?: boolean
   back?: { href: string; label: string }
   actions?: ReactNode
@@ -84,7 +86,7 @@ export function ClientePagina(p: {
 }) {
   return (
     <PageTransition>
-      <div className="af-cl-inner">
+      <div className={cx('af-cl-inner', p.width && `af-cl-inner--${p.width}`)}>
         {p.back ? (
           <div className="af-cl-topline">
             <Link href={p.back.href} className="af-cl-back">

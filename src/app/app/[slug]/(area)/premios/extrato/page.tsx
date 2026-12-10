@@ -26,7 +26,7 @@ export default async function ExtratoPage({ params, searchParams }: Props) {
   const voltar = { href: `/${slug}/premios`, label: 'Prêmios' }
   if (!(await modulosDaLoja(visit)).loyalty) {
     return (
-      <ClientePagina title="Extrato" back={voltar}>
+      <ClientePagina width="column" title="Extrato" back={voltar}>
         <ModuloDesligado slug={slug} what="Prêmios" />
       </ClientePagina>
     )
@@ -41,7 +41,7 @@ export default async function ExtratoPage({ params, searchParams }: Props) {
     pagina = await listLoyaltyEntries(visit.ctx, visit.customerId)
   }
   return (
-    <ClientePagina title="Extrato" back={voltar}>
+    <ClientePagina width="column" title="Extrato" back={voltar}>
       {pagina.items.length === 0 ? (
         <p className="af-cl-muted">Ainda não há movimento de pontos. Os pontos entram quando você conclui um atendimento.</p>
       ) : (

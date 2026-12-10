@@ -13,7 +13,6 @@
     flex-direction: column;
     gap: 1.25rem;
     min-width: 0;
-    max-width: 40rem;
     min-height: calc(100dvh - 9rem);
   }
   .af-cl-quiz__top {
@@ -272,6 +271,158 @@
     margin: 0 0 0.5rem;
     max-width: 22rem;
   }
+  /*
+   * Computador: o quiz é um cartão no meio da tela (nas duas direções), com a barra de progresso, a pergunta e os botões
+   * dentro dele. A altura mínima é a mesma em todos os passos, para o cartão não pular de um para o outro.
+   */
+  @media (min-width: 60rem) {
+    .af-cl-main:has(.af-cl-quiz),
+    .af-cl-main:has(.af-cl-quiz) .af-cl-inner {
+      display: flex;
+      flex-direction: column;
+    }
+    .af-cl-main:has(.af-cl-quiz) {
+      padding-block: 1.5rem;
+    }
+    .af-cl-main:has(.af-cl-quiz) .af-cl-inner,
+    .af-cl-main:has(.af-cl-quiz) .af-cl-body {
+      flex: 1 1 auto;
+    }
+    .af-cl-main:has(.af-cl-quiz) .af-cl-body {
+      align-content: center;
+    }
+    .af-cl-main:has(.af-cl-quiz) .af-cl-made {
+      margin-top: 1rem;
+    }
+    .af-cl-quiz {
+      box-sizing: border-box;
+      min-height: 38rem;
+      padding: 1.75rem 2.5rem 2.25rem;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-block);
+      background-color: var(--surface);
+    }
+    .af-cl-quiz__back:hover {
+      background-color: var(--brand-tint);
+    }
+    /* A pergunta fica no meio do espaço entre o progresso e os botões. */
+    .af-cl-quiz > .af-cl-stage {
+      display: grid;
+      flex: 1 1 auto;
+      align-content: center;
+    }
+    .af-cl-quiz__question {
+      gap: 1.5rem;
+    }
+    .af-cl-quiz__title,
+    .af-cl-quiz__hint {
+      text-align: center;
+    }
+    .af-cl-quiz__hint {
+      margin-top: -1.125rem;
+    }
+    .af-cl-quiz__error {
+      justify-content: center;
+    }
+    .af-cl-quiz__bignput {
+      min-height: 4rem;
+      text-align: center;
+    }
+    .af-cl-quiz__question > .af-field__label {
+      margin-bottom: -1rem;
+    }
+    .af-cl-quiz__grid {
+      gap: 1rem;
+    }
+    .af-cl-quiz__grid--duo .af-cl-quiz__choice {
+      min-height: 14rem;
+      gap: 1rem;
+      font-size: var(--text-body-lg);
+    }
+    .af-cl-quiz__grid--duo .af-cl-choice__media svg {
+      width: 6rem;
+      height: 6rem;
+    }
+    .af-cl-quiz__grid--duo .af-cl-choice__body {
+      flex: none;
+    }
+    .af-cl-quiz__question .af-cl-choices {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1rem;
+    }
+    .af-cl-quiz__question .af-cl-choices .af-cl-choice {
+      justify-content: center;
+      min-height: 7rem;
+      text-align: center;
+    }
+    .af-cl-quiz__question .af-cl-choices .af-cl-choice__check {
+      position: absolute;
+      top: 0.5rem;
+      right: 0.5rem;
+    }
+    .af-cl-quiz__chips {
+      justify-content: center;
+      gap: 0.75rem;
+    }
+    .af-cl-quiz__chips .af-cl-chip {
+      justify-content: center;
+      min-width: 3.5rem;
+      min-height: 3rem;
+    }
+    /* Raças em duas colunas; a linha entre elas é o fundo da lista que aparece no vão. */
+    .af-cl-quiz__breeds {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1px;
+      background-color: var(--line);
+    }
+    .af-cl-quiz__breed {
+      background-color: var(--surface);
+    }
+    .af-cl-quiz__breed + .af-cl-quiz__breed {
+      border-top: 0;
+    }
+    .af-cl-quiz__breed:last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+    }
+    .af-cl-quiz__avatar {
+      width: 10rem;
+      height: 10rem;
+    }
+    .af-cl-quiz__avatar > svg {
+      width: 5.5rem;
+      height: 5.5rem;
+    }
+    .af-cl-quiz__row {
+      min-height: 2.75rem;
+      padding: 0;
+    }
+    .af-cl-quiz__final {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .af-cl-quiz__foot {
+      position: static;
+      padding: 0.5rem 0 0;
+      background: none;
+      box-shadow: none;
+    }
+    /* Boas-vindas: o bloco colorido já é o cartão. */
+    .af-cl-quiz--welcome {
+      min-height: 0;
+      padding: 0;
+      border: 0;
+      background: none;
+    }
+    .af-cl-quiz__welcome {
+      justify-items: center;
+      gap: 1rem;
+      padding: 5rem 3rem;
+      text-align: center;
+    }
+    .af-cl-quiz__welcome-text {
+      margin-bottom: 1rem;
+      font-size: var(--text-body-lg);
+    }
+  }
   @media (prefers-reduced-motion: no-preference) {
     .af-cl-quiz__back,
     .af-cl-quiz__breed {
@@ -328,7 +479,6 @@
     display: grid;
     gap: 1.25rem;
     min-width: 0;
-    max-width: 40rem;
   }
   .af-cl-pet__name {
     margin: 0;
@@ -588,11 +738,6 @@
   }
 
   /* ---- Mais ---- */
-  /* Coluna estreita e centralizada: no computador o menu não se estica pela tela inteira. */
-  .af-cl-inner:has(.af-cl-me) {
-    max-width: 36rem;
-    margin-inline: auto;
-  }
   .af-cl-me {
     --up-edge: var(--ground);
     padding-block: 0.25rem 0.5rem;

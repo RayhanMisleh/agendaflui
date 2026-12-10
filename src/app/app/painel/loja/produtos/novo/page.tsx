@@ -14,6 +14,7 @@ export default async function NovoProdutoPage() {
   const categorias = await listCategories(ctx)
   return (
     <ShellPage
+      width="column"
       title="Novo produto"
       actions={
         <LinkButton href="/painel/loja?aba=produtos" variant="ghost">
@@ -21,7 +22,7 @@ export default async function NovoProdutoPage() {
         </LinkButton>
       }
     >
-      <Card as="section" aria-labelledby="produto-novo" className="af-profile af-profile--narrow">
+      <Card as="section" aria-labelledby="produto-novo" className="af-profile">
         <h2 id="produto-novo" className="af-section__title">
           Dados do produto
         </h2>

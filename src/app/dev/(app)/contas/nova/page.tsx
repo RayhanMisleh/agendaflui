@@ -14,7 +14,7 @@ export default async function NovaContaPage() {
   const admin = await requirePlatformAdmin()
   const planos = await listPlans(admin, { activeOnly: true })
   return (
-    <ShellPage title="Nova conta">
+    <ShellPage width="medium" title="Nova conta">
       <Wizard initial={{ ok: false, message: null, fields: {}, values: EMPTY_VALUES }} grades={SLOT_STEPS} limites={RULE_LIMITS} planos={planos} hoje={todayIn(PLATFORM_TIME_ZONE)} />
     </ShellPage>
   )

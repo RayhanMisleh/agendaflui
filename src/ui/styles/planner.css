@@ -778,6 +778,26 @@
       grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
     }
   }
+  /* Computador: quatro dias em cima e três embaixo, enchendo as duas linhas; com mais largura, a semana numa linha só. */
+  @media (min-width: 64rem) {
+    .af-week {
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+    }
+    .af-week > * {
+      grid-column: span 3;
+    }
+    .af-week > :nth-child(n + 5) {
+      grid-column: span 4;
+    }
+  }
+  @media (min-width: 90rem) {
+    .af-week {
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+    }
+    .af-week > :nth-child(n) {
+      grid-column: auto;
+    }
+  }
   .af-week__day {
     position: relative;
     display: grid;

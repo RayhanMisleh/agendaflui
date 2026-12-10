@@ -18,6 +18,12 @@
     border-bottom: 1px solid var(--line);
     background-color: var(--surface);
   }
+  /* Computador: a marca fica nas mesmas bordas da barra da área do cliente (72 rem). */
+  @media (min-width: 60rem) {
+    .af-account__top {
+      padding-inline: max(2rem, calc((100% - 72rem) / 2));
+    }
+  }
   .af-account__back {
     display: inline-flex;
     align-items: center;

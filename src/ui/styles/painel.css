@@ -204,7 +204,8 @@
     }
     .af-home__lower {
       display: grid;
-      grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+      /* As mesmas colunas da linha de cima: o vão fica alinhado. */
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
       gap: 1rem;
       align-items: start;
     }
@@ -606,9 +607,6 @@
   .af-svcform > :first-child:not(:last-child) {
     padding-bottom: 1.5rem;
     border-bottom: 1px solid var(--line);
-  }
-  .af-profile--narrow {
-    max-width: 40rem;
   }
   .af-checklist {
     display: grid;

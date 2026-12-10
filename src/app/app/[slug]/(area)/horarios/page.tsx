@@ -36,7 +36,7 @@ export default async function HorariosPage({ params, searchParams }: Props) {
     }
   }
   return (
-    <ClientePagina title="Meus horários">
+    <ClientePagina width="column" title="Meus horários">
       {um(sp.cancelado) === '1' ? (
         <p role="status" className="af-cl-notice af-cl-notice--ok">
           Horário cancelado.

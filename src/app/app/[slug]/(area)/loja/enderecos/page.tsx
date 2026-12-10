@@ -20,14 +20,14 @@ export default async function EnderecosPage({ params }: Props) {
   const voltar = { href: `/${slug}/loja/pedidos`, label: 'Meus pedidos' }
   if (!(await modulosDaLoja(visit)).store) {
     return (
-      <ClientePagina title="Endereços" back={voltar}>
+      <ClientePagina width="column" title="Endereços" back={voltar}>
         <ModuloDesligado slug={slug} what="Loja" />
       </ClientePagina>
     )
   }
   const enderecos = await listAddresses(visit.ctx)
   return (
-    <ClientePagina title="Endereços" back={voltar}>
+    <ClientePagina width="column" title="Endereços" back={voltar}>
       <EnderecosLista slug={slug} nomeInicial={visit.person.name} enderecos={enderecos} />
     </ClientePagina>
   )

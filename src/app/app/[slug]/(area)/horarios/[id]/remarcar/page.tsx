@@ -28,7 +28,7 @@ export default async function RemarcarPage({ params }: Props) {
   if (!aberto || !a.change.allowed || a.endsAt.getTime() <= visit.ctx.clock().getTime()) return redirect(`/${slug}/horarios/${id}`)
   const agenda = await agendaDoCliente(visit.person.userId)
   return (
-    <ClientePagina title="Remarcar horário" back={{ href: `/${slug}/horarios/${id}`, label: 'Voltar ao horário' }}>
+    <ClientePagina width="column" title="Remarcar horário" back={{ href: `/${slug}/horarios/${id}`, label: 'Voltar ao horário' }}>
       <AgendarCascata
         slug={slug}
         today={todayIn(visit.ctx.timeZone, visit.ctx.clock())}

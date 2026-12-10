@@ -37,7 +37,7 @@ export default async function PetPage({ params, searchParams }: Props) {
   const agenda = petAgendavel(pet, servesCats)
   const foto = porCodigo(FOTO, um((await searchParams).foto))
   return (
-    <ClientePagina title={pet.name} back={{ href: `/${slug}/pets`, label: 'Meus pets' }}>
+    <ClientePagina width="column" title={pet.name} back={{ href: `/${slug}/pets`, label: 'Meus pets' }}>
       <div className="af-cl-pet">
         {pet.archived ? (
           <PetCard pet={pet} />

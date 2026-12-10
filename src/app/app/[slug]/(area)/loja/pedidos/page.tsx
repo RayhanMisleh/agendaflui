@@ -24,7 +24,7 @@ export default async function PedidosPage({ params, searchParams }: Props) {
   const voltar = { href: `/${slug}/loja`, label: 'Loja' }
   if (!(await modulosDaLoja(visit)).store) {
     return (
-      <ClientePagina title="Meus pedidos" back={voltar}>
+      <ClientePagina width="column" title="Meus pedidos" back={voltar}>
         <ModuloDesligado slug={slug} what="Loja" />
       </ClientePagina>
     )
@@ -42,6 +42,7 @@ export default async function PedidosPage({ params, searchParams }: Props) {
   }
   return (
     <ClientePagina
+      width="column"
       title="Meus pedidos"
       back={voltar}
       actions={

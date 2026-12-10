@@ -169,7 +169,7 @@ export default async function ConfiguracoesPage({ searchParams }: { searchParams
   }
 
   return (
-    <ShellPage title={titulo}>
+    <ShellPage width="medium" title={titulo}>
       <div className="af-settings">
         {secoes.length > 1 ? <NavTabs label="Seções das configurações" items={secoes.map((s) => ({ id: s.id, label: s.label, href: `/painel/configuracoes?secao=${s.id}`, active: secao === s.id }))} /> : null}
         {corpo}

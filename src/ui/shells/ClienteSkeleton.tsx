@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { cx } from '../components/cx'
 
 export type ClienteSkeletonVariant = 'inicio' | 'lista' | 'detalhe' | 'fluxo' | 'grade' | 'perfil' | 'vitrine'
 
@@ -113,11 +114,11 @@ function Corpo({ variant }: { variant: ClienteSkeletonVariant }) {
 /**
  * Esqueleto do MIOLO de uma tela da área do cliente: só o cabeçalho e o conteúdo, com blocos que pulsam. A moldura (barra do
  * topo e navegação) é do layout e fica de pé enquanto isto aparece: nada aqui desenha menu. Cada `loading.tsx` escolhe a
- * forma da sua tela. Sem `PageTransition`: o esqueleto não anima, a página real é que entra.
+ * forma da sua tela e a mesma `width` da página. Sem `PageTransition`: o esqueleto não anima, a página real é que entra.
  */
-export function ClienteSkeleton({ variant }: { variant: ClienteSkeletonVariant }) {
+export function ClienteSkeleton({ variant, width }: { variant: ClienteSkeletonVariant; width?: 'column' | undefined }) {
   return (
-    <div role="status" className="af-cl-inner af-cl-skel__body">
+    <div role="status" className={cx('af-cl-inner', width && `af-cl-inner--${width}`, 'af-cl-skel__body')}>
       <span className="af-sr">Carregando…</span>
       <Bloco w="12rem" h="2rem" />
       <Corpo variant={variant} />

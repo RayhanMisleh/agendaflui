@@ -16,6 +16,7 @@ export default async function GooglePage() {
   const v = await getGoogleSettings(admin)
   return (
     <ShellPage
+      width="medium"
       title="Configurações"
       actions={
         <LinkButton href="/configuracoes" variant="ghost">

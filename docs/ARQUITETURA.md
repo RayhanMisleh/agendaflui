@@ -67,6 +67,14 @@ proxy do servidor precisa preservar o `Host`; as rotas POST do painel dev confer
   de vez por toque, rolagem ou teclado).
 - Cada página desenha só o miolo: `ShellPage` (painel e dev), `AccountPage` (conta) ou `ClientePagina` (área do cliente), que envolvem o
   conteúdo em `PageTransition` (`ViewTransition` do React). O `loading.tsx` de cada rota é só o esqueleto do miolo.
+- Largura: uma por tipo de tela, sempre no meio da área disponível (ao lado da barra lateral, quando há), com o título e o conteúdo
+  nas mesmas bordas. Quem decide é a moldura, pela `width` da página; o `loading.tsx` da tela repete a mesma. `ShellPage`: sem `width`,
+  1200 px (listas, números, agenda, fichas largas); `medium`, 60 rem (Começar, configurações, ficha do profissional, nova conta);
+  `column`, 44 rem (formulário de uma coisa só e detalhe de pedido). `ClientePagina`: sem `width`, 72 rem (Início, Loja, produto,
+  Prêmios, Meus pets com três ou mais); `column`, 40 rem (quiz, pet, horários, pedidos, carrinho, formulários, Mais). `AccountPage` é
+  sempre coluna (40 rem). Nenhuma tela põe largura máxima própria no seu bloco principal.
+- Quiz do pet: no computador (a partir de 60 rem) é um cartão no meio da tela nas duas direções, com altura mínima igual em todos os
+  passos; no celular ocupa a tela, com os botões presos na base.
 - Ritmo do painel dev (`src/ui/styles/dev.css`, escopo `.af-shell--dev`): o miolo empilha os blocos com 1,5 rem; cartão tem 1 rem de
   respiro no celular e 1,5 rem a partir de 48 rem, com 1 rem entre título, ajuda e conteúdo. A página só põe um bloco depois do outro:
   nenhuma tela cria margem própria. Título de cartão é `af-section__title` (h3), subtítulo `af-subtitle`; campos vão em

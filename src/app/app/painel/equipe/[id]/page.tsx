@@ -76,6 +76,7 @@ export default async function FichaPage({
 
   return (
     <ShellPage
+      width="medium"
       title={p.name}
       actions={
         ficha.fullAccess ? (

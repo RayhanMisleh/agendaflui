@@ -142,6 +142,7 @@
     display: grid;
     gap: 1.25rem;
     max-width: 44rem;
+    margin-inline: auto;
   }
   .af-done__head {
     display: flex;

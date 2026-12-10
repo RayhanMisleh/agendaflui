@@ -47,6 +47,7 @@ export default async function MaisPage({ params, searchParams }: Props) {
   const itens = maisItems(slug, { lojas: conta.stores.length >= 2, equipe: visit.isStaff })
   return (
     <ClientePagina
+      width="column"
       title="Mais"
       rodape={
         <p className="af-cl-legal">

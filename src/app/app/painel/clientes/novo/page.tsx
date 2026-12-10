@@ -14,6 +14,7 @@ export default async function NovoClientePage() {
   const terms = TERMS
   return (
     <ShellPage
+      width="column"
       title={`Adicionar ${terms.customerSingular.toLowerCase()}`}
       actions={
         <LinkButton href="/painel/clientes" variant="ghost">
@@ -21,7 +22,7 @@ export default async function NovoClientePage() {
         </LinkButton>
       }
     >
-      <Card as="section" aria-label="Dados do cadastro" className="af-profile af-profile--narrow">
+      <Card as="section" aria-label="Dados do cadastro" className="af-profile">
         <ClienteForm cliente={null} clube={painel.modules.loyalty ? TERMS.club : null} singular={terms.customerSingular} />
       </Card>
     </ShellPage>

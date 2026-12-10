@@ -16,6 +16,7 @@ export default async function NovoPremioPage() {
   const terms = TERMS
   return (
     <ShellPage
+      width="column"
       title="Novo prêmio"
       actions={
         <LinkButton href="/painel/fidelidade" variant="ghost">
@@ -23,7 +24,7 @@ export default async function NovoPremioPage() {
         </LinkButton>
       }
     >
-      <Card as="section" aria-labelledby="premio-novo" className="af-profile af-profile--narrow">
+      <Card as="section" aria-labelledby="premio-novo" className="af-profile">
         <h2 id="premio-novo" className="af-section__title">
           Dados do prêmio
         </h2>

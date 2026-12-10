@@ -322,6 +322,11 @@
   .af-cl-inner {
     width: 100%;
     max-width: 72rem;
+    margin-inline: auto;
+  }
+  /* Telas de uma coluna (quiz, pet, horários, pedidos, formulários, Mais): título e conteúdo estreitam juntos, no meio. */
+  .af-cl-inner--column {
+    max-width: 40rem;
   }
   .af-cl-topline {
     display: flex;
@@ -424,7 +429,7 @@
     }
   }
 
-  /* Computador: a navegação sobe para a barra do topo e o conteúdo fica à esquerda, em até 72 rem. */
+  /* Computador: a navegação sobe para a barra do topo e o conteúdo fica no meio da tela, em até 72 rem. */
   @media (min-width: 60rem) {
     .af-cl-top {
       justify-content: flex-start;
@@ -467,19 +472,9 @@
     .af-cl-main {
       padding: 2rem 2rem 3rem;
     }
-    /* O conteúdo fica no meio da tela, alinhado com a barra do topo. */
+    /* A barra do topo acompanha as bordas do conteúdo. */
     .af-cl-top {
       padding-inline: max(2rem, calc((100% - 72rem) / 2));
-    }
-    .af-cl-inner {
-      margin-inline: auto;
-    }
-    /* Telas de uma coluna (remarcar, quiz, pet, pedido, endereços): a moldura inteira estreita junto, título incluído. */
-    .af-cl-inner:has(.af-cl-quiz, .af-cl-pet, .af-cl-casc--solo, .af-cl-checkout, .af-cl-addresses, .af-cl-order-page, .af-cl-lines) {
-      max-width: 40rem;
-    }
-    .af-cl-made {
-      text-align: center;
     }
   }
 
@@ -760,12 +755,16 @@
     flex: 1 1 0;
   }
   @media (min-width: 60rem) {
+    /* A capa acompanha as bordas da área do cliente (72 rem), em vez de se esticar pela janela. */
     .af-cl-cover {
       aspect-ratio: auto;
       height: 22rem;
+      width: min(72rem, 100% - 4rem);
+      margin-inline: auto;
+      border-radius: var(--radius-block);
     }
     .af-cl-public {
-      padding-bottom: 3rem;
+      padding-block: 1.5rem 3rem;
     }
     .af-cl-public__actions {
       position: static;
@@ -1123,15 +1122,19 @@
       padding-inline: 0;
       scroll-padding-inline: 0;
     }
-    /* No computador cabem dois banners lado a lado; um só ocupa até 48 rem. */
+    /* No computador cabem dois banners lado a lado; um só ocupa até 48 rem, no meio. */
     .af-cl-carousel--banner .af-cl-carousel__item {
       flex-basis: calc(50% - 0.375rem);
     }
     .af-cl-carousel--banner .af-cl-carousel__item:only-child {
       flex-basis: min(100%, 48rem);
+      margin-inline: auto;
     }
+    /* Quatro cartões enchem a linha; com menos, crescem até um terço dela. */
     .af-cl-carousel--card .af-cl-carousel__item {
-      width: 13rem;
+      flex: 1 0 calc((100% - 2.25rem) / 4);
+      width: auto;
+      max-width: calc((100% - 1.5rem) / 3);
     }
   }
   /* Setas: só com mouse e tela larga. Nos banners, na linha dos pontos, à direita; no bloco com título, sobem para a linha do
@@ -1150,6 +1153,10 @@
       position: absolute;
       top: -3.25rem;
       right: 7rem;
+    }
+    /* Tudo cabe: as duas setas desligadas só ocupam lugar. */
+    .af-cl-carousel .af-cl-carousel__arrows:has(.af-cl-carousel__arrow:first-child:disabled):has(.af-cl-carousel__arrow:last-child:disabled) {
+      display: none;
     }
   }
 
@@ -1422,10 +1429,31 @@
     .af-cl-home {
       gap: 2.25rem;
     }
-    /* A mesma largura do Agendar (cascata e comemoração, em cliente-agendar.css): as bordas direitas ficam alinhadas. */
-    .af-cl-next,
+    /* O próximo horário ocupa a linha toda: o resumo à esquerda e as ações à direita. */
+    .af-cl-next {
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 1rem 2rem;
+      align-items: center;
+      padding: 1.25rem 1.5rem;
+    }
+    .af-cl-next__head {
+      grid-column: 1 / -1;
+    }
+    .af-cl-next__main {
+      gap: 1.25rem;
+    }
+    .af-cl-next__when {
+      min-width: 7rem;
+    }
+    .af-cl-next__actions {
+      min-width: 12rem;
+      flex-direction: column;
+    }
+    .af-cl-next__actions > .af-button {
+      flex: none;
+    }
     .af-cl-again {
-      max-width: 48rem;
+      padding: 1rem 1.5rem;
     }
   }
   @media (prefers-reduced-motion: no-preference) {
@@ -1509,6 +1537,15 @@
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+  /* Computador: quatro por linha, ou três quando é o número que enche a última linha. */
+  @media (min-width: 60rem) {
+    .af-cl-prizes {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .af-cl-prizes:has(> :is(:nth-child(3), :nth-child(5), :nth-child(6), :nth-child(9)):last-child) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
   }
   .af-cl-prize {
     display: flex;
@@ -1654,6 +1691,17 @@
     color: var(--ink-muted);
     font-size: var(--text-small);
     font-variant-numeric: tabular-nums;
+  }
+
+  /* Computador: o ranking comprido se parte em duas colunas, em vez de esticar a linha pela tela. */
+  @media (min-width: 60rem) {
+    .af-cl-ranking__list:has(> :nth-child(6)) {
+      columns: 2;
+      column-gap: 2.5rem;
+    }
+    .af-cl-ranking__row {
+      break-inside: avoid;
+    }
   }
 
   .af-cl-ledger__row {
@@ -2297,9 +2345,6 @@
 
 /* ---- Loja: finalizar, endereços, pedidos ---- */
 @layer components {
-  .af-cl-checkout {
-    max-width: 40rem;
-  }
   /* "Ir para o pagamento" ocupa a largura toda, como o "Continuar" do carrinho. */
   .af-cl-checkout .af-cl-form__foot > .af-button {
     flex: 1 1 100%;
@@ -2393,7 +2438,6 @@
   .af-cl-addresses {
     display: grid;
     gap: 1rem;
-    max-width: 40rem;
   }
 
   .af-cl-orders {
@@ -2443,7 +2487,6 @@
   .af-cl-order-page {
     display: grid;
     gap: 1.25rem;
-    max-width: 40rem;
   }
   .af-cl-order-page__status {
     display: flex;

@@ -12,6 +12,7 @@ export default async function NovoBannerPage() {
   await requirePainelModule(ctx, 'banners')
   return (
     <ShellPage
+      width="column"
       title="Novo banner"
       actions={
         <LinkButton href="/painel/banners" variant="ghost">
@@ -19,7 +20,7 @@ export default async function NovoBannerPage() {
         </LinkButton>
       }
     >
-      <Card as="section" aria-labelledby="banner-novo" className="af-profile af-profile--narrow">
+      <Card as="section" aria-labelledby="banner-novo" className="af-profile">
         <h2 id="banner-novo" className="af-section__title">
           Dados do banner
         </h2>

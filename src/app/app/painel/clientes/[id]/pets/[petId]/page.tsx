@@ -56,6 +56,7 @@ export default async function PetPage({
 
   return (
     <ShellPage
+      width="column"
       title={pet.name}
       actions={
         <LinkButton href={`/painel/clientes/${cliente.id}`} variant="ghost">
@@ -63,7 +64,7 @@ export default async function PetPage({
         </LinkButton>
       }
     >
-      <div className="af-profile af-profile--narrow">
+      <div className="af-profile">
         {novo ? (
           <p role="status" className="af-wizard__note">
             Pet adicionado. Quer pôr uma foto?

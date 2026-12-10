@@ -27,13 +27,13 @@ export default async function NovoPetPage({ params }: { params: Promise<{ id: st
     </LinkButton>
   )
   return (
-    <ShellPage title="Novo pet" actions={voltar}>
+    <ShellPage width="column" title="Novo pet" actions={voltar}>
       {cliente.archived ? (
         <Card as="section" aria-label="Cliente arquivado">
           <EmptyState title="Este cliente está arquivado" description="Restaure o cadastro antes de adicionar pets." action={voltar} />
         </Card>
       ) : (
-        <Card as="section" aria-label="Dados do pet" className="af-profile af-profile--narrow">
+        <Card as="section" aria-label="Dados do pet" className="af-profile">
           <PetForm customerId={cliente.id} pet={null} servesCats={painel.niche.servesCats} />
         </Card>
       )}

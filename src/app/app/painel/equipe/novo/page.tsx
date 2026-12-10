@@ -14,6 +14,7 @@ export default async function NovoProfissionalPage() {
   const terms = TERMS
   return (
     <ShellPage
+      width="column"
       title={`Adicionar ${terms.professionalSingular.toLowerCase()}`}
       actions={
         <LinkButton href="/painel/equipe" variant="ghost">
@@ -21,7 +22,7 @@ export default async function NovoProfissionalPage() {
         </LinkButton>
       }
     >
-      <Card as="section" aria-label="Cadastro" className="af-profile af-profile--narrow">
+      <Card as="section" aria-label="Cadastro" className="af-profile">
         <NovoProfissionalForm singular={terms.professionalSingular} />
       </Card>
     </ShellPage>

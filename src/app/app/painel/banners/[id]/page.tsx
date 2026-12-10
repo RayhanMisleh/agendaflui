@@ -34,6 +34,7 @@ export default async function BannerPage({
   const aviso = porCodigo(MENSAGENS_DE_IMAGEM, um(q.imagem))
   return (
     <ShellPage
+      width="column"
       title={banner.title}
       actions={
         <LinkButton href="/painel/banners" variant="ghost">
@@ -41,7 +42,7 @@ export default async function BannerPage({
         </LinkButton>
       }
     >
-      <div className="af-profile af-profile--narrow">
+      <div className="af-profile">
         <Card as="section" aria-labelledby="banner-imagem" className="af-profile">
           <h2 id="banner-imagem" className="af-section__title">
             Imagem

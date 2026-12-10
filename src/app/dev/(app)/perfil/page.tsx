@@ -19,7 +19,7 @@ export default async function PerfilPage() {
     throw err
   }
   return (
-    <ShellPage title="Meu perfil">
+    <ShellPage width="medium" title="Meu perfil">
       <ProfileForms nome={eu.name} email={eu.email} salvar={salvarPerfil} trocar={trocarSenha} />
     </ShellPage>
   )

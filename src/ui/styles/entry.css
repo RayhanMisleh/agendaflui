@@ -168,6 +168,12 @@
     margin-top: 0.0625rem;
     color: var(--danger);
   }
+  /* Link discreto no fim do cartão ("Voltar para a entrada"): no eixo do botão. */
+  .af-entry__card a.af-button--ghost {
+    display: flex;
+    width: fit-content;
+    margin-inline: auto;
+  }
   .af-entry__foot {
     margin: 0;
     color: var(--ink-muted);
