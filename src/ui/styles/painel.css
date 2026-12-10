@@ -292,6 +292,12 @@
     font-weight: 400;
     line-height: var(--text-small-lh);
   }
+  /* Texto curto de uma linha (como "de R$ 189,90"): a coluna acompanha a largura dele, sem corte. */
+  .af-service__desc--line {
+    display: block;
+    overflow: visible;
+    white-space: nowrap;
+  }
 
   /* Escolha de ícone */
   .af-iconpick {
