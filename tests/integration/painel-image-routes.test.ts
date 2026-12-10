@@ -3,14 +3,16 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { prisma } from '@/server/db/client'
 import { createBanner } from '@/server/domain/banners/banners'
 import { createPrize } from '@/server/domain/loyalty/prizes'
+import { archiveService } from '@/server/domain/catalog/services'
 import { resetDb } from '../setup/db'
-import { ctxWithRole, makeBusiness } from '../setup/factories'
+import { ctxWithRole, makeBusiness, makeService } from '../setup/factories'
 
 const guards = vi.hoisted(() => ({ requireTenant: vi.fn() }))
 vi.mock('@/server/auth/guards', () => guards)
 
 import * as rotaBanner from '@/app/app/painel/banners/[id]/imagem/route'
 import * as rotaPremio from '@/app/app/painel/fidelidade/premios/[id]/imagem/route'
+import * as rotaServico from '@/app/app/painel/servicos/[id]/imagem/route'
 
 const OK = { host: 'app.localhost:3000', origin: 'http://app.localhost:3000' }
 const png = async (w = 800, h = 450) => new File([new Uint8Array(await sharp({ create: { width: w, height: h, channels: 3, background: '#0e4f5c' } }).png().toBuffer())], 'i.png', { type: 'image/png' })
@@ -97,6 +99,39 @@ describe.each(alvos)('envio de imagem do $nome', ({ rota, base, volta, id, colun
     await prisma.businessModules.update({ where: { businessId }, data: { banners: false, loyalty: false } })
     const r = await rota.POST(...pedido(base, id(), { file: await png() }))
     expect(r.headers.get('location')).toBe(volta(id(), 'refused'))
+    expect(await prisma.upload.count()).toBe(0)
+  })
+})
+
+describe('envio da foto do serviço', () => {
+  test('envia, troca (apaga a antiga) e remove, voltando à lista com o código', async () => {
+    const servico = await makeService(businessId)
+    const coluna = async () => (await prisma.service.findUniqueOrThrow({ where: { id: servico.id } })).imageUploadId
+    const volta = (c: string) => `/painel/servicos?imagem=${c}`
+    expect(Object.keys(rotaServico)).toEqual(['POST'])
+    const r = await rotaServico.POST(...pedido('/servicos', servico.id, { file: await png() }))
+    expect([r.status, r.headers.get('location')]).toEqual([303, volta('ok')])
+    const primeira = await coluna()
+    expect(primeira).not.toBeNull()
+    await rotaServico.POST(...pedido('/servicos', servico.id, { file: await png(640, 480) }))
+    expect(await prisma.upload.findUnique({ where: { id: primeira as string } })).toBeNull()
+    expect((await rotaServico.POST(...pedido('/servicos', servico.id, { intent: 'remove' }))).headers.get('location')).toBe(volta('ok'))
+    expect(await coluna()).toBeNull()
+    expect(await prisma.upload.count({ where: { businessId } })).toBe(0)
+  })
+
+  test('profissional, serviço arquivado e serviço de outra conta são recusados sem gravar', async () => {
+    const servico = await makeService(businessId)
+    const volta = (c: string) => `/painel/servicos?imagem=${c}`
+    guards.requireTenant.mockResolvedValue(await ctxWithRole({ id: businessId }, 'PROFESSIONAL'))
+    expect((await rotaServico.POST(...pedido('/servicos', servico.id, { file: await png() }))).headers.get('location')).toBe(volta('refused'))
+    const dono = await ctxWithRole({ id: businessId }, 'OWNER')
+    guards.requireTenant.mockResolvedValue(dono)
+    await archiveService(dono, servico.id)
+    expect((await rotaServico.POST(...pedido('/servicos', servico.id, { file: await png() }))).headers.get('location')).toBe(volta('refused'))
+    const outra = await makeBusiness()
+    guards.requireTenant.mockResolvedValue(await ctxWithRole(outra, 'OWNER'))
+    expect((await rotaServico.POST(...pedido('/servicos', servico.id, { file: await png() }))).headers.get('location')).toBe(volta('not_found'))
     expect(await prisma.upload.count()).toBe(0)
   })
 })

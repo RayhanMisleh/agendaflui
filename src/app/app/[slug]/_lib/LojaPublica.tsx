@@ -2,11 +2,17 @@ import { MapPin, MessageCircle, Phone } from 'lucide-react'
 import type { StorePerson } from '@/server/auth/customer-access'
 import type { Storefront } from '@/server/domain/storefront/storefront'
 import { Avatar, Bubbles, LinkButton } from '@/ui/components'
-import { precoDoServico } from '../(area)/_inicio/Servicos'
+import { formatMoney } from '@/ui/format'
 import { ServiceIcon } from '@/ui/service-icon'
 import { FeitoCom } from '@/ui/shells'
 import { LOJA_DESATIVADA } from './mensagens'
 import { UsarMinhaConta } from './UsarMinhaConta'
+
+/** "R$ 50,00" ou "a partir de R$ 50,00" (o preço muda com o porte). */
+export function precoDoServico(from: Storefront['services'][number]['from']): string | null {
+  if (!from) return null
+  return `${from.varies ? 'a partir de ' : ''}${formatMoney(from.cents)}`
+}
 
 export type LojaPublicaVisit =
   | { kind: 'anonymous' }
@@ -93,7 +99,12 @@ export function LojaPublica(p: {
               {s.services.map((v) => (
                 <li key={v.id} className="af-cl-service">
                   <span className="af-cl-service__icon">
-                    <ServiceIcon name={v.icon} size={20} />
+                    {v.imageUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- a foto vem do armazenamento da conta; sem otimização aqui
+                      <img src={v.imageUrl} alt="" className="af-cl-service__photo" />
+                    ) : (
+                      <ServiceIcon name={v.icon} size={20} />
+                    )}
                   </span>
                   <span className="af-cl-service__main">
                     <span className="af-cl-service__name">

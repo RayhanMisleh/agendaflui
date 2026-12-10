@@ -1,17 +1,16 @@
 import { ServiceIcon } from '../service-icon'
 import { Bubbles } from './Bubbles'
-import { cx } from './cx'
 
 /**
- * A "capa" de um serviço (não há foto de serviço): o ícone dele grande, na cor da loja, sobre a água da marca com as bolhas
- * de espuma. Decorativa (o nome do serviço sempre vem ao lado). `size`: `lg` no cartão do Início, `sm` no passo de serviços.
+ * A "capa" de um serviço sem foto: o ícone dele grande, na cor da loja, sobre a água da marca com as bolhas de espuma. Decorativa
+ * (o nome do serviço sempre vem ao lado). Preenche o quadro do pai.
  */
-export function ServiceArt({ icon, size = 'lg' }: { icon: string; size?: 'sm' | 'lg' }) {
+export function ServiceArt({ icon }: { icon: string }) {
   return (
-    <span aria-hidden="true" className={cx('af-cl-svcart', `af-cl-svcart--${size}`)}>
-      {size === 'lg' ? <Bubbles on="brand" count={3} /> : null}
+    <span aria-hidden="true" className="af-cl-svcart">
+      <Bubbles on="brand" count={3} />
       <span className="af-cl-svcart__icon">
-        <ServiceIcon name={icon} size={size === 'lg' ? 40 : 24} />
+        <ServiceIcon name={icon} size={40} />
       </span>
     </span>
   )

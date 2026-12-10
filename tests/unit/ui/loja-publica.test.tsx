@@ -10,8 +10,8 @@ const loja: Storefront = {
   address: 'Rua das Flores, 10, São Paulo - SP',
   phone: { label: '(11) 91234-5678', href: 'tel:+5511912345678', whatsappHref: 'https://wa.me/5511912345678' },
   services: [
-    { id: '1', name: 'Banho', description: 'Banho completo com secagem', icon: 'bath', from: { cents: 5000, varies: true }, durationLabel: '1 h a 1 h 30', clubOnly: false },
-    { id: '2', name: 'Spa', description: null, icon: 'sparkles', from: { cents: 12000, varies: false }, durationLabel: '2 h', clubOnly: true },
+    { id: '1', name: 'Banho', description: 'Banho completo com secagem', icon: 'bath', imageUrl: null, from: { cents: 5000, varies: true }, durationLabel: '1 h a 1 h 30', clubOnly: false },
+    { id: '2', name: 'Spa', description: null, icon: 'sparkles', imageUrl: null, from: { cents: 12000, varies: false }, durationLabel: '2 h', clubOnly: true },
   ],
   modules: { loyalty: false, store: false, banners: false } as Storefront['modules'],
   petNiche: true,

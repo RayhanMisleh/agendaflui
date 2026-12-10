@@ -6,8 +6,9 @@ import { getPainelContext } from '@/server/domain/settings/painel-context'
 import { getSchedulingRules } from '@/server/domain/settings/scheduling-rules'
 import { Card } from '@/ui/components'
 import { formatMoney } from '@/ui/format'
-import { um } from '@/app/_lib/params'
+import { porCodigo, um } from '@/app/_lib/params'
 import { ShellPage } from '@/ui/shells'
+import { MENSAGENS_DE_IMAGEM } from '../_lib/imagem'
 import { ServicosPainel } from './ServicosPainel'
 import type { ServicoLinha } from './ServicosPainel'
 import { TERMS } from '@/shared/terms'
@@ -24,7 +25,9 @@ function linhasDe(prices: { variant: string }[], servesCats: boolean): string {
 
 export default async function ServicosPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const ctx = await requireTenant('manage_catalog')
-  const arquivados = um((await searchParams).situacao) === 'arquivados'
+  const q = await searchParams
+  const arquivados = um(q.situacao) === 'arquivados'
+  const aviso = porCodigo(MENSAGENS_DE_IMAGEM, um(q.imagem))
   const [todos, painel, regras] = await Promise.all([
     listServices(ctx, { includeInactive: true, includeArchived: true }),
     getPainelContext(ctx),
@@ -41,6 +44,7 @@ export default async function ServicosPage({ searchParams }: { searchParams: Pro
       name: s.name,
       description: s.description,
       icon: s.icon,
+      imageUrl: s.imageUrl,
       priceCents: s.priceCents,
       durationMin: s.durationMin,
       pricingMode: s.pricingMode,
@@ -59,13 +63,20 @@ export default async function ServicosPage({ searchParams }: { searchParams: Pro
 
   return (
     <ShellPage title="Serviços">
-      <Card className="af-listpanel" as="section" aria-label="Serviços">
-        <ServicosPainel
-          servicos={servicos}
-          arquivados={arquivados}
-          ctx={{ step: regras.slotStepMin, loyalty: painel.modules.loyalty, pontos: TERMS.pointsPlural, clube: TERMS.club, niche: painel.niche ? { servesCats: painel.niche.servesCats } : null }}
-        />
-      </Card>
+      <div className="af-stack">
+        {aviso ? (
+          <p role={aviso.ok ? 'status' : 'alert'} className={aviso.ok ? 'af-acctform__ok' : 'af-rowerror'}>
+            {aviso.texto}
+          </p>
+        ) : null}
+        <Card className="af-listpanel" as="section" aria-label="Serviços">
+          <ServicosPainel
+            servicos={servicos}
+            arquivados={arquivados}
+            ctx={{ step: regras.slotStepMin, loyalty: painel.modules.loyalty, pontos: TERMS.pointsPlural, clube: TERMS.club, niche: painel.niche ? { servesCats: painel.niche.servesCats } : null }}
+          />
+        </Card>
+      </div>
     </ShellPage>
   )
 }

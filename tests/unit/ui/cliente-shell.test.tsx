@@ -66,8 +66,8 @@ describe('ClienteShell (a moldura do layout)', () => {
     expect(screen.getByRole('link', { name: 'Focinho Feliz' })).toHaveAttribute('href', '/loja-a')
   })
 
-  test('tela de fluxo (agendar, boas-vindas, remarcar): some a navegação da base e o main fica imersivo', () => {
-    ver({ path: '/loja-a/agendar' })
+  test('tela de fluxo (boas-vindas): some a navegação da base e o main fica imersivo', () => {
+    ver({ path: '/loja-a/boas-vindas' })
     expect(screen.getAllByRole('navigation', { name: 'Principal' })).toHaveLength(1)
     expect(screen.getByRole('main')).toHaveClass('af-cl-main--immersive')
   })

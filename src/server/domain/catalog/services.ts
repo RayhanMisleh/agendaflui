@@ -1,13 +1,14 @@
 import type { TenantContext } from '@/server/auth/actor'
-import type { PriceVariant, PricingMode, Prisma, Service, ServicePrice } from '@/server/db/generated/client'
+import type { PriceVariant, PricingMode, Prisma, Service, ServicePrice, Upload } from '@/server/db/generated/client'
 import type { TenantTx } from '@/server/db/tenant'
 import { audit } from '@/server/domain/audit'
-import { definedOnly, isCustomer } from '@/server/domain/input'
+import { definedOnly, fileAuthor, isCustomer } from '@/server/domain/input'
 import { authorize, DomainError, isRecordNotFound, orNotFound, parse, z } from '@/server/domain/errors'
 import type { VariantPriceRow } from '@/server/domain/catalog/pricing'
 import { getNicheSettings } from '@/server/domain/settings/niche-settings'
 import { getSchedulingRules } from '@/server/domain/settings/scheduling-rules'
 import { isVariantVisible, NICHES, type PetOptions } from '@/server/niches'
+import { deleteUploadRecord, ImageError, publicUploadUrl, removeUploadFile, saveImage, uploadUrl } from '@/server/storage/images'
 
 export type ServiceView = {
   id: string
@@ -22,6 +23,8 @@ export type ServiceView = {
   displayOrder: number
   archived: boolean
   pricingMode: PricingMode
+  /** A foto do serviço (nulo: vale a capa com o ícone). No app é o endereço absoluto da API. */
+  imageUrl: string | null
   /** Linhas por variante, na ordem do registro; o cliente só recebe as visíveis a ele. */
   prices: VariantPriceRow[]
 }
@@ -99,15 +102,20 @@ const listOptionsSchema = z.object({
 const idSchema = z.uuid()
 const reorderSchema = z.object({ orderedIds: z.array(z.string()) })
 
-type ServiceRow = Service & { prices: ServicePrice[] }
-const withPrices = { prices: true } as const
+type ServiceRow = Service & { prices: ServicePrice[]; image: Upload | null }
+const withPrices = { prices: true, image: true } as const
 
 function variantOrder(v: PriceVariant): number {
   return NICHES.PET.variants.findIndex((d) => d.key === v)
 }
 
 /** A visão do serviço. Com `options`, só as linhas visíveis entram e as colunas resumem só elas (visão do cliente). */
-export function toServiceView(service: Service, prices: readonly ServicePrice[] = [], options: PetOptions | null = null): ServiceView {
+export function toServiceView(
+  service: Service & { image?: Upload | null },
+  prices: readonly ServicePrice[] = [],
+  options: PetOptions | null = null,
+  channel: TenantContext['channel'] = 'panel',
+): ServiceView {
   const todas = [...prices].sort((a, b) => variantOrder(a.variant) - variantOrder(b.variant))
   const linhas = options === null ? todas : todas.filter((p) => isVariantVisible(p.variant, options))
   const resumo =
@@ -130,6 +138,7 @@ export function toServiceView(service: Service, prices: readonly ServicePrice[] 
     displayOrder: service.displayOrder,
     archived: service.archivedAt !== null,
     pricingMode: service.pricingMode,
+    imageUrl: channel === 'app' ? publicUploadUrl(service.image) : uploadUrl(service.image),
     prices: linhas.map((l) => ({ variant: l.variant, priceCents: l.priceCents, durationMin: l.durationMin })),
   }
 }
@@ -137,7 +146,7 @@ export function toServiceView(service: Service, prices: readonly ServicePrice[] 
 /** Visão para quem pediu: o cliente com linhas escondidas filtradas; a equipe, completa. */
 async function viewsFor(ctx: TenantContext, rows: ServiceRow[]): Promise<ServiceView[]> {
   const options = isCustomer(ctx) && rows.some((r) => r.prices.length > 0) ? (await getNicheSettings(ctx)).options : null
-  return rows.map((r) => toServiceView(r, r.prices, options))
+  return rows.map((r) => toServiceView(r, r.prices, options, ctx.channel))
 }
 
 function notFound(): DomainError {
@@ -257,9 +266,9 @@ async function writeVariantRows(
   }
 }
 
-async function reload(tx: TenantTx, id: string): Promise<ServiceView> {
+async function reload(ctx: TenantContext, tx: TenantTx, id: string): Promise<ServiceView> {
   const row = await tx.service.findUniqueOrThrow({ where: { id }, include: withPrices })
-  return toServiceView(row, row.prices)
+  return toServiceView(row, row.prices, null, ctx.channel)
 }
 
 /**
@@ -290,7 +299,7 @@ export async function createServiceIn(tx: TenantTx, ctx: TenantContext, input: S
   })
   if (byVariant) await writeVariantRows(ctx, tx, service.id, rows, options)
   await audit(ctx, { action: 'service.created', targetType: 'Service', targetId: service.id }, tx)
-  return reload(tx, service.id)
+  return reload(ctx, tx, service.id)
 }
 
 export async function createService(ctx: TenantContext, input: ServiceInput, opts: ServiceWriteOptions = {}): Promise<ServiceView> {
@@ -343,7 +352,7 @@ export async function updateService(
       if (toSingle) await tx.servicePrice.deleteMany({ where: { serviceId: id } })
       await tx.service.update({ where: { id }, data: patch })
       await audit(ctx, { action: 'service.updated', targetType: 'Service', targetId: id, metadata: { fields } }, tx)
-      return reload(tx, id)
+      return reload(ctx, tx, id)
     })
   } catch (err) {
     if (isRecordNotFound(err)) throw notFound()
@@ -443,3 +452,47 @@ export async function moveService(ctx: TenantContext, id: string, direction: 'up
     await writeOrder(ctx, tx, ids)
   })
 }
+
+/**
+ * Troca (ou, com `file: null`, remove) a foto do serviço. O tipo vem dos bytes. Grava a nova, liga ao serviço numa transação e
+ * só depois apaga a antiga; se a ligação falhar, a nova é desfeita.
+ */
+export async function setServiceImage(ctx: TenantContext, id: string, file: { bytes: Uint8Array } | null): Promise<ServiceView> {
+  authorize(ctx, 'manage_catalog')
+  if ((await loadService(ctx, id)).archivedAt !== null) throw archivedConflict()
+  const author = fileAuthor(ctx)
+  let created: { id: string; path: string } | null = null
+  if (file !== null) {
+    try {
+      created = await saveImage({ businessId: ctx.businessId, data: Buffer.from(file.bytes), purpose: 'generic', createdBy: author })
+    } catch (e) {
+      if (e instanceof ImageError) throw new DomainError('validation', e.message, { fields: { file: e.message }, details: { imageCode: e.code } })
+      throw e
+    }
+  }
+  let anterior: string | null = null
+  let view: ServiceView
+  try {
+    ;({ view, anterior } = await ctx.db.$transaction(async (tx) => {
+      await tx.$lockKey('catalog', ctx.businessId)
+      const atual = orNotFound(await tx.service.findUnique({ where: { id }, select: { imageUploadId: true } }), 'Serviço')
+      await tx.service.update({ where: { id }, data: { imageUploadId: created?.id ?? null } })
+      const change = created === null ? 'removed' : atual.imageUploadId === null ? 'added' : 'replaced'
+      await audit(ctx, { action: 'service.image_changed', targetType: 'Service', targetId: id, metadata: { change } }, tx)
+      return { view: await reload(ctx, tx, id), anterior: atual.imageUploadId }
+    }))
+  } catch (e) {
+    if (created) {
+      const path = await deleteUploadRecord(ctx.db, created.id).catch(() => null)
+      if (path) await removeUploadFile(path)
+    }
+    throw e
+  }
+  if (anterior !== null && anterior !== created?.id) {
+    const path = await deleteUploadRecord(ctx.db, anterior)
+    if (path !== null) await removeUploadFile(path)
+  }
+  return view
+}
+
+export const removeServiceImage = (ctx: TenantContext, id: string): Promise<ServiceView> => setServiceImage(ctx, id, null)

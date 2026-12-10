@@ -22,6 +22,7 @@ export type ServicoDoPet = {
   name: string
   description: string | null
   icon: ServiceIconName
+  imageUrl: string | null
   priceCents: number
   durationMin: number
   durationLabel: string
@@ -54,11 +55,12 @@ async function doClube(v: CustomerVisit): Promise<boolean> {
 export async function servicosDoPet(slug: string, petId: string): Promise<Pedido<{ servicos: ServicoDoPet[] }>> {
   return consultar(slug, async (v) => {
     const clube = await doClube(v)
-    const monta = (s: { id: string; name: string; description: string | null; icon: string; clubOnly: boolean }, priceCents: number, durationMin: number): ServicoDoPet => ({
+    const monta = (s: { id: string; name: string; description: string | null; icon: string; imageUrl: string | null; clubOnly: boolean }, priceCents: number, durationMin: number): ServicoDoPet => ({
       id: s.id,
       name: s.name,
       description: s.description,
       icon: icone(s.icon),
+      imageUrl: s.imageUrl,
       priceCents,
       durationMin,
       durationLabel: formatDuration(durationMin),

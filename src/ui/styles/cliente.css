@@ -107,180 +107,6 @@
     }
   }
 
-  /* ---- Quando: grade de dias e horários do dia ---- */
-  .af-cl-when {
-    display: grid;
-    gap: 1.25rem;
-    padding: 1.25rem 1rem;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-block);
-    background-color: var(--surface);
-  }
-  .af-cal {
-    display: grid;
-    gap: 0.5rem;
-  }
-  .af-cal.is-loading .af-cal__grid {
-    opacity: 0.5;
-  }
-  .af-cal__head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-  }
-  .af-cal__month {
-    margin: 0;
-    font-family: var(--font-display);
-    font-size: 1.0625rem;
-    font-weight: 700;
-    text-align: center;
-  }
-  .af-cal__nav {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 44px;
-    height: 44px;
-    border: 0;
-    border-radius: var(--radius-pill);
-    background-color: var(--brand-tint);
-    color: var(--brand-text);
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .af-cal__nav:disabled {
-    background-color: transparent;
-    color: var(--line);
-    cursor: default;
-  }
-  .af-cal__week,
-  .af-cal__grid {
-    display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-    gap: 0.375rem;
-  }
-  .af-cal__week {
-    color: var(--ink-muted);
-    font-size: var(--text-small);
-    font-weight: 600;
-    text-align: center;
-  }
-  .af-cal__day {
-    position: relative;
-    min-width: 0;
-    min-height: 44px;
-    height: 2.875rem;
-    padding: 0;
-    border: 1.5px solid transparent;
-    border-radius: var(--radius-chip);
-    background-color: var(--ground);
-    color: var(--ink);
-    font-family: var(--font-sans);
-    font-size: 1rem;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .af-cal__day.is-today::after {
-    content: '';
-    position: absolute;
-    bottom: 0.3125rem;
-    left: 50%;
-    width: 0.3125rem;
-    height: 0.3125rem;
-    border-radius: var(--radius-pill);
-    background-color: var(--accent);
-    transform: translateX(-50%);
-  }
-  .af-cal__day.is-selected {
-    border-color: var(--brand);
-    background-color: var(--brand-tint);
-    color: var(--brand-text);
-  }
-  .af-cal__day.is-off {
-    background-color: color-mix(in srgb, var(--line) 70%, var(--ground));
-    color: color-mix(in srgb, var(--ink-muted) 75%, transparent);
-    font-weight: 600;
-    cursor: not-allowed;
-  }
-  .af-slots {
-    display: grid;
-    gap: 0.75rem;
-    padding-top: 1.25rem;
-    border-top: 1px solid var(--line);
-  }
-  .af-slots__title {
-    margin: 0;
-    font-family: var(--font-sans);
-    font-size: var(--text-body);
-    font-weight: 600;
-    text-align: center;
-    text-wrap: balance;
-  }
-  .af-slots__grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.5rem;
-  }
-  .af-slots__time {
-    min-width: 0;
-    min-height: 48px;
-    padding: 0 0.25rem;
-    border: 1.5px solid var(--line);
-    border-radius: var(--radius-chip);
-    background-color: var(--surface);
-    color: var(--ink);
-    font-family: var(--font-sans);
-    font-size: 1rem;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .af-slots__time.is-selected {
-    border-color: var(--brand);
-    background-color: var(--brand);
-    color: var(--on-brand);
-  }
-  .af-cal__day:focus-visible,
-  .af-cal__nav:focus-visible,
-  .af-slots__time:focus-visible {
-    outline: 2px solid var(--brand);
-    outline-offset: 2px;
-  }
-  @media (hover: hover) {
-    .af-cal__day:hover:not(.is-off, .is-selected),
-    .af-slots__time:hover:not(.is-selected) {
-      border-color: var(--brand);
-    }
-    .af-cal__nav:hover:not(:disabled) {
-      background-color: color-mix(in srgb, var(--brand-tint) 80%, var(--brand));
-    }
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .af-cal__day,
-    .af-slots__time {
-      transition: transform var(--af-dur-fast) var(--af-ease);
-    }
-    .af-cal__day:active:not(.is-off),
-    .af-slots__time:active {
-      transform: scale(0.97);
-    }
-    .af-cal__grid {
-      transition: opacity var(--af-dur-fast) var(--af-ease);
-    }
-  }
-  @media (min-width: 30rem) {
-    .af-cl-when {
-      padding: 1.5rem;
-    }
-    .af-cal__day {
-      height: 3rem;
-    }
-  }
-
   /* ---- Progresso ---- */
   .af-cl-progress {
     display: flex;
@@ -497,6 +323,12 @@
     width: 100%;
     max-width: 72rem;
   }
+  .af-cl-topline {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
   .af-cl-back {
     display: inline-flex;
     align-items: center;
@@ -509,7 +341,6 @@
   }
   .af-cl-head {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem 1rem;
@@ -517,6 +348,10 @@
   }
   .af-cl-head--hidden {
     margin: 0;
+  }
+  /* Com a volta no alto e o título escondido (a foto do produto), o conteúdo não encosta na volta e no carrinho. */
+  .af-cl-topline + .af-cl-head--hidden {
+    margin-bottom: 0.75rem;
   }
   .af-cl-title {
     margin: 0;
@@ -531,8 +366,42 @@
   }
   .af-cl-head__actions {
     display: flex;
+    flex: none;
     flex-wrap: wrap;
     gap: 0.5rem;
+  }
+  .af-cl-cart {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-pill);
+    background-color: var(--surface);
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .af-cl-cart__badge {
+    position: absolute;
+    inset-block-start: -0.25rem;
+    inset-inline-end: -0.25rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    min-width: 1.25rem;
+    height: 1.25rem;
+    padding: 0 0.3rem;
+    border-radius: var(--radius-pill);
+    background-color: var(--brand);
+    color: var(--on-brand);
+    font-size: 0.75rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
   }
   .af-cl-body {
     display: grid;
@@ -605,8 +474,8 @@
     .af-cl-inner {
       margin-inline: auto;
     }
-    /* Telas de uma coluna (agendar, horário, pet, pedido, endereços): a moldura inteira estreita junto, título incluído. */
-    .af-cl-inner:has(.af-cl-quiz, .af-cl-pet, .af-cl-done, .af-cl-checkout, .af-cl-addresses, .af-cl-order-page) {
+    /* Telas de uma coluna (remarcar, quiz, pet, pedido, endereços): a moldura inteira estreita junto, título incluído. */
+    .af-cl-inner:has(.af-cl-quiz, .af-cl-pet, .af-cl-casc--solo, .af-cl-checkout, .af-cl-addresses, .af-cl-order-page, .af-cl-lines) {
       max-width: 40rem;
     }
     .af-cl-made {
@@ -770,9 +639,15 @@
     justify-content: center;
     width: 2.25rem;
     height: 2.25rem;
+    overflow: hidden;
     border-radius: var(--radius-chip);
     background-color: var(--brand-tint);
     color: var(--brand-text);
+  }
+  .af-cl-service__photo {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
   }
   .af-cl-service__main {
     display: flex;
@@ -1021,12 +896,6 @@
     border: 1px solid var(--line);
     border-radius: var(--radius-card);
     background-color: var(--surface);
-  }
-  .af-cl-menu__detail {
-    flex: none;
-    color: var(--ink-muted);
-    font-size: var(--text-small);
-    font-weight: 600;
   }
 
   /* ---- Início ----
@@ -1340,16 +1209,42 @@
     width: 100%;
   }
 
-  /* Próximo horário: o dia e a hora numa cápsula na Bolha; o cartão inteiro leva ao detalhe. */
+  /* Próximo horário: o dia e a hora numa cápsula na Bolha, o resumo do horário ao lado e as ações embaixo. */
   .af-cl-next {
-    position: relative;
-    display: flex;
-    align-items: stretch;
-    gap: 1rem;
-    padding: 0.75rem;
+    display: grid;
+    gap: 0.75rem;
+    padding: 1rem;
     border: 1px solid var(--line);
     border-radius: var(--radius-card);
     background-color: var(--surface);
+  }
+  .af-cl-next__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .af-cl-next__label {
+    margin: 0;
+    color: var(--ink-muted);
+    font-family: var(--font-sans);
+    font-size: var(--text-small);
+    font-weight: 700;
+  }
+  .af-cl-next__all {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-block: -0.5rem;
+    color: var(--brand-text);
+    font-size: var(--text-small);
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .af-cl-next__main {
+    display: flex;
+    align-items: stretch;
+    gap: 1rem;
   }
   .af-cl-next__when {
     display: flex;
@@ -1385,9 +1280,8 @@
     flex: 1 1 auto;
     flex-direction: column;
     align-items: flex-start;
-    gap: 0.125rem;
+    gap: 0.25rem;
     min-width: 0;
-    padding-block: 0.25rem;
   }
   .af-cl-next__who {
     margin: 0;
@@ -1403,36 +1297,17 @@
     font-size: var(--text-small);
     line-height: var(--text-small-lh);
   }
-  .af-cl-next__pending {
-    margin: 0.25rem 0 0;
-    padding: 0.125rem 0.625rem;
-    border-radius: var(--radius-pill);
-    background-color: var(--accent-tint);
-    color: var(--ink);
-    font-size: var(--text-small);
+  .af-cl-next__total {
+    margin: 0;
     font-weight: 700;
   }
-  .af-cl-next__link {
-    margin-top: auto;
-    padding-top: 0.375rem;
-    color: var(--brand-text);
-    font-size: var(--text-small);
-    font-weight: 700;
-    text-decoration: none;
+  .af-cl-next__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
   }
-  /* O link cobre o cartão inteiro (alvo grande); o foco desenha o contorno no cartão. */
-  .af-cl-next__link::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: var(--radius-card);
-  }
-  .af-cl-next__link:focus-visible {
-    outline: none;
-  }
-  .af-cl-next:has(.af-cl-next__link:focus-visible) {
-    outline: 3px solid var(--accent);
-    outline-offset: 2px;
+  .af-cl-next__actions > .af-button {
+    flex: 1 1 8rem;
   }
 
   /* "De novo": Mel com a tinta, o único cartão quente da tela. */
@@ -1480,7 +1355,7 @@
     flex: none;
   }
 
-  /* ---- Cartão de serviço: a capa (ícone na água da loja, com espuma) em cima; nome, tempo, preço e "Agendar" ---- */
+  /* ---- A capa do serviço sem foto: o ícone na água da loja, com espuma ---- */
   .af-cl-svcart {
     position: relative;
     isolation: isolate;
@@ -1492,160 +1367,29 @@
     background-image: linear-gradient(150deg, var(--brand) 0%, var(--brand-strong) 100%);
     color: var(--on-brand);
   }
-  .af-cl-svcart--lg {
-    aspect-ratio: 5 / 3;
-    border-radius: var(--radius-chip);
-  }
-  .af-cl-svcart--sm {
-    width: 3rem;
-    height: 3rem;
-    border-radius: var(--radius-chip);
-  }
   .af-cl-svcart__icon {
     display: inline-flex;
   }
-  .af-cl-svcs {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.75rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .af-cl-svcs > li {
-    display: flex;
-    min-width: 0;
-  }
-  .af-cl-svc {
-    position: relative;
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    gap: 0.625rem;
-    min-width: 0;
-    padding: 0.5rem 0.5rem 0.75rem;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-card);
-    background-color: var(--surface);
-    color: var(--ink);
-    text-decoration: none;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .af-cl-svc__club {
-    position: absolute;
-    top: 1rem;
-    left: 1rem;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    padding: 0.125rem 0.5rem;
-    border-radius: var(--radius-pill);
-    background-color: var(--accent);
-    color: var(--on-accent);
-    font-size: 0.75rem;
-    font-weight: 700;
-  }
-  .af-cl-svc__body {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    gap: 0.125rem;
-    padding-inline: 0.25rem;
-  }
-  .af-cl-svc__name {
-    font-family: var(--font-display);
-    font-size: 1.125rem;
-    font-weight: 700;
-    line-height: 1.2;
-    overflow-wrap: anywhere;
-  }
-  .af-cl-svc__meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 0.5rem;
-    color: var(--ink-muted);
-    font-size: var(--text-small);
-    line-height: var(--text-small-lh);
-  }
-  .af-cl-svc__price {
-    color: var(--ink);
-    font-weight: 700;
-  }
-  .af-cl-svc__go {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.125rem;
-    min-height: 2.5rem;
-    margin-inline: 0.25rem;
-    border-radius: var(--radius-pill);
-    background-color: var(--brand-tint);
-    color: var(--ink);
-    font-size: var(--text-small);
-    font-weight: 700;
-  }
-  .af-cl-svc:active,
   .af-cl-again:active,
-  .af-cl-ptspill:active,
-  .af-cl-next:active {
+  .af-cl-ptspill:active {
     transform: scale(0.98);
-  }
-  @media (hover: hover) {
-    .af-cl-svc:hover .af-cl-svc__go {
-      background-color: var(--brand);
-      color: var(--on-brand);
-    }
-  }
-  @media (min-width: 40rem) {
-    .af-cl-svcs {
-      grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
-    }
   }
   @media (min-width: 60rem) {
     .af-cl-home {
       gap: 2.25rem;
     }
+    /* A mesma largura do Agendar (cascata e comemoração, em cliente-agendar.css): as bordas direitas ficam alinhadas. */
     .af-cl-next,
     .af-cl-again {
-      max-width: 40rem;
+      max-width: 48rem;
     }
   }
   @media (prefers-reduced-motion: no-preference) {
-    .af-cl-svc,
     .af-cl-again,
     .af-cl-ptspill,
-    .af-cl-next,
     .af-cl-menu__row {
       transition: transform var(--af-dur-fast) var(--af-ease);
     }
-  }
-
-  /* Passo de serviços do Agendar: os cartões de escolha levam a mesma capa, pequena. */
-  .af-cl-choice--svc .af-cl-choice__media {
-    color: var(--on-brand);
-  }
-  @media (min-width: 40rem) {
-    .af-cl-choices--svc {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-  /* Aviso do fluxo ("Tosa não é oferecido para Thor."), no Mel. */
-  .af-cl-flow__aviso {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.5rem;
-    margin: 0 0 1rem;
-    padding: 0.625rem 0.875rem;
-    border-radius: var(--radius-chip);
-    background-color: var(--accent-tint);
-    color: var(--ink);
-    font-size: var(--text-small);
-    font-weight: 600;
-    line-height: var(--text-small-lh);
-  }
-  .af-cl-flow__aviso > svg {
-    flex: none;
-    margin-top: 0.125rem;
   }
 }
 
@@ -1962,16 +1706,27 @@
 
   .af-cl-products {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
-    gap: 1rem 0.75rem;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.75rem), 1fr));
+    gap: 0.75rem;
     margin: 0;
     padding: 0;
     list-style: none;
   }
-  .af-cl-product__link {
+  .af-cl-product {
     display: flex;
     flex-direction: column;
-    gap: 0.375rem;
+    gap: 0.5rem;
+    min-width: 0;
+    padding: 0.5rem 0.5rem 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    background-color: var(--surface);
+  }
+  .af-cl-product__link {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 0.5rem;
     color: var(--ink);
     text-decoration: none;
   }
@@ -1982,7 +1737,7 @@
     justify-content: center;
     aspect-ratio: 1;
     overflow: hidden;
-    border-radius: var(--radius-card);
+    border-radius: var(--radius-chip);
     background-color: var(--brand-tint);
     color: var(--brand-text);
   }
@@ -1992,7 +1747,8 @@
     height: 100%;
     object-fit: cover;
   }
-  .af-cl-product__soldout {
+  .af-cl-product__soldout,
+  .af-cl-product__badge {
     position: absolute;
     inset-block-start: 0.5rem;
     inset-inline-start: 0.5rem;
@@ -2003,23 +1759,70 @@
     font-size: var(--text-small);
     font-weight: 700;
   }
+  .af-cl-product__badge {
+    background-color: var(--brand);
+    color: var(--on-brand);
+    font-variant-numeric: tabular-nums;
+  }
   .af-cl-product__name {
+    display: -webkit-box;
+    padding-inline: 0.25rem;
+    overflow: hidden;
     font-weight: 600;
     line-height: 1.3;
     overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  .af-cl-product__foot {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding-inline: 0.25rem;
   }
   .af-cl-product__price {
     display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0.25rem 0.5rem;
+    flex-direction: column;
+    gap: 0;
+    min-width: 0;
+    margin: 0;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
   .af-cl-product__old {
     color: var(--ink-muted);
     font-size: var(--text-small);
     font-weight: 500;
+  }
+  .af-cl-product__add {
+    flex: none;
+    margin: 0;
+  }
+  .af-cl-product__plus {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background-color: var(--brand);
+    color: var(--on-brand);
+    cursor: pointer;
+  }
+  .af-cl-product__plus[aria-disabled='true'] {
+    opacity: 0.6;
+    cursor: progress;
+  }
+  .af-cl-product__plus:active:not([aria-disabled='true']) {
+    transform: scale(0.94);
+  }
+  .af-cl-product__plus[data-done] {
+    background-color: var(--success);
   }
   .af-cl-product__link:active .af-cl-product__media {
     transform: scale(0.98);
@@ -2053,15 +1856,146 @@
     font-weight: 700;
     font-variant-numeric: tabular-nums;
   }
+  .af-cl-pdp__head {
+    display: grid;
+    gap: 0.375rem;
+  }
+  .af-cl-pdp__head p {
+    margin: 0;
+  }
+  .af-cl-pdp__category {
+    color: var(--brand-text);
+    font-size: var(--text-small);
+    font-weight: 700;
+  }
+  .af-cl-pdp__name {
+    font-family: var(--font-display);
+    font-size: var(--text-h2);
+    font-weight: 700;
+    line-height: var(--text-h2-lh);
+    overflow-wrap: anywhere;
+  }
+  .af-cl-pdp__off {
+    padding: 0.125rem 0.625rem;
+    border-radius: var(--radius-pill);
+    background-color: var(--brand);
+    color: var(--on-brand);
+    font-family: var(--font-body);
+    font-size: var(--text-small);
+  }
+  .af-cl-pdp__stock {
+    color: var(--ink-muted);
+    font-size: var(--text-small);
+    font-weight: 600;
+  }
+  .af-cl-pdp__stock--low {
+    color: var(--brand-text);
+  }
+  .af-cl-pdp__stock--out {
+    color: var(--danger);
+  }
+  .af-cl-buy {
+    display: grid;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+  .af-cl-buy__row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin: 0;
+  }
+  .af-cl-buy__row > .af-button {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .af-cl-buy__note {
+    margin: 0;
+    color: var(--ink-muted);
+    font-size: var(--text-small);
+  }
+  .af-cl-pdp__ways {
+    display: grid;
+    gap: 0.75rem;
+    margin: 0;
+    padding: 1rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    background-color: var(--surface);
+    list-style: none;
+  }
+  .af-cl-pdp__ways li {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    color: var(--brand-text);
+  }
+  .af-cl-pdp__ways li > span {
+    display: grid;
+    gap: 0.125rem;
+    color: var(--ink);
+  }
+  .af-cl-pdp__way-text {
+    color: var(--ink-muted);
+    font-size: var(--text-small);
+  }
+  .af-cl-pdp__more {
+    display: grid;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+  .af-cl-pdp__more > h2 {
+    margin: 0;
+  }
   .af-cl-pdp__desc {
     margin: 0;
     white-space: pre-line;
     overflow-wrap: anywhere;
   }
+  /* Celular: a linha de compra fica fixa acima da navegação, e a página ganha o espaço dela no fim. */
+  @media (max-width: 59.99rem) {
+    .af-cl-pdp {
+      padding-bottom: 5.5rem;
+    }
+    /* A linha de aviso é de uma linha só e a barra reserva o lugar dela: a altura não muda ao pôr no carrinho. */
+    .af-cl-pdp .af-cl-buy:has(.af-cl-buy__row) {
+      grid-template-rows: minmax(1.5rem, auto) auto;
+    }
+    .af-cl-pdp .af-cl-buy__row {
+      grid-row: 2;
+    }
+    .af-cl-pdp .af-cl-buy__line {
+      grid-row: 1;
+    }
+    .af-cl-pdp .af-cl-buy__line {
+      overflow: hidden;
+      padding-block: 0;
+      line-height: 1.5rem;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .af-cl-pdp .af-cl-buy {
+      position: fixed;
+      inset-inline: 0.75rem;
+      bottom: calc(5.25rem + env(safe-area-inset-bottom));
+      z-index: 30;
+      box-sizing: border-box;
+      max-width: 30rem;
+      margin-inline: auto;
+      padding: 0.5rem;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-card);
+      background-color: var(--surface);
+      box-shadow: var(--shadow-pop);
+    }
+  }
   @media (min-width: 60rem) {
     .af-cl-pdp {
       grid-template-columns: minmax(0, 28rem) minmax(0, 1fr);
       gap: 2rem;
+    }
+    .af-cl-pdp__name {
+      font-size: var(--text-h1, var(--text-h2));
     }
   }
 
@@ -2167,7 +2101,7 @@
   }
   .af-cl-line {
     display: grid;
-    grid-template-columns: 4rem minmax(0, 1fr) auto;
+    grid-template-columns: 4rem minmax(0, 1fr);
     gap: 0.75rem;
     padding: 0.875rem 0;
     border-top: 1px solid var(--line);
@@ -2220,13 +2154,24 @@
     font-size: var(--text-small);
     font-weight: 600;
   }
+  .af-cl-line__top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
   .af-cl-line__controls {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.25rem 0.75rem;
+  }
+  .af-cl-line__controls form {
+    margin: 0;
   }
   .af-cl-line__total {
+    flex: none;
+    white-space: nowrap;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
   }
@@ -2263,6 +2208,10 @@
   .af-cl-checkout {
     max-width: 40rem;
   }
+  /* "Ir para o pagamento" ocupa a largura toda, como o "Continuar" do carrinho. */
+  .af-cl-checkout .af-cl-form__foot > .af-button {
+    flex: 1 1 100%;
+  }
   .af-cl-fieldset {
     display: grid;
     gap: 0.75rem;
@@ -2293,6 +2242,10 @@
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+  .af-cl-bill__row > :last-child {
+    flex: none;
+    white-space: nowrap;
   }
   .af-cl-bill__row {
     display: flex;

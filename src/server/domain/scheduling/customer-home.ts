@@ -4,7 +4,7 @@ import { DomainError, orNotFound } from '@/server/domain/errors'
 import { getCustomerLoyalty } from '@/server/domain/loyalty/ledger'
 import { listPrizes } from '@/server/domain/loyalty/prizes'
 import { getModules } from '@/server/domain/modules'
-import { getNextAppointment } from '@/server/domain/scheduling/agenda'
+import { countUpcomingAppointments, getNextAppointment } from '@/server/domain/scheduling/agenda'
 import type { AppointmentView } from '@/server/domain/scheduling/appointment-view'
 import { listServicesForPet } from '@/server/domain/catalog/pet-services'
 import { listMyPets, type PetView } from '@/server/domain/pets/pets'
@@ -32,6 +32,8 @@ export type CustomerHome = {
   /** Pets ativos do cliente (vazio em loja sem nicho). */
   pets: PetView[]
   next: AppointmentView | null
+  /** Quantos horários futuros em aberto (o `next` é o primeiro deles). */
+  upcomingCount: number
   rebook: RebookSuggestion | null
   banners: { id: string; title: string; imageUrl: string; linkUrl: string | null }[]
   points: number | null
@@ -119,8 +121,9 @@ export async function getCustomerHome(ctx: TenantContext): Promise<CustomerHome>
     getNicheSettings(ctx),
   ])
   const nome = orNotFound(customer, 'Cliente').name
-  const [next, rebook, banners, loyalty, prizes, pets] = await Promise.all([
+  const [next, upcomingCount, rebook, banners, loyalty, prizes, pets] = await Promise.all([
     getNextAppointment(ctx, customerId),
+    countUpcomingAppointments(ctx, customerId),
     getRebookSuggestion(ctx),
     modules.banners ? listLiveBanners(ctx) : Promise.resolve([]),
     modules.loyalty ? getCustomerLoyalty(ctx, customerId) : Promise.resolve(null),
@@ -129,5 +132,5 @@ export async function getCustomerHome(ctx: TenantContext): Promise<CustomerHome>
   ])
   const points = loyalty ? loyalty.balance : null
   const vitrine = prizes.map((p) => ({ id: p.id, name: p.name, imageUrl: p.imageUrl, costPoints: p.costPoints, stock: p.stock }))
-  return { firstName: nome.trim().split(/\s+/)[0] ?? nome, pets, next, rebook, banners, points, prizes: orderHomePrizes(vitrine, points ?? 0) }
+  return { firstName: nome.trim().split(/\s+/)[0] ?? nome, pets, next, upcomingCount, rebook, banners, points, prizes: orderHomePrizes(vitrine, points ?? 0) }
 }

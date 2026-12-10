@@ -265,6 +265,12 @@
     border-radius: var(--radius-chip);
     background-color: var(--brand-tint);
     color: var(--brand-text);
+    overflow: hidden;
+  }
+  .af-service__photo {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
   }
   .af-service__text {
     display: grid;
@@ -647,6 +653,16 @@
   }
   .af-profile__photo[open] > summary {
     margin-bottom: 0.5rem;
+  }
+  /* Formulário do serviço na folha: a foto e os dados, separados e com respiro. */
+  .af-svcform {
+    display: grid;
+    gap: 1.5rem;
+    min-width: 0;
+  }
+  .af-svcform > :first-child:not(:last-child) {
+    padding-bottom: 1.5rem;
+    border-bottom: 1px solid var(--line);
   }
   .af-profile--narrow {
     max-width: 40rem;

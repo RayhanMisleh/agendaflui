@@ -33,7 +33,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 vi.mock('@/server/auth/request-info', () => ({ requestInfo: async () => ({ ip: '203.0.113.7', userAgent: 'teste' }) }))
 
-import { excluirConta, sairDaLoja, salvarAvisos } from '@/app/app/[slug]/(area)/mais/actions'
+import { excluirConta, sairDaLoja } from '@/app/app/[slug]/(area)/mais/actions'
 import { ESTADO_VAZIO } from '@/app/app/[slug]/_lib/estado'
 
 const SENHA = 'senha-bem-longa'
@@ -60,28 +60,6 @@ async function redirecionou(p: Promise<unknown>): Promise<string> {
   }
   throw new Error('esperava redirect')
 }
-
-describe('salvarAvisos', () => {
-  test('grava só no cliente desta loja', async () => {
-    const c = await loja()
-    const outro = await makeCustomer(c.b.id, { name: 'Outro' })
-    const r = await salvarAvisos(c.slug, ESTADO_VAZIO, form({ emailAppointments: 'on' }))
-    expect(r).toMatchObject({ ok: true, message: 'Avisos salvos.' })
-    expect(await prisma.customer.findUniqueOrThrow({ where: { id: c.cliente.id } })).toMatchObject({ notifyEmailAppointments: true, notifyEmailMarketing: false })
-    const intacto = await prisma.customer.findUniqueOrThrow({ where: { id: outro.id } })
-    expect(intacto.notifyEmailMarketing).toBe(false)
-    const r2 = await salvarAvisos(c.slug, ESTADO_VAZIO, form({ emailMarketing: 'on' }))
-    expect(r2.ok).toBe(true)
-    expect(await prisma.customer.findUniqueOrThrow({ where: { id: c.cliente.id } })).toMatchObject({ notifyEmailAppointments: false, notifyEmailMarketing: true })
-  })
-
-  test('visitante (sem vínculo com esta loja) é levado à loja e nada grava', async () => {
-    const c = await loja()
-    const outraLoja = await makeBusiness({ niche: 'PET' })
-    await expect(salvarAvisos(outraLoja.slug, ESTADO_VAZIO, form({ emailMarketing: 'on' }))).rejects.toMatchObject({ to: expect.stringContaining(`/${outraLoja.slug}?volta=`) })
-    expect((await prisma.customer.findUniqueOrThrow({ where: { id: c.cliente.id } })).notifyEmailMarketing).toBe(false)
-  })
-})
 
 describe('excluirConta', () => {
   test('senha certa: pessoa de uma loja só apagada, cookie apagado, redirect /entrar?conta=excluida', async () => {

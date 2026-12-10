@@ -8,6 +8,7 @@ import { formatMoneyInput } from '@/ui/money'
 import { ServiceIcon } from '@/ui/service-icon'
 import { SERVICE_ICON_LABELS, SERVICE_ICON_NAMES } from '@/shared/service-icons'
 import { AcaoDeLinha } from '../_lib/AcaoDeLinha'
+import { ImagemUpload } from '../_lib/ImagemUpload'
 import { PainelForm } from '../_lib/PainelForm'
 import type { EstadoPainel } from '../_lib/PainelForm'
 import type { PricingMode } from '@/server/db/generated/client'
@@ -21,6 +22,7 @@ export type ServicoLinha = {
   name: string
   description: string | null
   icon: string
+  imageUrl: string | null
   priceCents: number
   durationMin: number
   pricingMode: PricingMode
@@ -82,16 +84,23 @@ function ServicoForm({ servico, ctx, onDone }: { servico: ServicoLinha | null; c
       : { icon: 'sparkles', price: '', durationMin: String(ctx.step * Math.max(1, Math.round(30 / ctx.step))), pricingMode: 'SINGLE', rewardPoints: '0', active: 'on' },
   }
   return (
-    <PainelForm
-      action={servico ? editarServico : criarServico}
-      initial={inicial}
-      submit={servico ? 'Salvar serviço' : 'Criar serviço'}
-      onDone={onDone}
-      labels={{ ...ROTULOS, ...ROTULOS_DE_PORTE }}
-      anchors={ANCORAS}
-    >
-      {(state) => <ServicoCampos servico={servico} ctx={ctx} state={state} />}
-    </PainelForm>
+    <div className="af-svcform">
+      {servico ? (
+        <ImagemUpload action={`/painel/servicos/${servico.id}/imagem`} rotulo={`Foto de ${servico.name}`} src={servico.imageUrl} dica="JPEG, PNG ou WebP, até 8 MB. Aparece para o cliente ao escolher o serviço; sem foto, vale o ícone." />
+      ) : (
+        <p className="af-wizard__note">Salve o serviço para enviar a foto.</p>
+      )}
+      <PainelForm
+        action={servico ? editarServico : criarServico}
+        initial={inicial}
+        submit={servico ? 'Salvar serviço' : 'Criar serviço'}
+        onDone={onDone}
+        labels={{ ...ROTULOS, ...ROTULOS_DE_PORTE }}
+        anchors={ANCORAS}
+      >
+        {(state) => <ServicoCampos servico={servico} ctx={ctx} state={state} />}
+      </PainelForm>
+    </div>
   )
 }
 
@@ -193,7 +202,12 @@ export function ServicosPainel({ servicos, arquivados, ctx }: { servicos: Servic
       cell: (s) => (
         <span className="af-service">
           <span className="af-service__icon">
-            <ServiceIcon name={s.icon} />
+            {s.imageUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element -- a foto vem do armazenamento da conta; sem otimização aqui
+              <img src={s.imageUrl} alt="" className="af-service__photo" />
+            ) : (
+              <ServiceIcon name={s.icon} />
+            )}
           </span>
           <span className="af-service__text">
             <span className="af-service__name">{s.name}</span>

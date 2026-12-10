@@ -1,10 +1,10 @@
 'use client'
-import { useActionState } from 'react'
+import { useActionState, useState } from 'react'
 import { CalendarCheck } from 'lucide-react'
 import { Button, FormErrors, Textarea } from '@/ui/components'
 import { formatMoney } from '@/ui/format'
 import { ESTADO_VAZIO, type EstadoCliente } from '../../../_lib/estado'
-import { Passo } from './Passo'
+import { Bloco } from './Bloco'
 
 export type ResumoDoAgendamento = {
   pet: string | null
@@ -14,8 +14,8 @@ export type ResumoDoAgendamento = {
   quando: string
 }
 
-/** Tudo certo? O resumo do que vai ser marcado, o recado para a loja e o botão que grava (ou remarca). */
-export function PassoConfirmar({
+/** O resumo do que vai ser marcado (ou remarcado), o recado opcional recolhido e o botão que grava. */
+export function BlocoResumo({
   action,
   hidden,
   repetidos,
@@ -33,8 +33,9 @@ export function PassoConfirmar({
   remarcar: boolean
 }) {
   const [state, formAction, pending] = useActionState(action, ESTADO_VAZIO)
+  const [recadoAberto] = useState(note !== '')
   return (
-    <Passo id="confirmar" title={remarcar ? 'Confirmar remarcação' : 'Tudo certo?'}>
+    <Bloco id="resumo" title={remarcar ? 'Confirmar remarcação' : 'Tudo certo?'}>
       <form action={formAction} className="af-cl-form" noValidate>
         {Object.entries(hidden).map(([nome, valor]) => (
           <input key={nome} type="hidden" name={nome} value={valor} />
@@ -42,19 +43,19 @@ export function PassoConfirmar({
         {repetidos.values.map((v) => (
           <input key={v} type="hidden" name={repetidos.name} value={v} />
         ))}
-        <dl className="af-cl-quiz__summary">
+        <dl className="af-cl-casc__summary">
           {resumo.pet ? (
-            <div className="af-cl-quiz__row">
+            <div className="af-cl-casc__row">
               <dt>Pet</dt>
               <dd>{resumo.pet}</dd>
             </div>
           ) : null}
           {resumo.servicos.length > 0 ? (
-            <div className="af-cl-quiz__row">
+            <div className="af-cl-casc__row">
               <dt>Serviços</dt>
               <dd>
                 {resumo.servicos.map((s) => (
-                  <span key={s.name} className="af-cl-flow__line">
+                  <span key={s.name} className="af-cl-casc__line">
                     <span>{s.name}</span>
                     <span className="af-tabular">{formatMoney(s.priceCents)}</span>
                   </span>
@@ -62,16 +63,16 @@ export function PassoConfirmar({
               </dd>
             </div>
           ) : null}
-          <div className="af-cl-quiz__row">
+          <div className="af-cl-casc__row">
             <dt>Com</dt>
             <dd>{resumo.profissional}</dd>
           </div>
-          <div className="af-cl-quiz__row">
+          <div className="af-cl-casc__row">
             <dt>Quando</dt>
             <dd>{resumo.quando}</dd>
           </div>
           {resumo.totalCents !== null ? (
-            <div className="af-cl-quiz__row">
+            <div className="af-cl-casc__row">
               <dt>Total</dt>
               <dd className="af-tabular">
                 <strong>{formatMoney(resumo.totalCents)}</strong>
@@ -80,18 +81,19 @@ export function PassoConfirmar({
           ) : null}
         </dl>
         {remarcar ? null : (
-          <div className="af-field">
-            <label htmlFor="recado" className="af-field__label">
+          <details className="af-cl-casc__note" open={recadoAberto}>
+            <summary>Deixar um recado para a loja</summary>
+            <label htmlFor="recado" className="af-sr">
               Recado para a loja
             </label>
             <Textarea id="recado" name="customerNote" rows={3} maxLength={500} value={note} onChange={(e) => onNote(e.target.value)} placeholder="Opcional" />
-          </div>
+          </details>
         )}
         {state.ok ? null : <FormErrors message={state.message} fields={state.fields} />}
         <Button type="submit" variant="primary" size="lg" loading={pending} icon={<CalendarCheck size={18} />}>
           {remarcar ? 'Remarcar para este horário' : 'Confirmar horário'}
         </Button>
       </form>
-    </Passo>
+    </Bloco>
   )
 }

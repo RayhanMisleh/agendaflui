@@ -1,30 +1,18 @@
 'use server'
 import { redirect } from 'next/navigation'
-import { erroDeCampo, feito, ler, type Campos } from '@/app/_lib/campos'
+import { erroDeCampo, ler, type Campos } from '@/app/_lib/campos'
 import type { FormState } from '@/app/_lib/form-state'
 import { AuthError } from '@/server/auth/actor'
 import { APP_COOKIE, clearSessionCookie, readCookie, readStoreVisit } from '@/server/auth/guards'
 import { logout } from '@/server/auth/session'
 import { deleteStoreAccount } from '@/server/auth/store-leave'
 import { DomainError } from '@/server/domain/errors'
-import { updateNotificationPreferences } from '@/server/domain/customers/preferences'
 import { clienteAction } from '../../_lib/acao'
-import { atualizarLoja } from '../../_lib/revalidar'
 
 /*
- * Ações de Mais. O cliente e a pessoa vêm sempre da sessão (`clienteAction`): nenhum id é lido do formulário. Avisos mexem só
- * no cadastro do cliente desta loja; excluir apaga a conta SÓ nesta loja e confirma a identidade (senha, ou "excluir").
+ * Ações de Mais. O cliente e a pessoa vêm sempre da sessão (`clienteAction`): nenhum id é lido do formulário. Excluir apaga a
+ * conta SÓ nesta loja e confirma a identidade (senha, ou "excluir").
  */
-
-export const salvarAvisos = clienteAction(
-  (fd) => ler(fd, [], ['emailAppointments', 'emailMarketing']),
-  async (v, c) => {
-    await updateNotificationPreferences(v.ctx, { emailAppointments: c.emailAppointments === 'on', emailMarketing: c.emailMarketing === 'on' })
-    atualizarLoja()
-    return 'Avisos salvos.'
-  },
-  (mensagem, c) => feito(mensagem, c),
-)
 
 export const excluirConta = clienteAction(
   // A tela mostra só um dos dois campos (senha, ou "excluir" para quem entra pelo Google): o erro vai no que ela mostra.

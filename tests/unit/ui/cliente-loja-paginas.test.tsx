@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen } from '@testing-library/react'
 import type { ReactElement } from 'react'
+import { ToastProvider } from '@/ui/components'
 import type { OrderView } from '@/server/domain/store/orders'
 
 const m = vi.hoisted(() => ({
@@ -48,7 +49,7 @@ const pedido = (o: Partial<OrderView> = {}): OrderView =>
     ...o,
   }) as OrderView
 
-const abrir = async (pagina: Promise<ReactElement>) => render(await pagina)
+const abrir = async (pagina: Promise<ReactElement>) => render(<ToastProvider>{await pagina}</ToastProvider>)
 const busca = (q: Record<string, string>) => Promise.resolve(q)
 
 beforeEach(() => {

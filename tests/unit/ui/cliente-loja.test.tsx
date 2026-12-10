@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MaisUm } from '@/app/app/[slug]/(area)/loja/_lib/MaisUm'
 import { PorNoCarrinho } from '@/app/app/[slug]/(area)/loja/_lib/PorNoCarrinho'
 import { EnderecosLista } from '@/app/app/[slug]/(area)/loja/enderecos/EnderecosLista'
 import { ToastProvider } from '@/ui/components'
@@ -39,6 +40,41 @@ describe('PorNoCarrinho', () => {
     expect(screen.queryByText(/no carrinho\./)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Aumentar' }))
     expect(screen.getByRole('group', { name: 'Quantidade' })).toHaveTextContent('2')
+  })
+})
+
+describe('MaisUm (o "+" do catálogo)', () => {
+  const vazio = { fields: {}, values: {} }
+  const ver = () =>
+    render(
+      <ToastProvider>
+        <MaisUm slug="loja-a" productId="p1" nome="Ração" />
+      </ToastProvider>,
+    )
+
+  test('a recusa aparece num aviso visível, não só para o leitor de tela', async () => {
+    acoes.porNoCarrinho.mockResolvedValue({ ...vazio, ok: false, message: 'Você já tem 1 de Ração no carrinho: não dá para pôr mais.' })
+    ver()
+    fireEvent.click(screen.getByRole('button', { name: 'Pôr Ração no carrinho' }))
+    const aviso = await screen.findByText(/Você já tem 1 de Ração no carrinho/)
+    expect(aviso.closest('.af-sr')).toBeNull()
+    expect(aviso.closest('.af-toast')).not.toBeNull()
+  })
+
+  test('enquanto envia o botão fica aria-disabled (não disabled, o foco fica) e o segundo toque é ignorado', async () => {
+    let termina: (v: unknown) => void = () => undefined
+    acoes.porNoCarrinho.mockReturnValue(new Promise((r) => (termina = r)))
+    ver()
+    const botao = screen.getByRole('button', { name: 'Pôr Ração no carrinho' })
+    botao.focus()
+    fireEvent.click(botao)
+    await waitFor(() => expect(botao).toHaveAttribute('aria-disabled', 'true'))
+    expect(botao).not.toBeDisabled()
+    expect(botao).toHaveFocus()
+    fireEvent.click(botao)
+    expect(acoes.porNoCarrinho).toHaveBeenCalledTimes(1)
+    termina({ ...vazio, ok: true, message: 'Pôs Ração no carrinho.' })
+    await waitFor(() => expect(botao).not.toHaveAttribute('aria-disabled'))
   })
 })
 

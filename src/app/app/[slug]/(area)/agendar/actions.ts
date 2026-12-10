@@ -1,5 +1,4 @@
 'use server'
-import { redirect } from 'next/navigation'
 import { erroDeCampo, ler } from '@/app/_lib/campos'
 import type { FormState } from '@/app/_lib/form-state'
 import { assertCustomerRate } from '@/server/auth/customer-access'
@@ -14,8 +13,8 @@ import { OCUPADO } from './mensagens'
  * Marcar e remarcar pelo cliente. O cliente vem sempre da sessão (`clienteAction`); `petId`, `serviceIds` e `appointmentId` do
  * formulário nunca são autoridade: o domínio só os encontra se forem deste cliente. A chave de idempotência (`key`) faz o toque
  * duplo gravar um agendamento só. O horário que outro cliente tomou no meio do caminho volta como `conflict` com sugestões.
+ * Marcou: a ação devolve `ok` com o agendamento gravado (`id`, `status`, `professionalName`, `totalCents`) em `values`, e a cascata mostra a comemoração no lugar.
  */
-
 
 type Campos = Record<string, string>
 
@@ -54,9 +53,9 @@ export const marcarHorario = clienteAction(
       throw ocupado(err)
     }
   },
-  (a, c, v): FormState<Campos> => {
+  (a, c): FormState<Campos> => {
     atualizarLoja()
-    return redirect(`/${v.store.slug}/agendar/feito/${a.id}`)
+    return { ok: true, message: null, fields: {}, values: { ...c, id: a.id, status: a.status, professionalName: a.professional.name, totalCents: String(a.totalCents) } }
   },
 )
 
@@ -71,8 +70,8 @@ export const remarcarHorario = clienteAction(
       throw ocupado(err)
     }
   },
-  (a, c, v): FormState<Campos> => {
+  (a, c): FormState<Campos> => {
     atualizarLoja()
-    return redirect(`/${v.store.slug}/agendar/feito/${a.id}?remarcado=1`)
+    return { ok: true, message: null, fields: {}, values: { ...c, id: a.id, status: a.status, professionalName: a.professional.name, totalCents: String(a.totalCents) } }
   },
 )

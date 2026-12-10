@@ -72,7 +72,7 @@ Menu conforme capacidade e módulos (`src/ui/shells/painel-nav.ts`):
 - **Agenda**: dia e semana por profissional; marcar, remarcar (inclusive arrastando), mudar situação, bloquear horário.
 - **Clientes**: lista, ficha, pets do cliente, arquivar e restaurar.
 - **Profissionais**: equipe, convites, papéis, expediente, folgas, serviços de cada um, foto.
-- **Serviços**: catálogo com preço e tempo (único ou por animal e porte), pontos de fidelidade por serviço.
+- **Serviços**: catálogo com foto (envio no painel; aparece nos cartões da cascata, e sem foto vale a arte do ícone), preço e tempo (único ou por animal e porte), pontos de fidelidade por serviço.
 - **Fidelidade, Banners, Loja**: só com o módulo ligado.
 - **Relatórios** (ou "Meus números" para o profissional), com exportação CSV.
 - **Configurações**: negócio, aparência (marca), agenda (regras), animais, fechamentos (feriados), avisos.
@@ -107,21 +107,36 @@ Menu conforme capacidade e módulos (`src/ui/shells/painel-nav.ts`):
 - **Quiz do pet** (`/<slug>/boas-vindas`): depois de entrar, loja pet sem pet ativo leva ao quiz (nome, espécie se a loja
   atende gatos, porte, raça, idade, pelagem, cuidados, foto).
 - **Menu** (barra de baixo no celular, do topo no computador): **Início**, **Loja** (só com o módulo Loja) e **Mais**. Mais fica
-  marcado em tudo o que não é Início nem Loja. Agendar, remarcar e o quiz do pet escondem a barra de baixo; a tela de sucesso
-  do agendamento não.
+  marcado em tudo o que não é Início nem Loja. O quiz do pet esconde a barra de baixo.
 - **Início**, de cima para baixo, cada bloco só quando tem o que mostrar: "Oi, {nome}" com a pílula de pontos (Fidelidade);
   banners em carrossel 16:9 (avança sozinho a cada 5 s só para quem não pediu menos movimento; para ao tocar, rolar, passar
   o mouse ou com a aba oculta); prêmios em carrossel (os que o saldo paga primeiro, depois do mais barato; barra do saldo até
   o custo, "Faltam X pontos" ou "Resgatar", com a mesma confirmação da tela Prêmios; "Últimas unidades" com estoque de 1 a 3);
-  o próximo horário (leva ao detalhe; "Ver todos" leva a Meus horários); os pets (loja pet) com "Adicionar"; e "Agende um
-  serviço": "De novo" (repete o último atendimento) e um cartão por serviço da loja, que abre o Agendar com ele escolhido.
+  e "Agendar": o próximo horário (completo, com "Ver detalhes" e "Remarcar"; "Ver todos" leva a Meus horários), "De novo"
+  (repete o último atendimento e preenche a cascata) e a cascata de agendar; depois os prêmios e os pets (loja pet) com
+  "Adicionar". Com horário futuro a cascata fica atrás de "Agendar outro horário"; sem pet (loja pet), o lugar dela é o convite
+  "Cadastre seu pet".
 - **Link de banner**: `https://` abre em nova aba; um caminho da loja (`/loja`, `/premios`, `/servicos`) vale dentro dela
   (`/<slug>/loja`); `/<slug>/...` também vale. `/<slug>/servicos` leva ao bloco de serviços.
-- **Agendar**: pet, serviço, profissional (ou "Qualquer um"), horário (grade de 4 semanas com os dias em 7 colunas e os horários do dia em 3 colunas; uma consulta por bloco de 4 semanas); sucesso e detalhe com "Conectar Google Agenda" (uma vez só; depois mostram "Na sua Google Agenda"). Vindo de um cartão de serviço (`?servicos=`): com um pet só (ou loja sem nicho) abre no passo seguinte, com o serviço marcado; com 2+ pets abre no pet e, escolhido o pet, segue ao profissional com o serviço, ou para na lista de serviços com o aviso "X não é oferecido para {pet}" (serviço do Clube para quem não é: "X é só para quem é do Clube"). A tela de sucesso de um horário que não está mais aberto (cancelado, concluído, falta) leva ao detalhe. Remarcar com um profissional que não faz mais o serviço volta ao passo do profissional, com o aviso.
+- **Agendar** (cascata no Início, `#agendar`; sem página nova): cada escolha faz surgir o bloco seguinte logo abaixo, e o que já
+  foi decidido continua à vista e editável (mudar uma escolha limpa só o que depende dela). Pet (só com 2+ pets), serviços
+  (carrossel de cartões com a foto do serviço, ou a arte do ícone quando não há foto; dá para somar mais de um), profissional
+  (carrossel de rostos; "Qualquer um" primeiro; some quando só um faz os serviços), dia (carrossel só com os dias que têm horário,
+  "Mais datas" traz os 28 dias seguintes), horário (Manhã, Tarde e Noite) e o resumo com o recado opcional e "Confirmar horário".
+  Marcou: a cascata vira a comemoração (dia e hora em destaque, resumo, "Conectar Google Agenda" ou "Na sua Google Agenda", "Ver
+  detalhes" e "Agendar outro horário"). Horário tomado no meio do caminho: aviso e sugestões no bloco do horário, mesma chave de
+  idempotência. `/<slug>/agendar` só leva ao Início (`#agendar`) com a pré-seleção (`?pet=`, `?servicos=`, `?profissional=`): só
+  vale o que é deste cliente e é oferecido ao pet; com um pet só (ou loja sem nicho) abre já nos serviços ou no profissional; com
+  2+ pets abre no pet e guarda os serviços; o que não é oferecido cai com o aviso "X não é oferecido para {pet}" (serviço do Clube
+  para quem não é: "X é só para quem é do Clube"). Remarcar (`/<slug>/horarios/<id>/remarcar`) usa a mesma cascata só com
+  profissional, dia e horário; com um profissional que não faz mais o serviço, mostra o bloco do profissional com o aviso.
 - **Horários**: lista, detalhe, remarcar e cancelar dentro do prazo (fora do prazo, mostra o telefone da loja).
-- **Mais**: Meus horários, Meus pets (loja pet; arquivar tira o pet do Agendar, os horários já marcados dele continuam e a
-  confirmação avisa quantos são), Prêmios (Fidelidade, com o saldo); Minha conta, trocar de loja (2+ lojas), abrir o painel
-  (equipe); avisos por e-mail; Sair (volta à entrada da loja, `/<slug>/entrar`); excluir a conta na loja.
+- **Mais**: quem está entrando e um menu só: Histórico de horários (abre em Anteriores; Próximos continua na aba), Minha conta,
+  Trocar de loja (2+ lojas), Abrir painel (equipe) e Suporte (`agendaflui.com.br/#duvidas`, nova aba). No pé: **Sair** (largura
+  cheia; volta à entrada da loja, `/<slug>/entrar`), "Feito com Agenda Flui" e o aviso dos Termos de uso e da Política de
+  privacidade (site do Agenda Flui). Prêmios e pets moram no Início; a preferência de e-mail gravada continua valendo, sem tela.
+  **Minha conta** (`/conta`) termina com "Excluir minha conta nesta loja", uma linha por loja, que leva a `/<slug>/mais/excluir`
+  (a volta é Minha conta).
 - O tema segue a marca da loja (cores, logo, símbolo).
 
 ## Módulos opcionais
@@ -134,7 +149,11 @@ Ligados por conta pelo admin (aba Módulos no painel dev). Desligado, o menu som
 - **Banners** (`banners`): imagens com link no Início do cliente.
 - **Loja** (`store`): produtos, categorias e imagens; carrinho, endereços (CEP pelo ViaCEP), frete pela Frenet ou retirada;
   pagamento pelo Mercado Pago (Pix e cartão); pedidos com prazo para pagar e vencimento automático; o dono marca a entrega.
-  Estorno é feito no Mercado Pago. Para o cliente: a vitrine só mostra categorias com produto à venda; o carrinho é de quem o
+  Estorno é feito no Mercado Pago. Para o cliente: a vitrine mostra cada produto em caixa branca (foto quadrada, selo de
+  desconto, nome em até 2 linhas, preço e um "+" que põe 1 no carrinho; esgotado sem botão); o carrinho é um botão redondo com
+  selo de contagem, sempre no cabeçalho; a página do produto traz categoria, preço com o percentual, estoque ("Últimas N
+  unidades"), quantidade e "Pôr no carrinho" na mesma linha (fixa acima da navegação no celular), formas de receber e "Você
+  também pode gostar" (mesma categoria); a vitrine só mostra categorias com produto à venda; o carrinho é de quem o
   encheu; diminuir a quantidade nunca é recusado por estoque (se o estoque caiu, a linha vai ao que há); o pedido recusa preço
   que mudou depois de a tela abrir e recalcula o frete quando a cotação (30 min) venceu.
 
