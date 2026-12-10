@@ -10,3 +10,7 @@ export const LOGO: Record<string, { texto: string; ok: boolean }> = {
   forbidden: { texto: 'Só o dono da conta troca a logo.', ok: false },
   refused: { texto: 'Não foi possível trocar a logo. Tente outra imagem.', ok: false },
 }
+
+/** O texto ao lado do envio da logo (Começar e Configurações). */
+export const ONDE_A_LOGO_APARECE = 'Aparece no app dos seus clientes, na tela de entrada e no menu do painel.'
+export const SEM_LOGO = 'Sem logo, o nome da loja aparece no lugar.'

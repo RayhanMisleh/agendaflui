@@ -5,10 +5,9 @@ import { DomainError } from '@/server/domain/errors'
 import { getPrize } from '@/server/domain/loyalty/prizes'
 import type { PrizeView } from '@/server/domain/loyalty/prizes'
 import { getPainelContext } from '@/server/domain/settings/painel-context'
-import { Card, LinkButton } from '@/ui/components'
+import { Card, ImageUpload, LinkButton } from '@/ui/components'
 import { um, porCodigo } from '@/app/_lib/params'
 import { ShellPage } from '@/ui/shells'
-import { ImagemUpload } from '../../../_lib/ImagemUpload'
 import { MENSAGENS_DE_IMAGEM } from '../../../_lib/imagem'
 import { requirePainelModule } from '../../../_lib/modulo'
 import { PremioForm } from '../../FidelidadePainel'
@@ -56,7 +55,7 @@ export default async function PremioPage({
               {aviso.texto}
             </p>
           ) : null}
-          <ImagemUpload action={`/painel/fidelidade/premios/${premio.id}/imagem`} rotulo={`Imagem de ${premio.name}`} src={premio.imageUrl} dica="JPEG, PNG ou WebP, até 8 MB. A imagem não é cortada." />
+          <ImageUpload variant="wide" action={`/painel/fidelidade/premios/${premio.id}/imagem`} label="Imagem do prêmio" src={premio.imageUrl} hint="Aparece nos prêmios do clube. A imagem não é cortada." />
         </Card>
         <Card as="section" aria-labelledby="premio-dados" className="af-profile">
           <h2 id="premio-dados" className="af-section__title">

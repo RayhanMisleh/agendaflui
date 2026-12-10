@@ -1,6 +1,6 @@
 'use client'
 import { useState } from 'react'
-import { BrandPreview, Button, ColorField, Field, FoldablePreview, Input, SidebarStylePicker } from '@/ui/components'
+import { BrandPreview, ColorField, Field, FoldablePreview, ImageUpload, Input, SidebarStylePicker } from '@/ui/components'
 import { previewTheme } from '@/shared/theme/preview'
 import { THEME_WARNING_TEXT } from '@/shared/theme/derive'
 import { ACCENT_FIELD_LABEL, PRIMARY_FIELD_LABEL } from '@/shared/theme/labels'
@@ -50,50 +50,19 @@ export function MarcaForm({ action, valores, logoUrl }: { action: AcaoConta; val
   )
 }
 
-const SLOTS: ReadonlyArray<{ slot: keyof Imagens; label: string; hint: string }> = [
-  { slot: 'logo', label: 'Logo', hint: 'Aparece na barra lateral do painel.' },
-  { slot: 'symbol', label: 'Símbolo', hint: 'A marca em tamanho pequeno, para o menu recolhido.' },
-  { slot: 'favicon', label: 'Favicon', hint: 'O ícone da aba do navegador. Use uma imagem quadrada.' },
-  { slot: 'loginImage', label: 'Imagem de entrada', hint: 'A imagem da tela de entrada da conta.' },
+const SLOTS: ReadonlyArray<{ slot: keyof Imagens; variant: 'logo' | 'square' | 'wide'; label: string; hint: string }> = [
+  { slot: 'logo', variant: 'logo', label: 'Logo', hint: 'Aparece na barra lateral do painel.' },
+  { slot: 'loginImage', variant: 'wide', label: 'Imagem de entrada', hint: 'A imagem da tela de entrada da conta.' },
+  { slot: 'symbol', variant: 'square', label: 'Símbolo', hint: 'A marca em tamanho pequeno, para o menu recolhido.' },
+  { slot: 'favicon', variant: 'square', label: 'Favicon', hint: 'O ícone da aba do navegador. Use uma imagem quadrada.' },
 ]
 
-/** Uma ficha por imagem: formulário POST multipart para a rota própria de imagens (funciona sem JavaScript). */
-function Slot({ businessId, slot, label, hint, url }: { businessId: string; slot: keyof Imagens; label: string; hint: string; url: string | null }) {
-  return (
-    <form method="post" action={`/contas/${businessId}/imagens/${slot}`} encType="multipart/form-data" className="af-imgslot">
-      <div className="af-imgslot__view">
-        {url ? (
-          // eslint-disable-next-line @next/next/no-img-element -- imagem da conta servida pela rota /arquivos
-          <img src={url} alt={`${label} atual`} className="af-imgslot__img" />
-        ) : (
-          <span className="af-imgslot__empty">Sem imagem</span>
-        )}
-      </div>
-      <div className="af-imgslot__body">
-        <Field label={label} hint={`${hint} JPEG, PNG ou WebP, até 8 MB.`}>
-          <input type="file" name="file" accept="image/png,image/jpeg,image/webp" className="af-input" />
-        </Field>
-        <div className="af-imgslot__actions">
-          <Button type="submit" variant="primary" size="sm">
-            Enviar {label.toLowerCase()}
-          </Button>
-          {url ? (
-            <Button type="submit" name="intent" value="remove" size="sm" formNoValidate>
-              Remover {label.toLowerCase()}
-            </Button>
-          ) : null}
-        </div>
-      </div>
-    </form>
-  )
-}
-
-/** Uma ficha por imagem da marca: prévia da atual, enviar e remover. O resultado volta na URL (`?imagem=`). */
+/** Uma ficha por imagem da marca: escolher já envia. O resultado volta na URL (`?imagem=`), no alto do cartão Imagens. */
 export function ImagensForm({ businessId, imagens }: { businessId: string; imagens: Imagens }) {
   return (
     <div className="af-imgslots">
       {SLOTS.map((s) => (
-        <Slot key={s.slot} businessId={businessId} slot={s.slot} label={s.label} hint={s.hint} url={imagens[s.slot]} />
+        <ImageUpload key={s.slot} variant={s.variant} action={`/contas/${businessId}/imagens/${s.slot}`} anchor="imagens" label={s.label} hint={s.hint} src={imagens[s.slot]} />
       ))}
     </div>
   )

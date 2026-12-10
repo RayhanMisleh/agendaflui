@@ -1,6 +1,5 @@
 import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react'
-import { SubmitButton } from '@/ui/components'
-import { ImagemUpload } from '../_lib/ImagemUpload'
+import { ImageUpload, SubmitButton } from '@/ui/components'
 
 const MAXIMO = 6
 
@@ -11,7 +10,7 @@ const MAXIMO = 6
 export function ProdutoImagens({ productId, nome, imagens }: { productId: string; nome: string; imagens: { id: string; url: string }[] }) {
   const action = `/painel/loja/produtos/${productId}/imagens`
   const botao = (intent: 'up' | 'down' | 'remove', imageId: string, rotulo: string, icone: React.ReactNode, desativado = false) => (
-    <form method="post" action={action} encType="multipart/form-data">
+    <form method="post" action={`${action}#produto-imagens`} encType="multipart/form-data">
       <input type="hidden" name="intent" value={intent} />
       <input type="hidden" name="imageId" value={imageId} />
       <SubmitButton size="sm" variant={intent === 'remove' ? 'ghost' : 'secondary'} icon={icone} disabled={desativado} aria-label={rotulo}>
@@ -40,7 +39,7 @@ export function ProdutoImagens({ productId, nome, imagens }: { productId: string
         <p className="af-section__help">Este produto ainda não tem imagem. Envie a primeira abaixo.</p>
       )}
       {imagens.length < MAXIMO ? (
-        <ImagemUpload action={action} rotulo="Nova imagem" src={null} dica={`JPEG, PNG ou WebP, até 8 MB. Faltam ${MAXIMO - imagens.length} para o máximo de ${MAXIMO}.`} />
+        <ImageUpload variant="wide" action={action} anchor="produto-imagens" label="Nova imagem" src={null} hint={`Cabem mais ${MAXIMO - imagens.length}, de ${MAXIMO}.`} />
       ) : (
         <p className="af-section__help">O produto já tem {MAXIMO} imagens. Remova uma para enviar outra.</p>
       )}

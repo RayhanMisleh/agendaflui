@@ -61,6 +61,7 @@
   /* ---- Seções ---- */
   .af-section__title {
     margin: 0;
+    scroll-margin-top: 5.5rem;
     color: var(--ink);
     font-family: var(--font-display);
     font-size: var(--text-h3);
@@ -161,54 +162,13 @@
   /* ---- Imagens da marca ---- */
   .af-imgslots {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
     gap: 1.25rem;
   }
-  .af-imgslot {
-    display: grid;
-    grid-template-columns: 6.5rem minmax(0, 1fr);
-    gap: 1rem;
-    align-items: start;
-    min-width: 0;
-    padding: 0.875rem;
+  .af-imgslots > * {
+    padding: 1.25rem;
     border-radius: var(--radius-card);
     background-color: var(--ground);
-  }
-  .af-imgslot__view {
-    display: grid;
-    place-items: center;
-    width: 6.5rem;
-    height: 6.5rem;
-    overflow: hidden;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-chip);
-    background-color: var(--surface);
-  }
-  .af-imgslot__img {
-    max-width: 100%;
-    max-height: 100%;
-    object-fit: contain;
-  }
-  .af-imgslot__empty {
-    padding: 0.25rem;
-    color: var(--ink-muted);
-    font-size: 0.75rem;
-    text-align: center;
-  }
-  .af-imgslot__body {
-    display: grid;
-    gap: 0.625rem;
-    min-width: 0;
-  }
-  .af-imgslot__actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-  }
-  @media (max-width: 479.98px) {
-    .af-imgslot {
-      grid-template-columns: minmax(0, 1fr);
-    }
   }
 
   /* ---- Equipe ---- */

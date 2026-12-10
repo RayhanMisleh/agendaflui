@@ -6,7 +6,7 @@ import { requireCustomer } from '@/server/auth/guards'
 import { DomainError } from '@/server/domain/errors'
 import { countUpcomingAppointments, getPet } from '@/server/domain/pets/pets'
 import { getNicheSettings } from '@/server/domain/settings/niche-settings'
-import { AvatarUpload, Card, LinkButton, PetIllustration } from '@/ui/components'
+import { Card, ImageUpload, LinkButton, PetCard, PetIllustration } from '@/ui/components'
 import { ClientePagina } from '@/ui/shells'
 import { metadataDaLoja } from '../../../_lib/loja'
 import { AVISO_SEM_GATOS, petAgendavel } from '../_lib/ListaDePets'
@@ -39,20 +39,22 @@ export default async function PetPage({ params, searchParams }: Props) {
   return (
     <ClientePagina title={pet.name} back={{ href: `/${slug}/pets`, label: 'Meus pets' }}>
       <div className="af-cl-pet">
-        <div className="af-cl-pet__head">
-          <span className="af-cl-pet__photo" aria-hidden="true">
-            {pet.photoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element -- a foto vem do armazenamento da conta; sem otimização aqui
-              <img src={pet.photoUrl} alt="" />
-            ) : (
-              <PetIllustration variant={pet.variant} size={48} />
-            )}
-          </span>
-          <div>
-            <p className="af-cl-pet__type">{pet.rangeLabel ? `${pet.typeLabel} · ${pet.rangeLabel}` : pet.typeLabel}</p>
-            {pet.ageLabel ? <p className="af-cl-pet__type">{pet.ageLabel}</p> : null}
-          </div>
-        </div>
+        {pet.archived ? (
+          <PetCard pet={pet} />
+        ) : (
+          <ImageUpload
+            variant="round"
+            action={`/${slug}/pets/${pet.id}/foto`}
+            label={`Foto de ${pet.name}`}
+            src={pet.photoUrl}
+            placeholder={<PetIllustration variant={pet.variant} size={64} />}
+          >
+            <div>
+              <p className="af-cl-pet__type">{pet.rangeLabel ? `${pet.typeLabel} · ${pet.rangeLabel}` : pet.typeLabel}</p>
+              {pet.ageLabel ? <p className="af-cl-pet__type">{pet.ageLabel}</p> : null}
+            </div>
+          </ImageUpload>
+        )}
         {foto ? (
           <p role={foto.ok ? 'status' : 'alert'} className={foto.ok ? 'af-cl-notice af-cl-notice--ok' : 'af-cl-notice'}>
             {foto.texto}
@@ -72,7 +74,6 @@ export default async function PetPage({ params, searchParams }: Props) {
             ) : (
               <p className="af-cl-pets__note">{AVISO_SEM_GATOS}</p>
             )}
-            <AvatarUpload action={`/${slug}/pets/${pet.id}/foto`} name={pet.name} src={pet.photoUrl} />
             <PetEditForm
               slug={slug}
               servesCats={servesCats}

@@ -9,7 +9,7 @@ import { getPet } from '@/server/domain/pets/pets'
 import type { PetView } from '@/server/domain/pets/pets'
 import { getPainelContext } from '@/server/domain/settings/painel-context'
 import { PET_NICHE } from '@/server/niches/pet'
-import { AvatarUpload, Card, LinkButton, PetCard } from '@/ui/components'
+import { Card, ImageUpload, LinkButton, PetCard, PetIllustration, PetSummary } from '@/ui/components'
 import { um, porCodigo } from '@/app/_lib/params'
 import { ShellPage } from '@/ui/shells'
 import { PetCuidados } from '../PetCuidados'
@@ -76,13 +76,22 @@ export default async function PetPage({
         ) : null}
 
         <Card as="section" aria-label="Resumo do pet" className="af-profile">
-          <PetCard pet={pet} />
           {podeEscrever && !pet.archived ? (
-            <details className="af-profile__photo" open={novo || foto !== null}>
-              <summary>{pet.photoUrl ? 'Trocar a foto' : 'Adicionar foto'}</summary>
-              <AvatarUpload action={`/painel/clientes/${cliente.id}/pets/${pet.id}/foto`} name={pet.name} src={pet.photoUrl} />
-            </details>
-          ) : null}
+            <ImageUpload
+              variant="round"
+              align="start"
+              action={`/painel/clientes/${cliente.id}/pets/${pet.id}/foto`}
+              label={`Foto de ${pet.name}`}
+              src={pet.photoUrl}
+              placeholder={<PetIllustration variant={pet.variant} size={56} />}
+            >
+              <div className="af-petcard__body">
+                <PetSummary pet={pet} />
+              </div>
+            </ImageUpload>
+          ) : (
+            <PetCard pet={pet} />
+          )}
         </Card>
 
         <Card as="section" aria-labelledby="pet-dados" className="af-profile">

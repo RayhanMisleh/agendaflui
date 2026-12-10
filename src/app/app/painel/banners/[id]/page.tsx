@@ -4,10 +4,9 @@ import { requireTenant } from '@/server/auth/guards'
 import { getBanner } from '@/server/domain/banners/banners'
 import type { BannerView } from '@/server/domain/banners/banners'
 import { DomainError } from '@/server/domain/errors'
-import { Card, LinkButton } from '@/ui/components'
+import { Card, ImageUpload, LinkButton } from '@/ui/components'
 import { um, porCodigo } from '@/app/_lib/params'
 import { ShellPage } from '@/ui/shells'
-import { ImagemUpload } from '../../_lib/ImagemUpload'
 import { MENSAGENS_DE_IMAGEM } from '../../_lib/imagem'
 import { requirePainelModule } from '../../_lib/modulo'
 import { BannerForm } from '../BannerForm'
@@ -52,7 +51,7 @@ export default async function BannerPage({
               {aviso.texto}
             </p>
           ) : null}
-          <ImagemUpload action={`/painel/banners/${banner.id}/imagem`} rotulo={`Imagem de ${banner.title}`} src={banner.imageUrl} dica="JPEG, PNG ou WebP, até 8 MB, com pelo menos 400 pixels no lado menor. Use 16:9 (por exemplo 1920 x 1080); a imagem não é cortada." />
+          <ImageUpload variant="wide" action={`/painel/banners/${banner.id}/imagem`} label="Imagem do banner" src={banner.imageUrl} hint="Use 16:9, por exemplo 1920 x 1080 (no mínimo 400 pixels no lado menor). A imagem não é cortada." />
         </Card>
         <Card as="section" aria-labelledby="banner-dados" className="af-profile">
           <h2 id="banner-dados" className="af-section__title">

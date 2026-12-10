@@ -125,46 +125,6 @@
     gap: 1.5rem;
     min-width: 0;
   }
-  .af-onb__logo {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 1rem;
-    align-items: center;
-  }
-  .af-onb__logo-frame {
-    display: grid;
-    place-items: center;
-    width: 8rem;
-    height: 8rem;
-    border: 1px dashed var(--line);
-    border-radius: var(--radius-card);
-    background-color: var(--ground);
-    overflow: hidden;
-  }
-  .af-onb__logo-img {
-    max-width: 100%;
-    max-height: 100%;
-    object-fit: contain;
-  }
-  .af-onb__logo-empty {
-    color: var(--ink-muted);
-    font-size: var(--text-small);
-  }
-  .af-onb__logo-body {
-    display: grid;
-    gap: 0.5rem;
-    min-width: 0;
-  }
-  .af-onb__logo-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-  }
-  @media (min-width: 40rem) {
-    .af-onb__logo {
-      grid-template-columns: auto minmax(0, 1fr);
-    }
-  }
 
   /* Expediente */
   .af-onb__choices {

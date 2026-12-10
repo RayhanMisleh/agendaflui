@@ -378,8 +378,13 @@
   }
   .af-bp__logo {
     display: block;
+    box-sizing: border-box;
     max-width: 100%;
-    max-height: 1.25rem;
+    max-height: 2rem;
+    padding: 0.25rem 0.5rem;
+    border-radius: var(--radius-chip);
+    /* A mesma placa clara que a logo ganha no painel. */
+    background-color: var(--surface);
     object-fit: contain;
     object-position: left center;
   }
