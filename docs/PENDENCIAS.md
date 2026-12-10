@@ -19,7 +19,7 @@ Só o que está aberto hoje. Tirar daqui o que for resolvido.
 
 Nada disso foi rodado contra o Asaas de verdade (só o `FakeAsaas`). Roteiro de aceite, no sandbox:
 
-- Conectar em Sistema → Asaas (chave de sandbox): conta e chave PIX conferidas, webhook registrado e situação "ativo".
+- Conectar em Configurações → Asaas (chave de sandbox): conta e chave PIX conferidas, webhook registrado e situação "ativo".
 - Gerar o link de cobrança de uma loja de teste (CPF/CNPJ válido) com cada um dos três planos e ver o primeiro mês e a página `/pagar/<token>`.
 - Plano anual (`cycle: YEARLY`) e forma `UNDEFINED` (cartão ou Pix): o Asaas aceita, a fatura (`invoiceUrl`) abre e o webhook traz a forma escolhida.
 - Pagar um mês por PIX e outro por boleto no sandbox: o webhook chega e o mês fica pago na hora, sem esperar o agendador.
@@ -41,7 +41,7 @@ Nada disso foi rodado contra o Asaas de verdade (só o `FakeAsaas`). Roteiro de 
 - Cadastro pela loja até o quiz do pet; agendar, remarcar, cancelar fora do prazo; "Conectar Google Agenda" com o Google de verdade no celular (Android e iPhone).
 - Loja até o Mercado Pago de teste; excluir a conta na loja (com senha e só com Google).
 - `/painel/comecar` completo; envio de logo, foto da equipe e imagens; CSV de relatórios.
-- Cobrança: página `/pagar/<token>` no celular (QR, copiar PIX e linha digitável, abrir o boleto, "Já paguei"); as telas Sistema → Asaas e Cobrança (abas Mensalidades e Planos, tabelas e a faixa de aviso) e a aba Cobrança da loja em tela estreita.
+- Cobrança: página `/pagar/<token>` no celular (QR, copiar PIX e linha digitável, abrir o boleto, "Já paguei"); as telas Configurações → Asaas e Cobrança (abas Mensalidades e Planos, tabelas e a faixa de aviso) e a aba Cobrança da loja em tela estreita.
 
 ## Produto (decisões a revisar)
 

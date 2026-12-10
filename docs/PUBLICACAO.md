@@ -28,7 +28,7 @@ auditoria sem IP). A partida avisa no log quando `TRUSTED_PROXY_HOPS` é 0, quan
 `Origin == Host`, e o roteamento por host também usa o `Host` (nunca `X-Forwarded-Host`); se o proxy reescrever o
 `Host`, essas rotas recusam o envio. Sem `SMTP_URL` nem `RESEND_API_KEY` o servidor sobe, mas convites e cadastro de clientes não chegam. `RESEND_API_KEY`
 substitui o SMTP (vale o Resend se as duas existem) e exige `MAIL_FROM` com o domínio verificado no Resend; o botão
-"Enviar e-mail de teste para mim" na página Sistema do painel dev confere o envio.
+um convite de admin (Admins) confere o envio.
 `INTEGRATIONS_MODE` (opcional) escolhe as integrações externas (Mercado Pago, Frenet e ViaCEP): `real` ou `fake`. Em
 produção o padrão é `real`: deixe a variável de fora ou use `real`. `fake` só vale em desenvolvimento e teste; em
 produção ele impede a partida.
@@ -58,7 +58,7 @@ rode `prisma migrate resolve --rolled-back <nome-da-migração>` e suba de novo.
 ## Retenção
 
 O agendador roda uma vez por dia, em lotes pequenos, a limpeza de avisos terminados com mais de 90 dias,
-auditoria com mais de 2 anos e eventos do webhook do Asaas já processados com mais de 90 dias (prazos em `src/server/db/retention.ts`). A execução aparece em /sistema como "Retenção de dados".
+auditoria com mais de 2 anos e eventos do webhook do Asaas já processados com mais de 90 dias (prazos em `src/server/db/retention.ts`). A execução aparece em /auditoria/sistema como "Retenção de dados".
 
 ## Saúde
 
@@ -114,7 +114,7 @@ Projeto no Google Cloud: `agenda-flui`.
    `https://www.googleapis.com/auth/calendar.app.created` (não sensível: o app cria a agenda "Agenda Flui" e mexe só nos
    eventos dela; nunca lê o resto). Status **Em produção** (em "Testando" o token de renovação vence em 7 dias). A agenda é
    ligada já no login com Google.
-4. No painel dev, Sistema → Google: cole o ID do cliente e a chave secreta. Sem as duas, os botões do Google não aparecem.
+4. No painel dev, Configurações → Google: cole o ID do cliente e a chave secreta. Sem as duas, os botões do Google não aparecem.
 
 Verificação: a marca está em revisão no Google. Nenhum dos escopos é sensível. O app ainda não tem `/privacidade` nem `/termos`; os links da tela
 de consentimento apontam para páginas do site.
@@ -147,7 +147,7 @@ Se o aviso der 401, a assinatura que o Mercado Pago manda não bate com a confer
 A plataforma cobra a mensalidade das lojas pela conta do dono no Asaas. Não há variável de ambiente: tudo é configurado no painel dev.
 
 1. No Asaas, gere uma chave de API (Integrações). O sandbox (`api-sandbox.asaas.com`) e a produção (`api.asaas.com`) têm contas e chaves separadas. O Asaas exige `User-Agent` nas chamadas; o app envia `AgendaFlui/0.1.0`.
-2. No painel dev, Sistema → Asaas: escolha o ambiente, cole a chave e conecte. A tela guarda a chave cifrada e mostra só os 4 últimos caracteres. Conferimos a conta e a chave PIX dela.
+2. No painel dev, Configurações → Asaas: escolha o ambiente, cole a chave e conecte. A tela guarda a chave cifrada e mostra só os 4 últimos caracteres. Conferimos a conta e a chave PIX dela.
 3. Ao conectar, o webhook `https://<APP_HOST>/webhooks/asaas` é registrado sozinho no Asaas, com um token gerado pelo app (nada a copiar). A tela mostra o endereço e a situação do webhook; se ele for interrompido, o agendador tenta reativá-lo e o painel dev mostra uma faixa de aviso.
 4. Defina multa, juros e a janela de "a pagar" na mesma tela, confira os planos em Cobrança, Planos, e gere o link de cobrança de cada loja na aba Cobrança dela.
 5. O agendador precisa estar ligado (`WORKER_ENABLED=true` em ao menos uma instância): ele reprocessa eventos e faz a conciliação diária.
@@ -157,7 +157,7 @@ A plataforma cobra a mensalidade das lojas pela conta do dono no Asaas. Não há
 Comece sempre no sandbox. Antes de trocar para produção:
 
 1. Cancele ou arquive as mensalidades de teste (com mensalidade aberta não dá para desconectar).
-2. Ainda conectado ao sandbox, em Sistema → Asaas, use "Limpar dados de teste" (só aparece conectado ao sandbox). Ele apaga cobranças, meses e eventos guardados aqui (os planos ficam) e não muda nada no Asaas.
+2. Ainda conectado ao sandbox, em Configurações → Asaas, use "Limpar dados de teste" (só aparece conectado ao sandbox). Ele apaga cobranças, meses e eventos guardados aqui (os planos ficam) e não muda nada no Asaas.
 3. Desconecte o Asaas.
 4. Conecte de novo com a chave de produção.
 

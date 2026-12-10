@@ -79,9 +79,9 @@ function Desconectada({ dados, acoes }: { dados: AsaasDados; acoes: AcoesAsaas }
   const atual = ultimo === 'teste' ? teste : conexao
   const pix = teste.values.testPix
   return (
-    <Card as="section" className="af-keycard" aria-labelledby="asaas-titulo">
-      <div className="af-keycard__head">
-        <h2 id="asaas-titulo" className="af-keycard__name">
+    <Card as="section" aria-labelledby="asaas-titulo">
+      <div className="af-card__head">
+        <h2 id="asaas-titulo" className="af-section__title">
           Conexão com o Asaas
         </h2>
         <StatusDot tone="neutral" label="Desconectado" />
@@ -154,28 +154,28 @@ function Conectada({ dados, acoes }: { dados: AsaasDados; acoes: AcoesAsaas }) {
   const versao = String(dados.version)
   const webhook = WEBHOOK[dados.webhookStatus]
   return (
-    <Card as="section" className="af-keycard" aria-labelledby="asaas-titulo">
-      <div className="af-keycard__head">
-        <h2 id="asaas-titulo" className="af-keycard__name">
+    <Card as="section" aria-labelledby="asaas-titulo">
+      <div className="af-card__head">
+        <h2 id="asaas-titulo" className="af-section__title">
           Conexão com o Asaas
         </h2>
         <StatusDot tone="success" label="Conectado" detail={`Chave …${dados.apiKeyLast4 ?? '----'}`} />
       </div>
-      <dl className="af-acctform">
+      <dl className="af-facts">
         <div>
-          <dt className="af-integration__help">Conta</dt>
+          <dt>Conta</dt>
           <dd>{dados.accountName ?? 'Sem nome'}</dd>
         </div>
         <div>
-          <dt className="af-integration__help">Ambiente</dt>
+          <dt>Ambiente</dt>
           <dd>{AMBIENTE_TEXTO[dados.environment]}</dd>
         </div>
         <div>
-          <dt className="af-integration__help">Chave PIX</dt>
+          <dt>Chave PIX</dt>
           <dd>{textoPix(dados.pixKeyOk)}</dd>
         </div>
         <div>
-          <dt className="af-integration__help">Webhook</dt>
+          <dt>Webhook</dt>
           <dd>
             <StatusDot tone={webhook.tone} label={webhook.label} />
           </dd>
@@ -187,7 +187,7 @@ function Conectada({ dados, acoes }: { dados: AsaasDados; acoes: AcoesAsaas }) {
         </Simples>
       )}
       <div>
-        <h3 className="af-keys__title">Endereço do webhook</h3>
+        <h3 className="af-subtitle">Endereço do webhook</h3>
         <div className="af-integration__url">
           <code>{dados.webhookUrl}</code>
           <CopyButton text={dados.webhookUrl} label="Copiar o endereço do webhook" variant="secondary" />
@@ -210,11 +210,11 @@ function Conectada({ dados, acoes }: { dados: AsaasDados; acoes: AcoesAsaas }) {
           }}>
           {trocando ? 'Cancelar a troca' : 'Trocar chave'}
         </Button>
-        <Button variant="danger" size="sm" onClick={() => setDesligando(true)}>
+        <Button variant="secondary" className="af-button--perigo" size="sm" onClick={() => setDesligando(true)}>
           Desconectar
         </Button>
         {dados.environment === 'SANDBOX' ? (
-          <Button variant="danger" size="sm" onClick={() => setLimpando(true)}>
+          <Button variant="secondary" className="af-button--perigo" size="sm" onClick={() => setLimpando(true)}>
             Limpar dados de teste
           </Button>
         ) : null}
@@ -257,14 +257,15 @@ function Padroes({ dados, acao }: { dados: AsaasDados; acao: AcaoConta }) {
   const [avisa, setAvisa] = useState(dados.asaasNotifies)
   const v = (nome: keyof typeof inicial): string => state.values[nome] ?? inicial[nome]
   return (
-    <Card as="section" className="af-keycard" aria-labelledby="padroes-titulo">
-      <h2 id="padroes-titulo" className="af-keycard__name">
+    <Card as="section" aria-labelledby="padroes-titulo">
+      <h2 id="padroes-titulo" className="af-section__title">
         Multa, juros e janela
       </h2>
       <p className="af-integration__help">Valem para as novas cobranças. Valor, ciclo e forma de pagamento vêm do plano de cada conta.</p>
       <form action={formAction} className="af-acctform" noValidate>
         <input type="hidden" name="version" value={dados.version} />
         {state.ok ? null : <FormErrors message={state.message} fields={state.fields} labels={ROTULOS} />}
+        <div className="af-wizard__grid">
         <Field label="Multa por atraso (%)" hint="No máximo 2%." error={state.fields.fine}>
           <Input name="fine" inputMode="decimal" autoComplete="off" defaultValue={v('fine')} />
         </Field>
@@ -274,6 +275,7 @@ function Padroes({ dados, acao }: { dados: AsaasDados; acao: AcaoConta }) {
         <Field label={'Janela de "a pagar" (dias)'} hint="Quantos dias antes do vencimento o mês aparece como a pagar." error={state.fields.payableDays}>
           <Input name="payableDays" type="number" min={0} max={31} defaultValue={v('payableDays')} />
         </Field>
+        </div>
         {avisa ? <input type="hidden" name="asaasNotifies" value="on" /> : null}
         <Switch checked={avisa} onCheckedChange={setAvisa} label="O Asaas também avisa o cliente (e-mail e SMS do Asaas)" />
         <div className="af-acctform__foot">
@@ -287,12 +289,12 @@ function Padroes({ dados, acao }: { dados: AsaasDados; acao: AcaoConta }) {
   )
 }
 
-/** Sistema > Asaas: a conexão e a multa, os juros e a janela de cobrança. A chave de API nunca volta à tela. */
+/** Configurações > Asaas: a conexão e a multa, os juros e a janela de cobrança. A chave de API nunca volta à tela. */
 export function AsaasForms({ dados, acoes }: { dados: AsaasDados; acoes: AcoesAsaas }) {
   return (
-    <div className="af-keys__list">
+    <>
       {dados.connected ? <Conectada dados={dados} acoes={acoes} /> : <Desconectada dados={dados} acoes={acoes} />}
       <Padroes dados={dados} acao={acoes.padroes} />
-    </div>
+    </>
   )
 }

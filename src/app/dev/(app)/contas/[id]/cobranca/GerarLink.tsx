@@ -35,8 +35,8 @@ function PlanoDaConta({ dados, acao }: { dados: DadosLink; acao: AcaoConta }) {
   const [state, formAction, pending] = useActionState(comAviso, estadoInicial({ version: String(dados.businessVersion) }))
   const [escolhido, setEscolhido] = useState(dados.attachedPlanId ?? '')
   return (
-    <Card as="section" className="af-keycard" aria-labelledby="plano-titulo">
-      <h2 id="plano-titulo" className="af-keycard__name">
+    <Card as="section" aria-labelledby="plano-titulo">
+      <h2 id="plano-titulo" className="af-section__title">
         Plano da conta
       </h2>
       <form action={formAction} className="af-acctform" noValidate>
@@ -75,7 +75,7 @@ export function GerarLink({ dados, anexar, ativar }: { dados: DadosLink; anexar:
     <>
       <PlanoDaConta dados={dados} acao={anexar} />
       {plano === null ? (
-        <Card as="section" className="af-keycard">
+        <Card as="section">
           <EmptyHint>Salve um plano para gerar o link de cobrança desta conta.</EmptyHint>
         </Card>
       ) : (
@@ -92,8 +92,8 @@ function Cobranca({ dados, plano, acao }: { dados: DadosLink; plano: PlanView; a
   const [documento, setDocumento] = useState('')
   const aviso = avisoDeDiaUtil(vencimento)
   return (
-    <Card as="section" className="af-keycard" aria-labelledby="ativar-titulo">
-      <h2 id="ativar-titulo" className="af-keycard__name">
+    <Card as="section" aria-labelledby="ativar-titulo">
+      <h2 id="ativar-titulo" className="af-section__title">
         Link de cobrança
       </h2>
       <p className="af-integration__help">
@@ -103,12 +103,14 @@ function Cobranca({ dados, plano, acao }: { dados: DadosLink; plano: PlanView; a
         <input type="hidden" name="version" value={dados.businessVersion} />
         <input type="hidden" name="planId" value={plano.id} />
         <FormErrors message={state.ok ? null : state.message} fields={state.fields} labels={ROTULOS_COBRANCA} />
+        <div className="af-wizard__grid">
         <Field label="Valor (R$)" hint="Vem do plano. Mude só se combinou outro valor com esta loja." error={state.fields.value}>
           <MoneyField name="value" defaultValue={formatMoneyInput(plano.valueCents)} />
         </Field>
         <Field label="Primeiro vencimento" hint="O dia dele vira o dia fixo da cobrança (de 1 a 28)." error={state.fields.dueDate}>
           <Input type="date" name="dueDate" value={vencimento} onChange={(e) => setVencimento(e.target.value)} />
         </Field>
+        </div>
         {aviso ? (
           <p role="status" className="af-integration__help">
             {aviso}

@@ -73,9 +73,9 @@ export function MensalidadeAtiva({ dados, acoes }: { dados: BusinessBilling; aco
   const fidelidade = mensalidade.commitmentActive && mensalidade.commitmentUntil !== null
   return (
     <>
-      <Card as="section" className="af-keycard" aria-labelledby="mensalidade-titulo">
-        <div className="af-keycard__head">
-          <h2 id="mensalidade-titulo" className="af-keycard__name">
+      <Card as="section" aria-labelledby="mensalidade-titulo">
+        <div className="af-card__head">
+          <h2 id="mensalidade-titulo" className="af-section__title">
             Link de cobrança
           </h2>
           <StatusDot tone={situacao.tone} label={situacao.label} />
@@ -86,7 +86,7 @@ export function MensalidadeAtiva({ dados, acoes }: { dados: BusinessBilling; aco
           </p>
         ) : null}
         {mensalidade.status === 'CREATING' ? <p className="af-integration__help">A ativação está em andamento. Recarregue a página em instantes.</p> : null}
-        {!dados.settingsConnected ? <p className="af-integration__help">O Asaas não está conectado. Conecte em Sistema, Asaas para alterar a cobrança.</p> : null}
+        {!dados.settingsConnected ? <p className="af-integration__help">O Asaas não está conectado. Conecte em Configurações, Asaas para alterar a cobrança.</p> : null}
         {dados.publicUrl === null ? null : (
           <div className="af-integration__url">
             <code>{dados.publicUrl}</code>
@@ -96,34 +96,34 @@ export function MensalidadeAtiva({ dados, acoes }: { dados: BusinessBilling; aco
             </LinkButton>
           </div>
         )}
-        <dl className="af-acctform">
+        <dl className="af-facts">
           <div>
-            <dt className="af-integration__help">Plano</dt>
+            <dt>Plano</dt>
             <dd>{mensalidade.planName ?? 'Sem plano (cobrança antiga)'}</dd>
           </div>
           <div>
-            <dt className="af-integration__help">Valor</dt>
+            <dt>Valor</dt>
             <dd>
               {formatMoney(mensalidade.valueCents)}
               {mensalidade.cycle === 'YEARLY' ? ' por ano' : ' /mês'}
             </dd>
           </div>
           <div>
-            <dt className="af-integration__help">Forma de pagamento</dt>
+            <dt>Forma de pagamento</dt>
             <dd>{METHOD_LABEL[mensalidade.method]}</dd>
           </div>
           <div>
-            <dt className="af-integration__help">Próximo vencimento</dt>
+            <dt>Próximo vencimento</dt>
             <dd>{mensalidade.nextDueDate === null ? 'Nenhum em aberto' : formatLocalDate(mensalidade.nextDueDate)}</dd>
           </div>
           {mensalidade.commitmentMonths > 0 && mensalidade.commitmentUntil !== null ? (
             <div>
-              <dt className="af-integration__help">Fidelidade</dt>
+              <dt>Fidelidade</dt>
               <dd>Até {formatLocalDate(mensalidade.commitmentUntil)}</dd>
             </div>
           ) : null}
           <div>
-            <dt className="af-integration__help">Situação</dt>
+            <dt>Situação</dt>
             <dd>
               <StatusDot tone={TOM_DA_SITUACAO[dados.situation.kind]} label={textoDaSituacao(dados.situation)} />
             </dd>
@@ -136,7 +136,7 @@ export function MensalidadeAtiva({ dados, acoes }: { dados: BusinessBilling; aco
               <Button variant="secondary" onClick={() => setValor(true)}>
                 Alterar valor
               </Button>
-              <Button variant="danger" onClick={() => setCancelar(true)}>
+              <Button variant="secondary" className="af-button--perigo" onClick={() => setCancelar(true)}>
                 Cancelar cobrança
               </Button>
             </div>
@@ -164,8 +164,8 @@ export function MensalidadeAtiva({ dados, acoes }: { dados: BusinessBilling; aco
         cancelLabel="Manter cobrança"
         hidden={{ version: String(mensalidade.version) }}
       />
-      <Card as="section" className="af-keycard" aria-labelledby="linha-titulo">
-        <h2 id="linha-titulo" className="af-keycard__name">
+      <Card as="section" aria-labelledby="linha-titulo">
+        <h2 id="linha-titulo" className="af-section__title">
           Linha do tempo
         </h2>
         {dados.timeline.length === 0 ? (

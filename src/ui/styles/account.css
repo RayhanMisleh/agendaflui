@@ -241,34 +241,6 @@
     color: var(--ink);
     font-size: var(--text-small);
   }
-  /* ---- Cartões de configuração empilhados (cobrança da loja, Asaas, integrações) ---- */
-  .af-keys__list {
-    display: grid;
-    gap: 1.25rem;
-    min-width: 0;
-  }
-  .af-keycard {
-    display: grid;
-    gap: 0.75rem;
-    align-content: start;
-    min-width: 0;
-  }
-  .af-keycard__head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem 1rem;
-  }
-  .af-keycard__name {
-    margin: 0;
-    color: var(--ink);
-    font-family: var(--font-display);
-    font-size: var(--text-h3);
-    font-weight: 600;
-    line-height: var(--text-h3-lh);
-    letter-spacing: -0.015em;
-  }
   .af-integration__help {
     margin: 0;
     color: var(--ink-muted);

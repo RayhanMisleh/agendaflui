@@ -67,6 +67,12 @@ proxy do servidor precisa preservar o `Host`; as rotas POST do painel dev confer
   de vez por toque, rolagem ou teclado).
 - Cada página desenha só o miolo: `ShellPage` (painel e dev), `AccountPage` (conta) ou `ClientePagina` (área do cliente), que envolvem o
   conteúdo em `PageTransition` (`ViewTransition` do React). O `loading.tsx` de cada rota é só o esqueleto do miolo.
+- Ritmo do painel dev (`src/ui/styles/dev.css`, escopo `.af-shell--dev`): o miolo empilha os blocos com 1,5 rem; cartão tem 1 rem de
+  respiro no celular e 1,5 rem a partir de 48 rem, com 1 rem entre título, ajuda e conteúdo. A página só põe um bloco depois do outro:
+  nenhuma tela cria margem própria. Título de cartão é `af-section__title` (h3), subtítulo `af-subtitle`; campos vão em
+  `af-wizard__grid` (2 colunas a partir de 48 rem, dica depois do campo para as linhas alinharem); fatos rótulo e valor em
+  `af-facts`; números em `af-metrics` e `af-tiles` (grade automática, número de 1,75 rem); tabela que não vira cartão no celular
+  é `af-compact`; ação de perigo discreta é `af-button--perigo`.
 - Listas usam `DataList`: tabela no desktop, cartões no celular. Movimento só com `transform` e `opacity`, respeitando
   `prefers-reduced-motion`.
 
@@ -100,7 +106,7 @@ de conta opcional, de plataforma ou o próprio registro da conta).
 ## Acesso e papéis
 
 - **Painel dev**: administradores da plataforma (`platform-auth.ts`, cookie `af_dev_session`, sessão de 12 h). Criam contas, ligam módulos,
-  configuram integrações e as chaves do Google e veem métricas, auditoria e o estado do sistema (`/sistema`).
+  configuram integrações e as chaves do Google e veem métricas, auditoria e o estado do sistema (`/auditoria/sistema`).
 - **A pessoa** (`users`): uma conta por pessoa, com senha e/ou Google, que serve à equipe e aos clientes. Uma sessão única de 30 dias
   (cookie `af_session`, `httpOnly`, `SameSite=Lax`, `Secure` em produção; `auth/session.ts`) vale para o painel e para as lojas em que
   ela é cliente (`customers.user_id`). Depois de toda entrada, `auth/destination.ts` decide para onde ela vai: equipe ativa vai ao
@@ -218,7 +224,7 @@ linhas com `FOR UPDATE SKIP LOCKED` por 2 minutos (`claim.ts`), decide, renderiz
 `.local/mail` em desenvolvimento), com até 5 tentativas e espera crescente. A garantia é "pelo menos uma vez".
 
 `scheduler.ts` sobe com o servidor (`src/instrumentation.ts`; desliga com `WORKER_ENABLED=false`) e roda em qualquer número de
-instâncias. Cada execução é gravada em `scheduler_runs` e aparece em `/sistema`. Tarefas: `notifications` (a cada minuto),
+instâncias. Cada execução é gravada em `scheduler_runs` e aparece em `/auditoria/sistema`. Tarefas: `notifications` (a cada minuto),
 `store` (varredura de pedidos vencidos e conferência no Mercado Pago), `calendar` (envio ao Google Agenda, a cada minuto),
 `billing` (cobrança: a cada 5 min reprocessa eventos pendentes do Asaas e a cada 30 min confere a saúde do webhook, reativando o interrompido; teto de 45 s por rodada, com flag própria que não segura os avisos), `billing_daily` (conciliação diária a partir de 04:30 de São Paulo: eventos pendentes, reservas `CREATING` com mais de 15 min resolvidas pelo `externalReference`, até 300 meses em aberto comparados com o Asaas, meses e valor das assinaturas, ajuste de dia útil e cancelamentos `CANCEL_FAILED`; a linha do dia é gravada pelo portão e só bloqueia nova execução quando terminou com sucesso ou está em andamento há menos de 2 h, então falha ou interrupção é refeita no mesmo dia; reserva de loja arquivada achada no Asaas é apagada lá, não ativada; nada é cobrado nem criado no Asaas), `cleanup` (sessões, códigos e limites vencidos, a cada hora) e `retention` (diária: avisos terminados com mais de 90 dias e
 auditoria com mais de 2 anos e eventos de cobrança já processados com mais de 90 dias; `src/server/db/retention.ts`, em lotes). `npm run worker:once` roda uma rodada de avisos e termina.

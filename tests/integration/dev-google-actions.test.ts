@@ -7,7 +7,7 @@ vi.mock('@/server/auth/guards', () => guards)
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 
 import { revalidatePath } from 'next/cache'
-import { removerGoogle, salvarGoogle } from '@/app/dev/(app)/sistema/google/actions'
+import { removerGoogle, salvarGoogle } from '@/app/dev/(app)/configuracoes/google/actions'
 import { getGoogleSettings, isGoogleConfigured } from '@/server/domain/platform/google-settings'
 
 const ID = '123456789012-abcdef0123456789.apps.googleusercontent.com'
@@ -38,7 +38,7 @@ describe('ações da tela Google', () => {
     expect(rem.ok).toBe(true)
     expect(await isGoogleConfigured()).toBe(false)
     // As telas do painel dev vivem em /dev/...: a página só atualiza com o caminho certo.
-    expect(vi.mocked(revalidatePath).mock.calls.every(([c]) => c === '/dev/sistema/google')).toBe(true)
+    expect(vi.mocked(revalidatePath).mock.calls.every(([c]) => c === '/dev/configuracoes/google')).toBe(true)
   })
 
   test('chave inválida: erro no campo e sem eco do valor', async () => {

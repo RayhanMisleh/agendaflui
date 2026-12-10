@@ -16,12 +16,12 @@ import { adminAction } from '../../_lib/action'
 import type { PlatformAdminActor } from '../../_lib/action'
 
 /*
- * Ações da tela Sistema > Asaas. A chave de API digitada passa por aqui só até o domínio: ela NUNCA entra em `values` (o
+ * Ações da tela Configurações > Asaas. A chave de API digitada passa por aqui só até o domínio: ela NUNCA entra em `values` (o
  * estado do formulário que volta ao navegador), nem em erro, nem em log. O guarda de admin roda em toda execução, antes de
  * ler o formulário. Cada ação grava e revalida a página.
  */
 
-const PAGINA = '/dev/sistema/asaas'
+const PAGINA = '/dev/configuracoes/asaas'
 const AMBIENTES = ['SANDBOX', 'PRODUCTION'] as const
 
 type Rodar<R> = (admin: PlatformAdminActor, v: Campos, chave: string) => Promise<R>

@@ -192,5 +192,6 @@ Detalhes técnicos em `docs/ARQUITETURA.md`.
   abaixo), pago (últimos 7 dias), em dia (com "Pagar a próxima agora") e indisponível (token malformado, desconhecido, loja
   arquivada ou sem cobrança ativa: mesma tela). "Já paguei" e a volta para a aba conferem o mês no Asaas (sem consulta
   periódica). O mês só conta como visto quando o cliente revela o PIX ou abre o boleto.
-- **Sistema**: execuções do agendador, avisos com falha ("tentar de novo"), e-mail de teste, **Google** (ID e segredo do cliente OAuth) e **Asaas** (chave de API, ambiente sandbox ou produção, webhook, multa, juros, janela de "a pagar" e aviso do Asaas, e "Limpar dados de teste" no sandbox).
-- **Auditoria** geral, **Admins** e perfil. `/vitrine`: vitrine de componentes (admin logado).
+- **Auditoria** (abas Registros, `/auditoria`, e Sistema, `/auditoria/sistema`): registros de todas as contas com filtros; e o estado do sistema (fila de avisos, falhas recentes com "tentar de novo", banco de dados e execuções do agendador).
+- **Configurações** (aba Integrações, `/configuracoes`, com a situação de cada uma): **Google** (`/configuracoes/google`: ID e segredo do cliente OAuth) e **Asaas** (`/configuracoes/asaas`: chave de API, ambiente sandbox ou produção, webhook, multa, juros, janela de "a pagar" e aviso do Asaas, e "Limpar dados de teste" no sandbox).
+- **Admins** e Meu perfil (`/perfil`). `/vitrine`: vitrine de componentes (admin logado). Menu: Visão geral, Contas, Cobrança, Admins, Auditoria, Configurações.

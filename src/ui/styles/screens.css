@@ -41,6 +41,9 @@
   }
   .af-plan__name {
     margin: 0;
+    font-family: var(--font-display);
+    font-weight: 600;
+    letter-spacing: -0.015em;
     font-size: var(--text-h3);
     line-height: var(--text-h3-lh);
   }

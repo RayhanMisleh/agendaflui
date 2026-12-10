@@ -47,14 +47,14 @@ export default async function CobrancaPage({ params }: { params: Promise<{ id: s
   const meses = dados.payments.length > 0 ? <MesesTable payments={dados.payments} acoes={acoesMes} hoje={hoje} /> : null
   return (
     <ToastProvider>
-      <div className="af-keys__list">
+      <>
         {dados.subscription === null ? (
           <>
             {!dados.settingsConnected ? (
               <EmptyState
                 title="O Asaas não está conectado"
                 description="Conecte o Asaas para gerar o link de cobrança desta loja."
-                action={<LinkButton href="/sistema/asaas">Abrir Sistema, Asaas</LinkButton>}
+                action={<LinkButton href="/configuracoes/asaas">Abrir Configurações, Asaas</LinkButton>}
               />
             ) : conta.status !== 'ACTIVE' ? (
               <EmptyState title="Esta conta não tem cobrança" description="Só uma conta ativa pode ter cobrança. Reative a conta para gerar o link." />
@@ -77,7 +77,7 @@ export default async function CobrancaPage({ params }: { params: Promise<{ id: s
           <MensalidadeAtiva dados={dados} acoes={{ alterarValor: alterarValor.bind(null, conta.id), cancelar: cancelarMensalidade.bind(null, conta.id) }} />
         )}
         {meses}
-      </div>
+      </>
     </ToastProvider>
   )
 }

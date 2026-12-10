@@ -151,7 +151,7 @@ export function MesesTable({ payments, acoes, hoje }: { payments: BusinessBillin
   ]
   return (
     <Card as="section" className="af-listpanel" aria-labelledby="meses-titulo">
-      <h2 id="meses-titulo" className="af-keycard__name">
+      <h2 id="meses-titulo" className="af-section__title">
         Meses
       </h2>
       <DataList label="Meses da cobrança" columns={colunas} rows={payments} rowKey={(p) => p.paymentId} empty={<EmptyHint>O Asaas ainda não gerou nenhum mês.</EmptyHint>} />

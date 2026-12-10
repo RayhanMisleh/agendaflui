@@ -41,7 +41,7 @@ describe('números e abas', () => {
   test('inadimplência sem base aparece como sem dado, e os números clicáveis levam à lista filtrada', () => {
     render(<KpiRow kpis={{ ...kpis, delinquencyPct: null }} />)
     expect(screen.getByText('Sem dado')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Ver os vencidos' })).toHaveAttribute('href', '/cobranca?aba=mensalidades&kpi=overdue')
+    expect(screen.getByRole('link', { name: /Ver os vencidos/ })).toHaveAttribute('href', '/cobranca?aba=mensalidades&kpi=overdue')
     expect(screen.getAllByRole('link')).toHaveLength(4)
   })
 
@@ -104,7 +104,7 @@ describe('faixa do Asaas no layout', () => {
     nav.alerta = 'INTERRUPTED'
     await desenhar()
     const faixa = screen.getByText(/O Asaas parou de avisar/).closest('[role="note"]') as HTMLElement
-    expect(within(faixa).getByRole('link', { name: 'Abrir o Asaas' })).toHaveAttribute('href', '/sistema/asaas')
+    expect(within(faixa).getByRole('link', { name: 'Abrir o Asaas' })).toHaveAttribute('href', '/configuracoes/asaas')
     expect(screen.getByText('miolo')).toBeInTheDocument()
   })
 

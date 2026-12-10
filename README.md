@@ -83,7 +83,7 @@ Detalhes em `docs/PRODUTO.md` e `docs/PUBLICACAO.md` (conta real do Asaas).
 
 - Em desenvolvimento, os e-mails caem em `.local/mail`.
 - Variáveis (veja `.env.example`): `DEV_HOST`, `APP_HOST`, `LEGACY_PAINEL_HOST`, `TRUSTED_PROXY_HOPS`, `SMTP_URL`, `RESEND_API_KEY`, `MAIL_FROM`, `WORKER_ENABLED`.
-- As chaves do Google (ID e segredo do cliente OAuth) ficam no painel dev, em Sistema → Google; o passo a passo está em `docs/PUBLICACAO.md`.
+- As chaves do Google (ID e segredo do cliente OAuth) ficam no painel dev, em Configurações → Google; o passo a passo está em `docs/PUBLICACAO.md`.
 - `npm run worker:once` roda uma rodada de envio de avisos e termina.
 
 ## Comandos

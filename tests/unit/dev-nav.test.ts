@@ -5,9 +5,9 @@ test('o painel dev tem seis destinos, na ordem do desenho', () => {
     ['Visão geral', '/'],
     ['Contas', '/contas'],
     ['Cobrança', '/cobranca'],
-    ['Sistema', '/sistema'],
-    ['Auditoria', '/auditoria'],
     ['Admins', '/admins'],
+    ['Auditoria', '/auditoria'],
+    ['Configurações', '/configuracoes'],
   ])
 })
 
@@ -28,11 +28,17 @@ test('subpáginas ativam o destino pai', () => {
 
 test('um prefixo parecido não ativa o destino errado', () => {
   expect(isNavActive('/contas-antigas', '/contas')).toBe(false)
-  expect(isNavActive('/sistema/x', '/contas')).toBe(false)
+  expect(isNavActive('/configuracoes/x', '/contas')).toBe(false)
 })
 
 test('os itens do dev têm rótulo curto para a barra do celular, sem perder o completo', () => {
   const curtos = DEV_NAV.map((n) => n.shortLabel ?? n.label)
-  expect(curtos.slice(0, 4)).toEqual(['Geral', 'Contas', 'Cobrança', 'Sistema'])
+  expect(curtos.slice(0, 4)).toEqual(['Geral', 'Contas', 'Cobrança', 'Admins'])
   for (const c of curtos) expect(c.length).toBeLessThanOrEqual(9)
+})
+
+test('as subpáginas de Auditoria e Configurações ativam o próprio destino', () => {
+  expect(isNavActive('/auditoria/sistema', '/auditoria')).toBe(true)
+  expect(isNavActive('/configuracoes/asaas', '/configuracoes')).toBe(true)
+  expect(isNavActive('/configuracoes/asaas', '/auditoria')).toBe(false)
 })

@@ -108,13 +108,11 @@ export default async function CobrancaPage({ searchParams }: { searchParams: Pro
 
   return (
     <ShellPage title="Cobrança">
-      <div className="af-global">
-        <KpiRow kpis={kpis} />
-        <Card className="af-listpanel">
-          <CobrancaTabs aba={aba} />
-          {corpo}
-        </Card>
-      </div>
+      <KpiRow kpis={kpis} />
+      <Card className="af-listpanel">
+        <CobrancaTabs aba={aba} />
+        {corpo}
+      </Card>
     </ShellPage>
   )
 }

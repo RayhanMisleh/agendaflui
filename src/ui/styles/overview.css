@@ -70,43 +70,7 @@
     line-height: var(--text-small-lh);
   }
 
-  /* ---- Sistema, auditoria, admins ---- */
-  .af-global {
-    display: grid;
-    gap: 1.25rem;
-    min-width: 0;
-  }
-  .af-global__grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
-    gap: 1.25rem;
-    align-items: start;
-  }
-  .af-global__numbers {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 1rem 2.5rem;
-  }
-  .af-global__facts {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem 2rem;
-    margin: 0;
-  }
-  .af-global__facts dt {
-    color: var(--ink-muted);
-    font-size: var(--text-small);
-  }
-  .af-global__facts dd {
-    margin: 0;
-    color: var(--ink);
-    font-family: var(--font-display);
-    font-size: var(--text-h3);
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -0.015em;
-    line-height: var(--text-h3-lh);
-  }
+  /* ---- Mensagem de uma ação ---- */
   .af-global__msg {
     max-width: 22rem;
     margin: 0;

@@ -1,9 +1,9 @@
 'use client'
 import { useState, useTransition } from 'react'
 import { Button, DataList, StatusDot } from '@/ui/components'
-import type { DataColumn, StateTone } from '@/ui/components'
-import { estadoInicial } from '../contas/[id]/forms'
-import type { AcaoConta } from '../contas/[id]/forms'
+import type { DataColumn } from '@/ui/components'
+import { estadoInicial } from '../../contas/[id]/forms'
+import type { AcaoConta } from '../../contas/[id]/forms'
 
 export type Falha = { chave: string; quando: string; tipo: string; codigo: string; conta: string | null; tentar: AcaoConta | null }
 export type Execucao = { chave: string; tipo: string; inicio: string; duracao: string; ok: boolean; resumo: string }
@@ -46,8 +46,9 @@ const COLUNAS_FALHAS = (onResultado: (r: Resultado | null) => void): DataColumn<
   {
     key: 'acao',
     header: 'Ação',
+    nowrap: true,
     cell: (f) =>
-      f.tentar ? <TentarDeNovo acao={f.tentar} aviso={`${f.tipo} de ${f.conta ?? 'sem conta'}`} onResultado={onResultado} /> : 'Só o aviso pode ser reenviado',
+      f.tentar ? <TentarDeNovo acao={f.tentar} aviso={`${f.tipo} de ${f.conta ?? 'sem conta'}`} onResultado={onResultado} /> : 'Sem reenvio',
   },
 ]
 
@@ -65,31 +66,66 @@ export function FalhasTable({ falhas, vazio }: { falhas: Falha[]; vazio: React.R
   )
 }
 
-const COLUNAS_EXECUCOES: DataColumn<Execucao>[] = [
-  { key: 'tipo', header: 'Tarefa', primary: true, cell: (e) => <code>{e.tipo}</code> },
-  {
-    key: 'situacao',
-    header: 'Situação',
-    cell: (e) => {
-      const tone: StateTone = e.ok ? 'success' : 'danger'
-      return <StatusDot tone={tone} label={e.ok ? 'Concluída' : 'Falhou'} />
-    },
-  },
-  { key: 'inicio', header: 'Início', nowrap: true, cell: (e) => e.inicio },
-  { key: 'duracao', header: 'Duração', nowrap: true, cell: (e) => e.duracao },
-  { key: 'resumo', header: 'Resumo', cell: (e) => e.resumo || 'Sem resumo' },
-]
+/** Tabela compacta: uma linha por item, também no celular (a tabela rola dentro do cartão, nunca a página). */
+function Compacta({ label, colunas, linhas }: { label: string; colunas: Array<{ chave: string; titulo: string; fim?: boolean; unica?: boolean }>; linhas: Array<{ chave: string; celulas: React.ReactNode[] }> }) {
+  return (
+    <div className="af-compact__scroll">
+      <table className="af-compact">
+        <caption className="af-sr">{label}</caption>
+        <thead>
+          <tr>
+            {colunas.map((c) => (
+              <th key={c.chave} scope="col" className={c.fim ? 'af-col--end' : undefined}>
+                {c.titulo}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {linhas.map((l) => (
+            <tr key={l.chave}>
+              {l.celulas.map((c, i) => (
+                <td key={colunas[i]?.chave} className={colunas[i]?.fim ? 'af-col--end' : colunas[i]?.unica ? 'af-col--nowrap' : undefined}>
+                  {c}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
 
 export function ExecucoesTable({ execucoes, vazio }: { execucoes: Execucao[]; vazio: React.ReactNode }) {
-  return <DataList label="Últimas execuções do agendador" columns={COLUNAS_EXECUCOES} rows={execucoes} rowKey={(e) => e.chave} empty={vazio} />
+  if (execucoes.length === 0) return <>{vazio}</>
+  return (
+    <Compacta
+      label="Últimas execuções do agendador"
+      colunas={[
+        { chave: 'tipo', titulo: 'Tarefa', unica: true },
+        { chave: 'situacao', titulo: 'Situação', unica: true },
+        { chave: 'inicio', titulo: 'Início', unica: true },
+        { chave: 'duracao', titulo: 'Duração', unica: true },
+        { chave: 'resumo', titulo: 'Resumo' },
+      ]}
+      linhas={execucoes.map((e) => ({
+        chave: e.chave,
+        celulas: [e.tipo, <StatusDot key="s" tone={e.ok ? 'success' : 'danger'} label={e.ok ? 'Concluída' : 'Falhou'} />, e.inicio, e.duracao, e.resumo || 'Sem resumo'],
+      }))}
+    />
+  )
 }
-
-const COLUNAS_TABELAS: DataColumn<TabelaGrande>[] = [
-  { key: 'nome', header: 'Tabela', primary: true, cell: (t) => <code>{t.nome}</code> },
-  { key: 'tamanho', header: 'Tamanho', align: 'end', nowrap: true, cell: (t) => t.tamanho },
-]
 
 export function TabelasTable({ tabelas }: { tabelas: TabelaGrande[] }) {
-  return <DataList label="Maiores tabelas do banco" columns={COLUNAS_TABELAS} rows={tabelas} rowKey={(t) => t.nome} empty={null} />
+  return (
+    <Compacta
+      label="Maiores tabelas do banco"
+      colunas={[
+        { chave: 'nome', titulo: 'Tabela' },
+        { chave: 'tamanho', titulo: 'Tamanho', fim: true },
+      ]}
+      linhas={tabelas.map((t) => ({ chave: t.nome, celulas: [<code key="n">{t.nome}</code>, t.tamanho] }))}
+    />
+  )
 }
-

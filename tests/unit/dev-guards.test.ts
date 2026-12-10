@@ -29,8 +29,8 @@ const FABRICAS: Record<string, string> = {
   porAlvo: join(RAIZ, '_lib/campos.ts'),
   porConta: join(RAIZ, 'contas/[id]/actions.ts'),
   porIntegracao: join(RAIZ, 'contas/[id]/integracoes/actions.ts'),
-  porGoogle: join(RAIZ, 'sistema/google/actions.ts'),
-  porAsaas: join(RAIZ, 'sistema/asaas/actions.ts'),
+  porGoogle: join(RAIZ, 'configuracoes/google/actions.ts'),
+  porAsaas: join(RAIZ, 'configuracoes/asaas/actions.ts'),
   porCobranca: join(RAIZ, 'contas/[id]/cobranca/actions.ts'),
 }
 

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { AsaasForms, type AcoesAsaas, type AsaasDados } from '@/app/dev/(app)/sistema/asaas/AsaasForms'
+import { AsaasForms, type AcoesAsaas, type AsaasDados } from '@/app/dev/(app)/configuracoes/asaas/AsaasForms'
 
 const acao = (async (prev) => prev) as AcoesAsaas['testar']
 const acoes: AcoesAsaas = { testar: acao, conectar: acao, trocar: acao, reativar: acao, desconectar: acao, limpar: acao, padroes: acao }

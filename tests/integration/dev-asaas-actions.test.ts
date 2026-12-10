@@ -18,7 +18,7 @@ import {
   salvarPadroes,
   testarConexao,
   trocarChave,
-} from '@/app/dev/(app)/sistema/asaas/actions'
+} from '@/app/dev/(app)/configuracoes/asaas/actions'
 import { getBillingSettings } from '@/server/domain/platform/billing/settings'
 import type { FormState } from '@/app/_lib/form-state'
 
@@ -85,7 +85,7 @@ describe('conexão', () => {
     expect(r.ok).toBe(true)
     expect(r.values.version).toBe('1')
     semChave(r, CHAVE, CHAVE.slice(-4))
-    expect(cache.revalidatePath).toHaveBeenCalledWith('/dev/sistema/asaas')
+    expect(cache.revalidatePath).toHaveBeenCalledWith('/dev/configuracoes/asaas')
     const v = await getBillingSettings(ator())
     expect(v).toMatchObject({ connected: true, apiKeyLast4: CHAVE.slice(-4), webhookStatus: 'ACTIVE' })
   })

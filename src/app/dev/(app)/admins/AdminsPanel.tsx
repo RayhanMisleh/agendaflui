@@ -23,7 +23,7 @@ function Alternar({ a, alternar }: { a: LinhaAdmin; alternar: AcaoConta }) {
   const [aberto, setAberto] = useState(false)
   return (
     <>
-      <Button size="sm" variant={a.active ? 'danger' : 'secondary'} onClick={() => setAberto(true)} aria-label={`${a.active ? 'Desativar' : 'Reativar'} o admin ${a.name}`}>
+      <Button size="sm" variant="secondary" className={a.active ? 'af-button--perigo' : undefined} onClick={() => setAberto(true)} aria-label={`${a.active ? 'Desativar' : 'Reativar'} o admin ${a.name}`}>
         {a.active ? 'Desativar' : 'Reativar'}
       </Button>
       <ConfirmDialog
@@ -68,30 +68,34 @@ const COLUNAS: DataColumn<LinhaAdmin>[] = [
 
 export function AdminsPanel({ criar, admins }: { criar: AcaoConta; admins: LinhaAdmin[] }) {
   return (
-    <div className="af-global">
+    <>
       <Card className="af-listpanel">
         <h2 className="af-section__title">Admins da plataforma</h2>
         <DataList label="Admins da plataforma" columns={COLUNAS} rows={admins} rowKey={(a) => a.id} empty={null} />
       </Card>
-      <Card className="af-keys__new">
-        <h2 className="af-keys__title">Novo admin</h2>
+      <Card>
+        <h2 className="af-section__title">Novo admin</h2>
         <p className="af-section__help">A pessoa entra com este e-mail e esta senha. Combine uma senha temporária e peça para ela trocar no perfil.</p>
         <ContaForm action={criar} initial={estadoInicial({ name: '', email: '' })} submit="Criar admin" labels={{ senha: 'Senha', email: 'E-mail' }}>
           {({ values: v, fields }) => (
             <>
+              <div className="af-wizard__grid">
               <Field label="Nome" error={fields.name}>
                 <Input name="name" defaultValue={v.name} autoComplete="off" />
               </Field>
               <Field label="E-mail" error={fields.email}>
                 <Input type="email" name="email" defaultValue={v.email} autoComplete="off" />
               </Field>
+              </div>
+              <div className="af-wizard__grid">
               <Field label="Senha" hint="Pelo menos 10 caracteres." error={fields.senha}>
                 <Input type="password" name="senha" autoComplete="new-password" />
               </Field>
+              </div>
             </>
           )}
         </ContaForm>
       </Card>
-    </div>
+    </>
   )
 }
