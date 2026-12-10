@@ -477,7 +477,8 @@
     }
   }
   @media (min-width: 60rem) {
-    .af-cl-casc {
+    .af-cl-casc,
+    .af-cl-casc__open {
       max-width: 48rem;
     }
     .af-cl-casc .af-cl-carousel--card .af-cl-carousel__item {

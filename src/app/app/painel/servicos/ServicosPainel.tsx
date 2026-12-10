@@ -84,7 +84,7 @@ function ServicoForm({ servico, ctx, onDone }: { servico: ServicoLinha | null; c
       : { icon: 'sparkles', price: '', durationMin: String(ctx.step * Math.max(1, Math.round(30 / ctx.step))), pricingMode: 'SINGLE', rewardPoints: '0', active: 'on' },
   }
   return (
-    <>
+    <div className="af-svcform">
       {servico ? (
         <ImagemUpload action={`/painel/servicos/${servico.id}/imagem`} rotulo={`Foto de ${servico.name}`} src={servico.imageUrl} dica="JPEG, PNG ou WebP, até 8 MB. Aparece para o cliente ao escolher o serviço; sem foto, vale o ícone." />
       ) : (
@@ -100,7 +100,7 @@ function ServicoForm({ servico, ctx, onDone }: { servico: ServicoLinha | null; c
       >
         {(state) => <ServicoCampos servico={servico} ctx={ctx} state={state} />}
       </PainelForm>
-    </>
+    </div>
   )
 }
 

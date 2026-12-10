@@ -349,6 +349,10 @@
   .af-cl-head--hidden {
     margin: 0;
   }
+  /* Com a volta no alto e o título escondido (a foto do produto), o conteúdo não encosta na volta e no carrinho. */
+  .af-cl-topline + .af-cl-head--hidden {
+    margin-bottom: 0.75rem;
+  }
   .af-cl-title {
     margin: 0;
     min-width: 0;
@@ -471,7 +475,7 @@
       margin-inline: auto;
     }
     /* Telas de uma coluna (remarcar, quiz, pet, pedido, endereços): a moldura inteira estreita junto, título incluído. */
-    .af-cl-inner:has(.af-cl-quiz, .af-cl-pet, .af-cl-casc--solo, .af-cl-checkout, .af-cl-addresses, .af-cl-order-page) {
+    .af-cl-inner:has(.af-cl-quiz, .af-cl-pet, .af-cl-casc--solo, .af-cl-checkout, .af-cl-addresses, .af-cl-order-page, .af-cl-lines) {
       max-width: 40rem;
     }
     .af-cl-made {
@@ -1374,9 +1378,10 @@
     .af-cl-home {
       gap: 2.25rem;
     }
+    /* A mesma largura do Agendar (cascata e comemoração, em cliente-agendar.css): as bordas direitas ficam alinhadas. */
     .af-cl-next,
     .af-cl-again {
-      max-width: 40rem;
+      max-width: 48rem;
     }
   }
   @media (prefers-reduced-motion: no-preference) {
@@ -1952,6 +1957,23 @@
     .af-cl-pdp {
       padding-bottom: 5.5rem;
     }
+    /* A linha de aviso é de uma linha só e a barra reserva o lugar dela: a altura não muda ao pôr no carrinho. */
+    .af-cl-pdp .af-cl-buy:has(.af-cl-buy__row) {
+      grid-template-rows: minmax(1.5rem, auto) auto;
+    }
+    .af-cl-pdp .af-cl-buy__row {
+      grid-row: 2;
+    }
+    .af-cl-pdp .af-cl-buy__line {
+      grid-row: 1;
+    }
+    .af-cl-pdp .af-cl-buy__line {
+      overflow: hidden;
+      padding-block: 0;
+      line-height: 1.5rem;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
     .af-cl-pdp .af-cl-buy {
       position: fixed;
       inset-inline: 0.75rem;
@@ -2185,6 +2207,10 @@
 @layer components {
   .af-cl-checkout {
     max-width: 40rem;
+  }
+  /* "Ir para o pagamento" ocupa a largura toda, como o "Continuar" do carrinho. */
+  .af-cl-checkout .af-cl-form__foot > .af-button {
+    flex: 1 1 100%;
   }
   .af-cl-fieldset {
     display: grid;

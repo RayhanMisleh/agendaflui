@@ -63,18 +63,20 @@ export default async function ServicosPage({ searchParams }: { searchParams: Pro
 
   return (
     <ShellPage title="Serviços">
-      {aviso ? (
-        <p role={aviso.ok ? 'status' : 'alert'} className={aviso.ok ? 'af-acctform__ok' : 'af-rowerror'}>
-          {aviso.texto}
-        </p>
-      ) : null}
-      <Card className="af-listpanel" as="section" aria-label="Serviços">
-        <ServicosPainel
-          servicos={servicos}
-          arquivados={arquivados}
-          ctx={{ step: regras.slotStepMin, loyalty: painel.modules.loyalty, pontos: TERMS.pointsPlural, clube: TERMS.club, niche: painel.niche ? { servesCats: painel.niche.servesCats } : null }}
-        />
-      </Card>
+      <div className="af-stack">
+        {aviso ? (
+          <p role={aviso.ok ? 'status' : 'alert'} className={aviso.ok ? 'af-acctform__ok' : 'af-rowerror'}>
+            {aviso.texto}
+          </p>
+        ) : null}
+        <Card className="af-listpanel" as="section" aria-label="Serviços">
+          <ServicosPainel
+            servicos={servicos}
+            arquivados={arquivados}
+            ctx={{ step: regras.slotStepMin, loyalty: painel.modules.loyalty, pontos: TERMS.pointsPlural, clube: TERMS.club, niche: painel.niche ? { servesCats: painel.niche.servesCats } : null }}
+          />
+        </Card>
+      </div>
     </ShellPage>
   )
 }
