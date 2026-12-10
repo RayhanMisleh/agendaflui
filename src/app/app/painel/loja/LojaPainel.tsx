@@ -103,7 +103,7 @@ export function ProdutosLista({ produtos, vazio }: { produtos: ProdutoLinha[]; v
       cell: (p) => (
         <span className="af-service__text">
           <span className="af-tabular">{formatMoney(p.finalPriceCents)}</span>
-          {p.promoPriceCents !== null ? <span className="af-service__desc">Em promoção, de {formatMoney(p.priceCents)}</span> : null}
+          {p.promoPriceCents !== null ? <span className="af-service__desc">de {formatMoney(p.priceCents)}</span> : null}
         </span>
       ),
     },

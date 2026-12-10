@@ -25,7 +25,7 @@ const pet: PetView = {
 test('mostra "Cão médio · 10 a 25 kg", raça, idade, pelagem e cuidados', () => {
   render(<PetCard pet={pet} href="/painel/clientes/c1/pets/p1" />)
   expect(screen.getByText('Cão médio · 10 a 25 kg')).toBeInTheDocument()
-  expect(screen.getByText('Shih-tzu · 3 anos · Pelo longa')).toBeInTheDocument()
+  expect(screen.getByText('Shih-tzu · 3 anos · Pelagem longa')).toBeInTheDocument()
   expect(screen.getByText('Medo de secador')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Thor' })).toHaveAttribute('href', '/painel/clientes/c1/pets/p1')
   expect(screen.queryByText('Arquivado')).not.toBeInTheDocument()

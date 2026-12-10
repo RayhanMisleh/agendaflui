@@ -12,7 +12,7 @@ import { PetIllustration } from './pet-illustrations'
  */
 export function PetCard({ pet, href, actions }: { pet: PetView; href?: string; actions?: ReactNode }) {
   const tipo = pet.rangeLabel ? `${pet.typeLabel} · ${pet.rangeLabel}` : pet.typeLabel
-  const detalhes = [pet.breed, pet.ageLabel, pet.coat ? `Pelo ${PET_NICHE.coatLabels[pet.coat].toLowerCase()}` : null].filter((d): d is string => d !== null && d !== '')
+  const detalhes = [pet.breed, pet.ageLabel, pet.coat ? `Pelagem ${PET_NICHE.coatLabels[pet.coat].toLowerCase()}` : null].filter((d): d is string => d !== null && d !== '')
   return (
     <article className={cx('af-petcard', href && 'af-petcard--link', pet.archived && 'af-petcard--archived')}>
       <span className="af-petcard__photo" aria-hidden="true">

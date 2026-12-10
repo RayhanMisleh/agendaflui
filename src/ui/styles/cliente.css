@@ -1957,10 +1957,7 @@
     .af-cl-pdp {
       padding-bottom: 5.5rem;
     }
-    /* A linha de aviso é de uma linha só e a barra reserva o lugar dela: a altura não muda ao pôr no carrinho. */
-    .af-cl-pdp .af-cl-buy:has(.af-cl-buy__row) {
-      grid-template-rows: minmax(1.5rem, auto) auto;
-    }
+    /* A linha de aviso, quando existe, é de uma linha só e fica acima da linha de compra; sem aviso, a barra não reserva espaço. */
     .af-cl-pdp .af-cl-buy__row {
       grid-row: 2;
     }
