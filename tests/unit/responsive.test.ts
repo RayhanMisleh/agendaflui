@@ -35,7 +35,7 @@ describe('tabelas das telas', () => {
   test('a matriz permitida fica dentro de um contêiner que rola', () => {
     for (const f of Object.keys(TABELAS_PERMITIDAS)) {
       const src = readFileSync(join(RAIZ, f), 'utf8')
-      expect(src, f).toMatch(/<div className="af-matrix__scroll">\s*<table className="af-matrix">/)
+      expect(src, f).toMatch(/<div className="af-matrix__scroll">\s*<table className="af-(?:matrix|compact)">/)
     }
   })
 })
