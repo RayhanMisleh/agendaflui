@@ -1,15 +1,21 @@
 /**
- * A marca da conta de demonstração: nome, paleta e imagens próprios, como os de um cliente de verdade (nada da Agenda Flui).
- * Os SVGs ficam em `scripts/demo-marca/`; o nome do logo está em curvas, então a imagem não depende de fonte do servidor.
+ * A marca e as fotos da loja de demonstração (Vila dos Bichos): nome, paleta e imagens próprios, como os de um cliente de verdade
+ * (nada da Agenda Flui). Tudo fica em `scripts/demo-fotos/` (origem de cada foto em `CREDITOS.md`); o nome do logo está em curvas,
+ * então a imagem não depende de fonte do servidor.
  */
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
 
-export const DEMO_MARCA = { nome: 'Focinho Feliz Pet Shop', primaria: '#B4432F', destaque: '#F4C84A' } as const
+export const DEMO_MARCA = { nome: 'Vila dos Bichos Pet Shop', primaria: '#0F766E', destaque: '#F5B83D' } as const
 
 function arquivo(nome: string): string {
-  return fileURLToPath(new URL(`./demo-marca/${nome}`, import.meta.url))
+  return fileURLToPath(new URL(`./demo-fotos/${nome}`, import.meta.url))
+}
+
+/** Uma foto pronta (WebP) de `scripts/demo-fotos/`, no formato que as funções de imagem do domínio recebem. */
+export async function lerFoto(nome: string): Promise<{ bytes: Uint8Array }> {
+  return { bytes: new Uint8Array(await readFile(arquivo(`${nome}.webp`))) }
 }
 
 async function png(svg: Buffer, largura: number, altura: number): Promise<Uint8Array> {

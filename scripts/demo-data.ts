@@ -1,26 +1,35 @@
 /**
- * Dados fixos e planejamento puro (sem banco, sem relógio) da conta de demonstração do comando `npm run demo:create`.
- * Tudo é fictício: nomes, telefones e pets. Datas entram como parâmetro (nunca `new Date()` aqui).
+ * Dados fixos e planejamento puro (sem banco, sem relógio) da loja de demonstração do comando `npm run demo:create`
+ * ("Vila dos Bichos Pet Shop", Curitiba). Tudo é fictício: nomes, telefones, e-mails e pets. Datas entram como parâmetro
+ * (nunca `new Date()` aqui). As fotos de cada coisa ficam em `scripts/demo-fotos/` e são citadas pelo nome do arquivo (sem a extensão).
  */
 import type { PetCoat, PetSize, PetSpecies, PriceVariant } from '../src/server/db/generated/client'
-import { NICHES, variantOfPet } from '../src/server/niches'
+import { variantOfPet } from '../src/server/niches'
 import type { ServiceIconName } from '../src/shared/service-icons'
 import { DEMO_MARCA } from './demo-brand'
 import { addDays, minuteToInstant, weekdayOf, WEEKDAYS, type Weekday } from '../src/server/time'
 
-export const DEMO_SLUG = 'demo'
+export const DEMO_SLUG = 'vila-dos-bichos'
 export const DEMO_NOME = DEMO_MARCA.nome
-export const DEMO_EMAIL_DONO = 'demo@agendaflui.com.br'
-export const DEMO_EMAIL_CLIENTE_TESTE = 'cliente.teste@agendaflui.com.br'
-const DOMINIO_EQUIPE = 'demo.agendaflui.com.br'
-const DOMINIO_CLIENTES = 'clientes.demo.agendaflui.com.br'
+/**
+ * Todo e-mail fictício da loja usa este domínio. O TLD `.example` é reservado (RFC 2606) e nunca recebe correio; além disso o
+ * agendador e o envio de e-mails recusam qualquer endereço `.example` (`isUndeliverableAddress`), inclusive os avisos gerados depois.
+ */
+const DOMINIO = 'vila-dos-bichos.example'
+export const demoEmail = (apelido: string): string => `${apelido}@${DOMINIO}`
 
-export const demoEmailEquipe = (apelido: string): string => `${apelido}@${DOMINIO_EQUIPE}`
-/** O e-mail de um cliente de demonstração com conta (o de teste usa `DEMO_EMAIL_CLIENTE_TESTE`). */
-export const demoEmailCliente = (apelido: string): string => `${apelido}@${DOMINIO_CLIENTES}`
-
-export const DEMO_DONO_NOME = 'Dono Demonstração'
-export const DEMO_GERENTE = { nome: 'Patrícia Lima', email: demoEmailEquipe('gerente') } as const
+export const DEMO_DONO = { nome: 'Eduardo Bittencourt', email: demoEmail('eduardo.bittencourt') } as const
+export const DEMO_GERENTE = { nome: 'Cláudia Ferraz', email: demoEmail('claudia.ferraz') } as const
+export const DEMO_CONTATO = {
+  email: demoEmail('contato'),
+  phone: '(41) 3555-0142',
+  addressLine: 'Av. Sete de Setembro, 3150, Batel',
+  postalCode: '80230010',
+  city: 'Curitiba',
+  state: 'PR',
+} as const
+/** O telefone do cliente de índice `n` (fictício, mas bem formatado). */
+export const demoTelefone = (n: number): string => `(41) 99555-${String(100 + n).padStart(4, '0')}`
 
 type Faixa = { startMin: number; endMin: number }
 export type Expediente = Partial<Record<Weekday, Faixa[]>>
@@ -31,64 +40,42 @@ const tarde = { startMin: 810, endMin: 1080 }
 type PrecoDeVariante = { priceCents: number; durationMin: number }
 export type DemoServico = {
   nome: string
-  descricao: string | null
+  descricao: string
   icone: ServiceIconName
-  /** Preço e tempo por porte (`BY_VARIANT`); `null` = preço único, em `unico`. */
-  porVariante: Partial<Record<PriceVariant, PrecoDeVariante>> | null
-  unico?: PrecoDeVariante
-  pontos: number
-  clube?: boolean
+  /** Preço e tempo por porte (`BY_VARIANT`), na ordem pequeno, médio, grande, gigante e gato. */
+  precos: readonly [PrecoDeVariante, PrecoDeVariante, PrecoDeVariante, PrecoDeVariante, PrecoDeVariante]
+  foto: string
 }
 
-/** Pontos de fidelidade: um por R$ 5,00 do preço (do porte médio, nos serviços por porte). */
-const pontosDe = (centavos: number): number => Math.round(centavos / 100 / 5)
+const v = (priceCents: number, durationMin: number): PrecoDeVariante => ({ priceCents, durationMin })
+const VARIANTES: readonly PriceVariant[] = ['DOG_SMALL', 'DOG_MEDIUM', 'DOG_LARGE', 'DOG_GIANT', 'CAT']
 
-const SUGESTOES: DemoServico[] = NICHES.PET.serviceSuggestions.map((s) => ({
-  nome: s.name,
-  descricao: s.description,
-  icone: s.icon,
-  porVariante: { ...s.prices },
-  pontos: pontosDe(s.prices.DOG_MEDIUM.priceCents),
-}))
-
-/** 0 Banho, 1 Banho e tosa, 2 Tosa higiênica, 3 Hidratação, 4 Corte de unha, 5 Limpeza de ouvidos, 6 Spa relaxante. */
+/** 0 Banho, 1 Banho e tosa, 2 Tosa higiênica, 3 Hidratação, 4 Corte de unhas, 5 Escovação de dentes. */
 export const DEMO_SERVICOS: DemoServico[] = [
-  ...SUGESTOES,
-  { nome: 'Limpeza de ouvidos', descricao: null, icone: 'heart', porVariante: null, unico: { priceCents: 3000, durationMin: 15 }, pontos: pontosDe(3000) },
-  {
-    nome: 'Spa relaxante',
-    descricao: 'Banho, massagem e hidratação. Exclusivo do clube.',
-    icone: 'flower',
-    // Só cães: o gato não tem linha neste serviço.
-    porVariante: {
-      DOG_SMALL: { priceCents: 9000, durationMin: 60 },
-      DOG_MEDIUM: { priceCents: 11000, durationMin: 75 },
-      DOG_LARGE: { priceCents: 14000, durationMin: 90 },
-      DOG_GIANT: { priceCents: 18000, durationMin: 105 },
-    },
-    pontos: pontosDe(11000),
-    clube: true,
-  },
+  { nome: 'Banho', descricao: 'Banho com shampoo neutro, secagem e perfume suave.', icone: 'bath', precos: [v(6000, 60), v(7500, 60), v(9500, 90), v(12000, 120), v(7500, 60)], foto: 'servico-banho' },
+  { nome: 'Banho e tosa', descricao: 'Banho completo e tosa na máquina ou na tesoura, do jeito que o seu pet gosta.', icone: 'scissors', precos: [v(9000, 90), v(11000, 120), v(14000, 150), v(18000, 180), v(13000, 120)], foto: 'servico-banho-tosa' },
+  { nome: 'Tosa higiênica', descricao: 'Pelos aparados na barriga, nas patas e na região íntima.', icone: 'brush', precos: [v(4500, 30), v(5500, 45), v(6500, 45), v(8000, 60), v(5500, 45)], foto: 'servico-tosa-higienica' },
+  { nome: 'Hidratação', descricao: 'Máscara de hidratação para um pelo macio e brilhante.', icone: 'droplets', precos: [v(4000, 30), v(5000, 30), v(6000, 45), v(7500, 45), v(5000, 30)], foto: 'servico-hidratacao' },
+  { nome: 'Corte de unhas', descricao: 'Corte e lixa das unhas, com todo o cuidado.', icone: 'paw-print', precos: [v(2500, 15), v(2500, 15), v(3000, 15), v(3500, 20), v(3000, 15)], foto: 'servico-unhas' },
+  { nome: 'Escovação de dentes', descricao: 'Escovação e remoção do tártaro leve, para um hálito melhor.', icone: 'smile', precos: [v(3500, 20), v(4000, 20), v(4500, 25), v(5500, 30), v(4000, 20)], foto: 'servico-dentes' },
 ]
-export const SERVICO_SPA = 6
 
-/** Preço e tempo do serviço para o porte, ou `null` se o serviço não é feito para ele. */
-export function precoDoServico(s: DemoServico, variante: PriceVariant): PrecoDeVariante | null {
-  if (s.porVariante === null) return s.unico ?? null
-  return s.porVariante[variante] ?? null
-}
+/** Pontos de fidelidade: um por R$ 5,00 do preço do porte médio. */
+export const pontosDoServico = (s: DemoServico): number => Math.round(s.precos[1].priceCents / 100 / 5)
 
-/** O serviço é feito para esse porte e, se for do clube, o cliente é do clube. */
-export function servicoOferecido(indice: number, variante: PriceVariant, clube: boolean): boolean {
-  const s = DEMO_SERVICOS[indice]
-  return s !== undefined && precoDoServico(s, variante) !== null && (s.clube !== true || clube)
+/** Preço e tempo do serviço para o porte. */
+export function precoDoServico(s: DemoServico, variante: PriceVariant): PrecoDeVariante {
+  return s.precos[VARIANTES.indexOf(variante)] ?? s.precos[1]
 }
+/** O porte de cada linha de `DemoServico.precos`. */
+export const VARIANTES_DE_PRECO = VARIANTES
 
 export type DemoProfissional = {
   nome: string
   apelido: string
   bio: string
   comissaoBps: number
+  foto: string
   /** Índices em `DEMO_SERVICOS`. */
   servicos: number[]
   expediente: Expediente
@@ -98,11 +85,12 @@ export type DemoProfissional = {
 
 export const DEMO_PROFISSIONAIS: DemoProfissional[] = [
   {
-    nome: 'Bia Nogueira',
-    apelido: 'bia',
-    bio: 'Cuida de banho e tosa há 9 anos, com jeito para pelo longo.',
+    nome: 'Fernanda Rocha',
+    apelido: 'fernanda.rocha',
+    bio: 'Cuida de banho e tosa há 9 anos, com jeito para pelo longo e filhotes.',
     comissaoBps: 4000,
-    servicos: [0, 1, 2, 3, 4, 5, 6],
+    foto: 'pro-1',
+    servicos: [0, 1, 2, 3, 4, 5],
     expediente: {
       MONDAY: [manha, tarde],
       TUESDAY: [manha, tarde],
@@ -111,14 +99,15 @@ export const DEMO_PROFISSIONAIS: DemoProfissional[] = [
       FRIDAY: [manha, tarde],
       SATURDAY: [{ startMin: 480, endMin: 780 }],
     },
-    combinacoes: [[1], [1], [0], [2], [3], [1, 3], [0, 4], [2, 4], [6], [0, 3]],
+    combinacoes: [[1], [1], [0], [2], [3], [1, 3], [0, 4], [2, 4], [0, 3], [0, 5]],
   },
   {
-    nome: 'Caio Ribeiro',
-    apelido: 'caio',
-    bio: 'Cuida do banho dos mais agitados com muita paciência.',
+    nome: 'Rafael Mendes',
+    apelido: 'rafael.mendes',
+    bio: 'Banhista paciente, ótimo com os mais agitados e com filhotes.',
     comissaoBps: 3500,
-    servicos: [0, 1, 3, 4, 5, 6],
+    foto: 'pro-2',
+    servicos: [0, 3, 4, 5],
     expediente: {
       TUESDAY: [{ startMin: 540, endMin: 720 }, { startMin: 810, endMin: 1140 }],
       WEDNESDAY: [{ startMin: 540, endMin: 720 }, { startMin: 810, endMin: 1140 }],
@@ -126,13 +115,14 @@ export const DEMO_PROFISSIONAIS: DemoProfissional[] = [
       FRIDAY: [{ startMin: 540, endMin: 720 }, { startMin: 810, endMin: 1140 }],
       SATURDAY: [{ startMin: 540, endMin: 840 }],
     },
-    combinacoes: [[0], [0], [1], [0, 4], [3], [0, 5], [1, 4], [6], [4]],
+    combinacoes: [[0], [0], [0, 4], [3], [0, 5], [4], [4, 5]],
   },
   {
-    nome: 'Renata Lopes',
-    apelido: 'renata',
-    bio: 'Cuida de tosa e estética, e adora gatos e filhotes.',
+    nome: 'Juliana Prado',
+    apelido: 'juliana.prado',
+    bio: 'Apaixonada por gatos: atende com calma e sem pressa.',
     comissaoBps: 4500,
+    foto: 'pro-3',
     servicos: [0, 1, 2, 4, 5],
     expediente: {
       MONDAY: [manha, { startMin: 810, endMin: 1020 }],
@@ -142,6 +132,22 @@ export const DEMO_PROFISSIONAIS: DemoProfissional[] = [
       SATURDAY: [{ startMin: 480, endMin: 780 }],
     },
     combinacoes: [[0], [2], [1], [0, 4], [2, 5], [1, 4], [4]],
+  },
+  {
+    nome: 'Thiago Weber',
+    apelido: 'thiago.weber',
+    bio: 'Cuida dos cães grandes e de pelo volumoso, no banho e na tosa.',
+    comissaoBps: 4000,
+    foto: 'pro-4',
+    servicos: [0, 1, 2, 3],
+    expediente: {
+      TUESDAY: [manha, tarde],
+      WEDNESDAY: [manha, tarde],
+      THURSDAY: [manha, tarde],
+      FRIDAY: [manha, tarde],
+      SATURDAY: [{ startMin: 480, endMin: 780 }],
+    },
+    combinacoes: [[0], [1], [1], [0, 3], [2], [0, 2], [3]],
   },
 ]
 
@@ -153,90 +159,112 @@ export type DemoPet = {
   raca: string
   pelagem: PetCoat
   cuidados?: string
+  /** Foto em `scripts/demo-fotos/` (sem a extensão); sem ela o pet fica sem foto. */
+  foto?: string
 }
 
 export type DemoCliente = {
   nome: string
-  /** Vira o e-mail `<apelido>@clientes.demo...` de quem tem conta; clientes de balcão não têm pessoa. */
+  /** Vira o e-mail `<apelido>@vila-dos-bichos.example` de quem tem conta; clientes de balcão não têm pessoa. */
   apelido: string
   /** `true` = cliente com conta (ligado a uma pessoa); `false` = cliente de balcão. */
   conta: boolean
-  /** O cliente de teste: e-mail fixo e senha gerada e mostrada uma vez, só no terminal. */
-  teste?: boolean
+  /** O cliente principal: com ele o dono mostra o app. É sempre o último da lista (ver `DEMO_CLIENTE_PRINCIPAL`). */
+  principal?: boolean
   clube?: boolean
   pets: DemoPet[]
 }
 
-/** 14 clientes: 8 com conta (o de teste entre eles) e 6 de balcão; cães dos quatro portes e 3 gatos. */
+/** 14 clientes: 8 com conta (o principal entre eles) e 6 de balcão; cães dos quatro portes e três gatos. O principal é o último. */
 export const DEMO_CLIENTES: DemoCliente[] = [
-  { nome: 'Aline Moreira', apelido: 'aline', conta: true, clube: true, pets: [{ nome: 'Thor', especie: 'DOG', porte: 'LARGE', raca: 'Golden retriever', pelagem: 'LONG' }] },
-  { nome: 'Bruno Tavares', apelido: 'bruno', conta: true, pets: [{ nome: 'Mel', especie: 'DOG', porte: 'SMALL', raca: 'Shih tzu', pelagem: 'LONG', cuidados: 'Medo de secador' }] },
-  { nome: 'Carla Fontes', apelido: 'carla', conta: false, clube: true, pets: [{ nome: 'Pipoca', especie: 'DOG', porte: 'SMALL', raca: 'Poodle toy', pelagem: 'MEDIUM' }] },
-  { nome: 'Diego Lacerda', apelido: 'diego', conta: true, pets: [{ nome: 'Bolt', especie: 'DOG', porte: 'MEDIUM', raca: 'Border collie', pelagem: 'MEDIUM' }] },
+  { nome: 'Patrícia Mendonça', apelido: 'patricia.mendonca', conta: true, clube: true, pets: [{ nome: 'Amora', especie: 'DOG', porte: 'SMALL', raca: 'Havanês', pelagem: 'LONG', foto: 'pet-6' }] },
+  { nome: 'Gustavo Pinheiro', apelido: 'gustavo.pinheiro', conta: true, pets: [{ nome: 'Mel', especie: 'DOG', porte: 'SMALL', raca: 'Shih tzu', pelagem: 'LONG', cuidados: 'Tem medo de secador' }] },
+  { nome: 'Carla Fontes', apelido: 'carla.fontes', conta: false, clube: true, pets: [{ nome: 'Pipoca', especie: 'DOG', porte: 'SMALL', raca: 'Poodle toy', pelagem: 'MEDIUM' }] },
+  { nome: 'Rodrigo Kuhn', apelido: 'rodrigo.kuhn', conta: true, pets: [{ nome: 'Apolo', especie: 'DOG', porte: 'LARGE', raca: 'Weimaraner', pelagem: 'SHORT', foto: 'pet-3' }] },
   {
-    nome: 'Eliane Prates',
-    apelido: 'eliane',
+    nome: 'Simone Wagner',
+    apelido: 'simone.wagner',
     conta: true,
     pets: [
-      { nome: 'Luna', especie: 'CAT', porte: null, raca: 'Persa', pelagem: 'LONG' },
-      { nome: 'Pérola', especie: 'CAT', porte: null, raca: 'Ragdoll', pelagem: 'LONG', cuidados: 'Idosa' },
+      { nome: 'Luna', especie: 'CAT', porte: null, raca: 'Sem raça definida', pelagem: 'LONG', foto: 'pet-2' },
+      { nome: 'Pérola', especie: 'CAT', porte: null, raca: 'Ragdoll', pelagem: 'LONG', cuidados: 'Idosa, manusear com calma' },
     ],
   },
-  { nome: 'Fábio Cordeiro', apelido: 'fabio', conta: false, pets: [{ nome: 'Rex', especie: 'DOG', porte: 'LARGE', raca: 'Pastor alemão', pelagem: 'MEDIUM' }] },
-  { nome: 'Gabriela Siqueira', apelido: 'gabriela', conta: true, clube: true, pets: [{ nome: 'Amora', especie: 'DOG', porte: 'SMALL', raca: 'Yorkshire', pelagem: 'LONG' }] },
-  { nome: 'Henrique Aragão', apelido: 'henrique', conta: false, pets: [{ nome: 'Duque', especie: 'DOG', porte: 'GIANT', raca: 'Rottweiler', pelagem: 'SHORT', cuidados: 'Dócil, mas desconfia de estranhos' }] },
+  { nome: 'Márcio Zanetti', apelido: 'marcio.zanetti', conta: false, pets: [{ nome: 'Rex', especie: 'DOG', porte: 'LARGE', raca: 'Pastor alemão', pelagem: 'MEDIUM' }] },
+  { nome: 'Larissa Kowalski', apelido: 'larissa.kowalski', conta: true, clube: true, pets: [{ nome: 'Fiona', especie: 'DOG', porte: 'SMALL', raca: 'Spitz alemão', pelagem: 'LONG' }] },
+  { nome: 'Henrique Aragão', apelido: 'henrique.aragao', conta: false, pets: [{ nome: 'Duque', especie: 'DOG', porte: 'GIANT', raca: 'Rottweiler', pelagem: 'SHORT', cuidados: 'Dócil, mas desconfia de estranhos' }] },
   {
     nome: 'Isabela Quintana',
-    apelido: 'isabela',
+    apelido: 'isabela.quintana',
     conta: true,
     pets: [
-      { nome: 'Fiona', especie: 'DOG', porte: 'SMALL', raca: 'Spitz alemão', pelagem: 'LONG' },
+      { nome: 'Lola', especie: 'DOG', porte: 'SMALL', raca: 'Lulu da Pomerânia', pelagem: 'LONG' },
       { nome: 'Tobias', especie: 'DOG', porte: 'MEDIUM', raca: 'Beagle', pelagem: 'SHORT' },
     ],
   },
-  { nome: 'João Pedro Salles', apelido: 'joao', conta: false, pets: [{ nome: 'Zeca', especie: 'DOG', porte: 'MEDIUM', raca: 'Bulldog francês', pelagem: 'SHORT' }] },
-  { nome: 'Karina Bastos', apelido: 'karina', conta: false, clube: true, pets: [{ nome: 'Nina', especie: 'DOG', porte: 'SMALL', raca: 'Maltês', pelagem: 'LONG', cuidados: 'Idosa' }] },
-  { nome: 'Leandro Veloso', apelido: 'leandro', conta: true, pets: [{ nome: 'Simba', especie: 'DOG', porte: 'LARGE', raca: 'Chow chow', pelagem: 'LONG', cuidados: 'Tosa só na tesoura' }] },
-  { nome: 'Mariana Teixeira', apelido: 'mariana', conta: false, pets: [{ nome: 'Princesa', especie: 'DOG', porte: 'SMALL', raca: 'Lhasa apso', pelagem: 'LONG', cuidados: 'Alergia a perfume forte' }] },
+  { nome: 'João Pedro Salles', apelido: 'joao.salles', conta: false, pets: [{ nome: 'Dobby', especie: 'DOG', porte: 'MEDIUM', raca: 'Schnauzer', pelagem: 'MEDIUM' }] },
+  { nome: 'Karina Bastos', apelido: 'karina.bastos', conta: false, clube: true, pets: [{ nome: 'Nina', especie: 'DOG', porte: 'SMALL', raca: 'Maltês', pelagem: 'LONG', cuidados: 'Idosa' }] },
+  { nome: 'Leandro Veloso', apelido: 'leandro.veloso', conta: true, pets: [{ nome: 'Simba', especie: 'DOG', porte: 'LARGE', raca: 'Chow chow', pelagem: 'LONG', cuidados: 'Tosa só na tesoura' }] },
+  { nome: 'Mariana Teixeira', apelido: 'mariana.teixeira', conta: false, pets: [{ nome: 'Princesa', especie: 'DOG', porte: 'SMALL', raca: 'Lhasa apso', pelagem: 'LONG', cuidados: 'Alergia a perfume forte' }] },
   {
-    nome: 'Camila Teste',
-    apelido: 'camila',
+    nome: 'Camila Duarte',
+    apelido: 'camila.duarte',
     conta: true,
-    teste: true,
+    principal: true,
+    clube: true,
     pets: [
-      { nome: 'Chico', especie: 'DOG', porte: 'MEDIUM', raca: 'Vira-lata caramelo', pelagem: 'SHORT' },
-      { nome: 'Mingau', especie: 'CAT', porte: null, raca: 'Siamês', pelagem: 'SHORT' },
+      { nome: 'Thor', especie: 'DOG', porte: 'LARGE', raca: 'Golden retriever', pelagem: 'LONG', foto: 'pet-1' },
+      { nome: 'Mingau', especie: 'CAT', porte: null, raca: 'Siamês', pelagem: 'SHORT', foto: 'pet-5' },
+      { nome: 'Zeca', especie: 'DOG', porte: 'SMALL', raca: 'Bulldog francês', pelagem: 'SHORT', foto: 'pet-4' },
     ],
   },
 ]
+/** Posição do cliente principal em `DEMO_CLIENTES` (o último). */
+export const DEMO_CLIENTE_PRINCIPAL = DEMO_CLIENTES.length - 1
 
-/** O e-mail da pessoa de um cliente com conta. */
-export function emailDoCliente(c: DemoCliente): string {
-  return c.teste === true ? DEMO_EMAIL_CLIENTE_TESTE : demoEmailCliente(c.apelido)
+/** O e-mail da pessoa de um cliente com conta (o do principal vem de `DEMO_CLIENTE_EMAIL`, se existir). */
+export function emailDoCliente(c: DemoCliente, emailPrincipal: string | null): string {
+  return c.principal === true && emailPrincipal !== null ? emailPrincipal : demoEmail(c.apelido)
 }
 
 /** O porte de preço de cada pet do cliente, na ordem de `pets`. */
 export const variantesDoCliente = (c: DemoCliente): PriceVariant[] => c.pets.map((p) => variantOfPet({ species: p.especie, size: p.porte }))
 
+/** Visita do cliente principal no passado (`dias` em relação à âncora, ajustado para quarta a sexta). */
+export type VisitaFixa = { dias: number; minuto: number; profissional: number; servicos: number[]; pet: number }
+export const PRINCIPAL_HISTORICO: VisitaFixa[] = [
+  { dias: -27, minuto: 810, profissional: 3, servicos: [1], pet: 0 },
+  { dias: -21, minuto: 540, profissional: 2, servicos: [0, 4], pet: 1 },
+  { dias: -15, minuto: 570, profissional: 1, servicos: [0, 5], pet: 2 },
+  { dias: -8, minuto: 540, profissional: 3, servicos: [0, 3], pet: 0 },
+  { dias: -4, minuto: 600, profissional: 2, servicos: [4], pet: 1 },
+]
+/** A visita futura: o primeiro dia de quarta a sexta a partir de dois dias à frente, num destes horários (o primeiro que estiver livre). */
+export const PRINCIPAL_FUTURO = { servicos: [0, 5], pet: 0, profissional: 0, horarios: [900, 840, 960, 600] } as const
+
+const DIAS_DA_VISITA: readonly Weekday[] = ['WEDNESDAY', 'THURSDAY', 'FRIDAY']
+/** A data mais próxima de `data`, para trás (`sentido` -1) ou para a frente (1), que cai de quarta a sexta e não é feriado. */
+export function diaDeVisita(data: string, sentido: 1 | -1, fechados: readonly string[]): string {
+  let d = data
+  while (!DIAS_DA_VISITA.includes(weekdayOf(d)) || fechados.includes(d)) d = addDays(d, sentido)
+  return d
+}
+
 export const DEMO_PREMIOS = [
-  { nome: 'Petisco natural', descricao: 'Um saquinho de petisco natural para o seu pet.', pontos: 40, estoque: 50 },
-  { nome: 'Corte de unhas grátis', descricao: 'Corte de unhas na próxima visita.', pontos: 60, estoque: null },
-  { nome: 'Hidratação grátis', descricao: 'Hidratação de pelagem na próxima visita.', pontos: 120, estoque: null },
-  { nome: 'Banho grátis (porte pequeno)', descricao: 'Um banho para cães de porte pequeno.', pontos: 150, estoque: null },
-  { nome: 'Kit de brinquedos', descricao: 'Bolinha, corda e mordedor.', pontos: 300, estoque: 5 },
-  { nome: 'Caminha pet', descricao: 'Caminha macia tamanho M.', pontos: 500, estoque: 3 },
+  { nome: 'Petiscos sortidos', descricao: 'Um saquinho de biscoitos sortidos para o seu pet.', pontos: 60, estoque: 40, foto: 'premio-petisco' },
+  { nome: 'Corte de unhas grátis', descricao: 'Corte de unhas na sua próxima visita.', pontos: 80, estoque: null, foto: 'premio-unhas' },
+  { nome: 'Hidratação grátis', descricao: 'Uma hidratação de pelagem na sua próxima visita.', pontos: 150, estoque: null, foto: 'premio-hidratacao' },
+  { nome: 'Banho grátis (porte pequeno)', descricao: 'Um banho completo para cães de porte pequeno.', pontos: 250, estoque: null, foto: 'premio-banho' },
 ] as const
 
-/** `inicio` e `fim` em dias a partir de hoje (`null` = sem limite). */
-/** Os dois primeiros não vencem, para a conta sempre ter banner no ar; os outros mostram agendado e encerrado. */
+/** Os três banners, todos no ar (o texto já vem na imagem). */
 export const DEMO_BANNERS = [
-  { titulo: 'Semana do banho e tosa', link: null, inicio: null, fim: null, cor: '#2F7D5B' },
-  { titulo: 'Ração premium com desconto', link: null, inicio: -5, fim: null, cor: '#F29A4B' },
-  { titulo: 'Hotelzinho para as festas', link: null, inicio: 7, fim: 30, cor: '#4A6FA5' },
-  { titulo: 'Campanha de vacinação', link: null, inicio: -30, fim: -3, cor: '#8E5A9B' },
+  { titulo: 'Banho e tosa com carinho', foto: 'banner-1' },
+  { titulo: 'Ração e petiscos', foto: 'banner-2' },
+  { titulo: 'Junte pontos', foto: 'banner-3' },
 ] as const
 
-export const DEMO_CATEGORIAS = ['Rações', 'Petiscos', 'Brinquedos', 'Higiene', 'Acessórios'] as const
+export const DEMO_CATEGORIAS = ['Rações', 'Petiscos', 'Brinquedos', 'Higiene', 'Passeio e conforto'] as const
 
 export const DEMO_PRODUTOS: {
   nome: string
@@ -246,27 +274,22 @@ export const DEMO_PRODUTOS: {
   promocao?: number
   estoque: number
   gramas: number
-  cor: string
+  foto: string
 }[] = [
-  { nome: 'Ração premium cães adultos 15 kg', descricao: 'Alimento completo para cães adultos de todas as raças.', categoria: 0, centavos: 18990, promocao: 16990, estoque: 25, gramas: 15000, cor: '#C8803A' },
-  { nome: 'Ração premium gatos castrados 10 kg', descricao: 'Controle de peso e saúde urinária.', categoria: 0, centavos: 15900, estoque: 18, gramas: 10000, cor: '#B5651D' },
-  { nome: 'Ração filhotes 3 kg', descricao: 'Mais proteína para crescer forte.', categoria: 0, centavos: 6490, estoque: 30, gramas: 3000, cor: '#D9A05B' },
-  { nome: 'Bifinho de carne 500 g', descricao: 'Petisco macio, sem corantes.', categoria: 1, centavos: 2490, estoque: 60, gramas: 500, cor: '#8B4A2B' },
-  { nome: 'Osso natural', descricao: 'Osso bovino para roer, dura bastante.', categoria: 1, centavos: 1490, estoque: 40, gramas: 200, cor: '#E8D9B5' },
-  { nome: 'Petisco dental com 7 unidades', descricao: 'Ajuda a limpar os dentes e refresca o hálito.', categoria: 1, centavos: 1990, promocao: 1690, estoque: 35, gramas: 180, cor: '#6BAF92' },
-  { nome: 'Bolinha de borracha', descricao: 'Resistente, quica bastante.', categoria: 2, centavos: 1290, estoque: 80, gramas: 80, cor: '#E0533D' },
-  { nome: 'Corda com nós', descricao: 'Para brincar de cabo de guerra.', categoria: 2, centavos: 1890, estoque: 45, gramas: 150, cor: '#3D7BE0' },
-  { nome: 'Arranhador torre para gatos', descricao: 'Três andares com sisal.', categoria: 2, centavos: 12990, estoque: 6, gramas: 4500, cor: '#A89F91' },
-  { nome: 'Pelúcia mordedor', descricao: 'Pelúcia com apito.', categoria: 2, centavos: 2790, estoque: 0, gramas: 120, cor: '#E07BB0' },
-  { nome: 'Shampoo neutro 500 ml', descricao: 'Para uso frequente, pH balanceado.', categoria: 3, centavos: 2990, estoque: 40, gramas: 550, cor: '#5BB5D9' },
-  { nome: 'Condicionador pelos longos 500 ml', descricao: 'Desembaraça e deixa macio.', categoria: 3, centavos: 3290, estoque: 22, gramas: 550, cor: '#9B7BD9' },
-  { nome: 'Tapete higiênico com 30 unidades', descricao: 'Super absorvente.', categoria: 3, centavos: 7490, promocao: 6490, estoque: 15, gramas: 1800, cor: '#7FC4A0' },
-  { nome: 'Colônia pet 120 ml', descricao: 'Perfume suave, dermatologicamente testado.', categoria: 3, centavos: 2190, estoque: 2, gramas: 160, cor: '#D9B0E0' },
-  { nome: 'Coleira ajustável M', descricao: 'Nylon reforçado com fecho de segurança.', categoria: 4, centavos: 3490, estoque: 28, gramas: 90, cor: '#2F7D5B' },
-  { nome: 'Peitoral com guia', descricao: 'Conforto no passeio, evita puxões.', categoria: 4, centavos: 5990, estoque: 14, gramas: 300, cor: '#E0A03D' },
-  { nome: 'Comedouro inox', descricao: 'Base antiderrapante.', categoria: 4, centavos: 2690, estoque: 33, gramas: 250, cor: '#B8C2CC' },
-  { nome: 'Caminha pet M', descricao: 'Macia e lavável.', categoria: 4, centavos: 11990, estoque: 8, gramas: 1500, cor: '#7B8FD9' },
-  { nome: 'Shampoo antipulgas 500 ml', descricao: 'Uso só em cães, conforme a bula.', categoria: 3, centavos: 3890, estoque: 20, gramas: 550, cor: '#D95B5B' },
+  { nome: 'Ração para cães adultos 10,1 kg', descricao: 'Receita de frango e arroz, para cães adultos de porte médio e grande.', categoria: 0, centavos: 18990, promocao: 16990, estoque: 24, gramas: 10100, foto: 'produto-racao-caes' },
+  { nome: 'Ração para gatos adultos 3 kg', descricao: 'Receita de salmão, com taurina para a saúde do coração e da visão.', categoria: 0, centavos: 7490, estoque: 3, gramas: 3000, foto: 'produto-racao-gatos' },
+  { nome: 'Biscoitos sortidos 500 g', descricao: 'Biscoitos crocantes em formato de osso, em vários sabores.', categoria: 1, centavos: 2490, estoque: 60, gramas: 500, foto: 'produto-petisco-natural' },
+  { nome: 'Bolinha de tênis, 2 unidades', descricao: 'Para buscar e devolver, até cansar.', categoria: 2, centavos: 1490, estoque: 80, gramas: 120, foto: 'produto-bolinha' },
+  { nome: 'Corda com bola', descricao: 'Corda trançada para cabo de guerra e bola para brincar.', categoria: 2, centavos: 2490, estoque: 45, gramas: 150, foto: 'produto-corda' },
+  { nome: 'Pelúcia mordedor com apito', descricao: 'Pelúcia macia e resistente, com apito dentro.', categoria: 2, centavos: 3490, promocao: 2990, estoque: 0, gramas: 140, foto: 'produto-pelucia' },
+  { nome: 'Arranhador torre para gatos', descricao: 'Torre com sisal, esconderijo e vários níveis para subir.', categoria: 2, centavos: 21990, promocao: 18990, estoque: 2, gramas: 6500, foto: 'produto-arranhador' },
+  { nome: 'Shampoo neutro 500 ml', descricao: 'Limpa sem ressecar. Pode ser usado com frequência.', categoria: 3, centavos: 3290, estoque: 40, gramas: 550, foto: 'produto-shampoo' },
+  { nome: 'Escova removedora de pelos', descricao: 'Desembaraça e tira o pelo solto, sem machucar.', categoria: 3, centavos: 4990, estoque: 22, gramas: 180, foto: 'produto-escova' },
+  { nome: 'Manta macia listrada', descricao: 'Manta felpuda para a caminha, o sofá ou o carro. Lava na máquina.', categoria: 4, centavos: 7990, estoque: 15, gramas: 700, foto: 'produto-manta' },
+  { nome: 'Coleira de couro ajustável', descricao: 'Couro macio com fecho de metal e ajuste no pescoço.', categoria: 4, centavos: 5490, promocao: 4490, estoque: 28, gramas: 110, foto: 'produto-coleira' },
+  { nome: 'Guia de nylon 1,5 m', descricao: 'Nylon reforçado, com alça acolchoada para a mão.', categoria: 4, centavos: 3990, estoque: 33, gramas: 130, foto: 'produto-guia' },
+  { nome: 'Comedouro de cerâmica', descricao: 'Pesado, não escorrega e é fácil de lavar.', categoria: 4, centavos: 4290, estoque: 18, gramas: 600, foto: 'produto-comedouro' },
+  { nome: 'Bolsa de transporte', descricao: 'Para cães pequenos e gatos, com ventilação nas laterais.', categoria: 4, centavos: 12990, estoque: 6, gramas: 900, foto: 'produto-caixa-transporte' },
 ]
 
 /** Dia (em relação a hoje, negativo = passado), hora do dia em minutos, cliente, itens e desfecho. */
@@ -279,36 +302,43 @@ export type DemoPedido = {
   fim: 'entregue' | 'pronto' | 'pago' | 'cancelado_pago' | 'cancelado'
 }
 
+const P = DEMO_CLIENTE_PRINCIPAL
 export const DEMO_PEDIDOS: DemoPedido[] = [
-  { diasAtras: 27, minuto: 620, cliente: 0, linhas: [{ produto: 0, qtd: 1 }, { produto: 3, qtd: 2 }], fim: 'entregue' },
-  { diasAtras: 25, minuto: 700, cliente: 6, linhas: [{ produto: 1, qtd: 1 }], fim: 'entregue' },
-  { diasAtras: 24, minuto: 905, cliente: 13, linhas: [{ produto: 6, qtd: 2 }, { produto: 7, qtd: 1 }], fim: 'entregue' },
-  { diasAtras: 20, minuto: 780, cliente: 3, linhas: [{ produto: 10, qtd: 1 }, { produto: 11, qtd: 1 }], fim: 'entregue' },
-  { diasAtras: 19, minuto: 990, cliente: 1, linhas: [{ produto: 14, qtd: 1 }, { produto: 15, qtd: 1 }], fim: 'cancelado_pago' },
-  { diasAtras: 17, minuto: 600, cliente: 1, linhas: [{ produto: 2, qtd: 2 }], fim: 'entregue' },
+  { diasAtras: 27, minuto: 620, cliente: 0, linhas: [{ produto: 0, qtd: 1 }, { produto: 2, qtd: 2 }], fim: 'entregue' },
+  { diasAtras: 25, minuto: 700, cliente: 6, linhas: [{ produto: 7, qtd: 1 }], fim: 'entregue' },
+  { diasAtras: 24, minuto: 905, cliente: 1, linhas: [{ produto: 3, qtd: 2 }, { produto: 4, qtd: 1 }], fim: 'entregue' },
+  { diasAtras: 20, minuto: 780, cliente: 3, linhas: [{ produto: 7, qtd: 1 }, { produto: 8, qtd: 1 }], fim: 'entregue' },
+  { diasAtras: 19, minuto: 990, cliente: 1, linhas: [{ produto: 10, qtd: 1 }, { produto: 11, qtd: 1 }], fim: 'cancelado_pago' },
   { diasAtras: 15, minuto: 840, cliente: 6, linhas: [{ produto: 12, qtd: 1 }], fim: 'cancelado' },
-  { diasAtras: 12, minuto: 930, cliente: 0, linhas: [{ produto: 17, qtd: 1 }], fim: 'entregue' },
-  { diasAtras: 10, minuto: 660, cliente: 4, linhas: [{ produto: 0, qtd: 1 }, { produto: 5, qtd: 3 }], fim: 'entregue' },
-  { diasAtras: 7, minuto: 870, cliente: 11, linhas: [{ produto: 8, qtd: 1 }], fim: 'entregue' },
-  { diasAtras: 6, minuto: 615, cliente: 13, linhas: [{ produto: 3, qtd: 1 }, { produto: 4, qtd: 2 }], fim: 'entregue' },
-  { diasAtras: 4, minuto: 960, cliente: 1, linhas: [{ produto: 16, qtd: 2 }, { produto: 18, qtd: 1 }], fim: 'pronto' },
-  { diasAtras: 3, minuto: 690, cliente: 0, linhas: [{ produto: 1, qtd: 1 }, { produto: 10, qtd: 1 }], fim: 'pronto' },
-  { diasAtras: 2, minuto: 800, cliente: 11, linhas: [{ produto: 13, qtd: 1 }], fim: 'pago' },
-  { diasAtras: 1, minuto: 645, cliente: 3, linhas: [{ produto: 0, qtd: 1 }], fim: 'pago' },
-  { diasAtras: 1, minuto: 1010, cliente: 3, linhas: [{ produto: 6, qtd: 3 }], fim: 'cancelado' },
+  { diasAtras: 12, minuto: 930, cliente: 0, linhas: [{ produto: 9, qtd: 1 }], fim: 'entregue' },
+  { diasAtras: 10, minuto: 660, cliente: 4, linhas: [{ produto: 1, qtd: 2 }, { produto: 2, qtd: 1 }], fim: 'entregue' },
+  { diasAtras: 9, minuto: 615, cliente: P, linhas: [{ produto: 8, qtd: 1 }, { produto: 3, qtd: 1 }], fim: 'entregue' },
+  { diasAtras: 7, minuto: 870, cliente: 11, linhas: [{ produto: 13, qtd: 1 }], fim: 'entregue' },
+  { diasAtras: 4, minuto: 960, cliente: 8, linhas: [{ produto: 11, qtd: 2 }, { produto: 12, qtd: 1 }], fim: 'pronto' },
+  { diasAtras: 2, minuto: 690, cliente: P, linhas: [{ produto: 0, qtd: 1 }, { produto: 2, qtd: 1 }], fim: 'pronto' },
+  { diasAtras: 1, minuto: 645, cliente: 3, linhas: [{ produto: 10, qtd: 1 }], fim: 'pago' },
+  { diasAtras: 1, minuto: 1010, cliente: 3, linhas: [{ produto: 4, qtd: 3 }], fim: 'cancelado' },
 ]
 
-/** Resgates de prêmios, em ordem cronológica: índice do prêmio em `DEMO_PREMIOS`, dias atrás e situação final. */
+/** Resgates de prêmios dos outros clientes, em ordem cronológica: índice do prêmio em `DEMO_PREMIOS`, dias atrás e situação final. */
 export const DEMO_RESGATES: { premio: number; diasAtras: number; fim: 'entregue' | 'pendente' | 'cancelado' }[] = [
   { premio: 1, diasAtras: 20, fim: 'entregue' },
   { premio: 3, diasAtras: 16, fim: 'entregue' },
   { premio: 0, diasAtras: 13, fim: 'entregue' },
   { premio: 2, diasAtras: 9, fim: 'entregue' },
   { premio: 0, diasAtras: 6, fim: 'cancelado' },
-  { premio: 4, diasAtras: 4, fim: 'pendente' },
   { premio: 3, diasAtras: 2, fim: 'pendente' },
   { premio: 1, diasAtras: 1, fim: 'entregue' },
 ]
+
+/** O que o cliente principal ganhou à parte (pontos de boas-vindas e indicação) e o prêmio que ele já retirou. */
+export const PRINCIPAL_PONTOS = [
+  { diasAtras: 26, pontos: 120, motivo: 'Bônus de boas-vindas' },
+  { diasAtras: 11, pontos: 60, motivo: 'Indicação de uma amiga' },
+] as const
+export const PRINCIPAL_RESGATE = { premio: 1, diasAtras: 10 } as const
+/** Saldo mínimo do cliente principal depois de tudo (a demonstração mostra "mais de 200 pontos"). */
+export const PRINCIPAL_SALDO_MINIMO = 230
 
 // ---- Planejamento da agenda ------------------------------------------------------------------------------------
 
@@ -354,8 +384,8 @@ export type EntradaDoPlano = {
   fechados: readonly string[]
   /** Horários já bloqueados ou reservados (por profissional e data): nada é marcado neles. */
   bloqueios: readonly { profissional: number; data: string; startMin: number; endMin: number }[]
-  /** Por cliente: se é do clube e o porte de preço de cada pet. */
-  clientes: readonly { clube: boolean; variantes: readonly PriceVariant[] }[]
+  /** Por cliente que entra no sorteio (o principal fica de fora): o porte de preço de cada pet. */
+  clientes: readonly { variantes: readonly PriceVariant[] }[]
 }
 
 type Intervalo = { startMin: number; endMin: number }
@@ -376,7 +406,7 @@ export const JANELA_DO_ENCAIXE = { profissional: 0, startMin: 600, endMin: 720 }
 /**
  * Distribui as marcações de `ancora - 28` até `ate` (a sequência é determinística e só cresce no fim), em rodízio de profissionais e de clientes (alguns
  * clientes voltam bem mais que outros), sem sobrepor horários de um profissional, de um cliente nem bloqueios. O pet é
- * sorteado entre os do cliente e só entram serviços oferecidos ao porte dele (e ao clube, quando o serviço é do clube).
+ * sorteado entre os do cliente.
  */
 export function planejarAgenda(e: EntradaDoPlano): Marcacao[] {
   const sorteio = sorteador(20261123)
@@ -394,9 +424,8 @@ export function planejarAgenda(e: EntradaDoPlano): Marcacao[] {
     if (e.fechados.includes(data)) continue
     const dia = weekdayOf(data)
     if (!WEEKDAYS.includes(dia)) continue
-    // Mais movimento no passado e mais folga nas últimas semanas do futuro.
-    // Os 14 primeiros dias depois da âncora (o futuro da primeira rodada) têm a chance de sempre: o plano antigo não muda.
-    const chance = delta < 0 ? 0.52 : delta <= DIAS_FUTURO ? Math.max(0.2, 0.5 - delta * 0.02) : 0.4
+    // Mais movimento no passado e bastante folga no futuro: o cliente sempre acha horário livre.
+    const chance = delta < 0 ? 0.5 : Math.max(0.15, 0.36 - delta * 0.012)
     for (const [p, prof] of DEMO_PROFISSIONAIS.entries()) {
       const faixas = prof.expediente[dia] ?? []
       const ja = ocupadoProf.get(`${p}|${data}`) ?? []
@@ -412,16 +441,14 @@ export function planejarAgenda(e: EntradaDoPlano): Marcacao[] {
           const perfil = e.clientes[cliente]
           const pet = Math.floor(sorteio() * (perfil?.variantes.length ?? 1))
           const variante = perfil?.variantes[pet] ?? 'DOG_MEDIUM'
-          const clube = perfil?.clube === true
           const sugerida = prof.combinacoes[Math.floor(sorteio() * prof.combinacoes.length)] ?? [0]
-          let combinacao = sugerida.filter((n) => servicoOferecido(n, variante, clube))
+          let combinacao = sugerida.filter((n) => prof.servicos.includes(n))
           if (combinacao.length === 0) {
-            const alternativa = prof.servicos.find((n) => servicoOferecido(n, variante, clube))
-            combinacao = alternativa === undefined ? [] : [alternativa]
+            combinacao = prof.servicos.slice(0, 1)
           }
           const minutos = combinacao.reduce((soma, n) => {
             const s = DEMO_SERVICOS[n]
-            return soma + ((s && precoDoServico(s, variante)?.durationMin) ?? 0)
+            return soma + (s ? precoDoServico(s, variante).durationMin : 0)
           }, 0)
           if (combinacao.length === 0 || minutos === 0) {
             cursor += GRADE_MIN

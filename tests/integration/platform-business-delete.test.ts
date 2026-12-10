@@ -20,7 +20,7 @@ const navegacao = vi.hoisted(() => ({
 vi.mock('next/navigation', async (original) => ({ ...(await original<typeof import('next/navigation')>()), redirect: navegacao.redirect }))
 
 import { criarDemo } from '../../scripts/demo-create'
-import { DEMO_EMAIL_CLIENTE_TESTE, DEMO_EMAIL_DONO, DEMO_GERENTE } from '../../scripts/demo-data'
+import { DEMO_DONO, DEMO_GERENTE, DEMO_SLUG, demoEmail } from '../../scripts/demo-data'
 import { apagarConta } from '@/app/dev/(app)/contas/[id]/actions'
 import type { FormState } from '@/app/_lib/form-state'
 import { setAfterScheduler } from '@/server/after'
@@ -95,7 +95,7 @@ describe('conta cheia (a demo)', () => {
     const admin = await makePlatformAdmin()
     actor = { kind: 'platform_admin', adminId: admin.id, name: admin.name }
     await criarDemo(prisma, { now: AGORA })
-    const conta = await prisma.business.findUniqueOrThrow({ where: { slug: 'demo' } })
+    const conta = await prisma.business.findUniqueOrThrow({ where: { slug: DEMO_SLUG } })
     businessId = conta.id
     nome = conta.name
 
@@ -121,13 +121,13 @@ describe('conta cheia (a demo)', () => {
 
     // Pessoas: o cliente de teste também é cliente de outra loja (fica); o dono tem o e-mail de um admin (fica); o gerente só
     // está na demo e tem foto, Google Agenda e código de troca de e-mail (some, com tudo isso).
-    ids.teste = (await prisma.user.findUniqueOrThrow({ where: { email: DEMO_EMAIL_CLIENTE_TESTE } })).id
-    ids.dono = (await prisma.user.findUniqueOrThrow({ where: { email: DEMO_EMAIL_DONO } })).id
+    ids.teste = (await prisma.user.findUniqueOrThrow({ where: { email: demoEmail('camila.duarte') } })).id
+    ids.dono = (await prisma.user.findUniqueOrThrow({ where: { email: DEMO_DONO.email } })).id
     ids.gerente = (await prisma.user.findUniqueOrThrow({ where: { email: DEMO_GERENTE.email } })).id
     const outra = await makeBusiness({ name: 'Outra Loja' })
     outraLojaId = outra.id
     await makeCustomer(outra.id, { userId: ids.teste })
-    await makePlatformAdmin({ email: DEMO_EMAIL_DONO })
+    await makePlatformAdmin({ email: DEMO_DONO.email })
     const avatar = await saveImage({ businessId: null, data: Buffer.from((await png(300, 300)).bytes), purpose: 'avatar', createdBy: { type: 'SYSTEM', id: null } })
     ids.avatarPath = avatar.path
     await prisma.user.update({ where: { id: ids.gerente }, data: { avatarUploadId: avatar.id } })
@@ -194,7 +194,7 @@ describe('conta cheia (a demo)', () => {
     expect(log.metadata).toMatchObject({
       businessId,
       name: nome,
-      slug: 'demo',
+      slug: DEMO_SLUG,
       resumo: {
         clientes: antes['customers'],
         agendamentos: antes['appointments'],
@@ -207,6 +207,10 @@ describe('conta cheia (a demo)', () => {
     // A outra loja não perdeu nada.
     expect(await prisma.business.count({ where: { id: outraLojaId } })).toBe(1)
     expect(await readdir(dir)).not.toContain(businessId)
+
+    // A auditoria de criação da demo sobrevive à exclusão: o roteiro da loja demo não a ressuscita.
+    expect((await criarDemo(prisma, { now: AGORA })).ignorada).toBe('apagada')
+    expect(await prisma.business.count({ where: { slug: DEMO_SLUG } })).toBe(0)
   })
 })
 

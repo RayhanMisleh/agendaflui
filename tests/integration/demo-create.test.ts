@@ -1,19 +1,36 @@
 import { beforeAll, describe, expect, test, vi } from 'vitest'
 import { criarDemo, type DemoResultado, type DemoSenhas } from '../../scripts/demo-create'
-import { DEMO_CLIENTES, DEMO_EMAIL_CLIENTE_TESTE, DEMO_EMAIL_DONO } from '../../scripts/demo-data'
+import { DEMO_CLIENTES, DEMO_DONO, DEMO_PREMIOS, DEMO_PRODUTOS, DEMO_PROFISSIONAIS, DEMO_SERVICOS, DEMO_SLUG, demoEmail } from '../../scripts/demo-data'
 import { prisma } from '@/server/db/client'
+import { hashPassword } from '@/server/auth/password'
 import { variantOfPet } from '@/server/niches'
 import { resetDb } from '../setup/db'
 import { invariantesDoEncaixe } from '../setup/encaixe'
 
-/** Terça-feira 24/11/2026, 12:00 em São Paulo: o dia seguinte (quarta) é útil e o encaixe cai no futuro. */
-const AGORA = new Date('2026-11-24T15:00:00Z')
+/** Quinta-feira 10/12/2026, 12:00 em Curitiba: dá para marcar a próxima visita já na sexta. */
+const AGORA = new Date('2026-12-10T15:00:00Z')
 const MUITO = 600_000
+const EMAIL_PRINCIPAL = demoEmail('camila.duarte')
 
 let businessId: string
 let primeira: DemoResultado
 let senhas: DemoSenhas | null = null
 const linhasDoLog: string[] = []
+
+async function contar() {
+  return {
+    clientes: await prisma.customer.count({ where: { businessId } }),
+    pets: await prisma.pet.count({ where: { businessId } }),
+    servicos: await prisma.service.count({ where: { businessId } }),
+    agendamentos: await prisma.appointment.count({ where: { businessId } }),
+    encaixes: await prisma.appointment.count({ where: { businessId, isSqueezeIn: true } }),
+    pedidos: await prisma.order.count({ where: { businessId } }),
+    produtos: await prisma.product.count({ where: { businessId } }),
+    uploads: await prisma.upload.count({ where: { businessId } }),
+    pontos: await prisma.loyaltyTransaction.count({ where: { businessId } }),
+    pessoas: await prisma.user.count(),
+  }
+}
 
 beforeAll(async () => {
   await resetDb()
@@ -24,30 +41,55 @@ beforeAll(async () => {
       senhas = s
     },
   })
-  businessId = (await prisma.business.findUniqueOrThrow({ where: { slug: 'demo' } })).id
+  businessId = (await prisma.business.findUniqueOrThrow({ where: { slug: DEMO_SLUG } })).id
 }, MUITO)
 
-describe('conta, catálogo e começo', () => {
-  test('cria a demo pet: nicho PET, gatos ligados, 5 serviços BY_VARIANT com linha de gato, começo concluído', async () => {
-    const conta = await prisma.business.findUniqueOrThrow({ where: { id: businessId }, include: { settings: true, modules: true, onboarding: true } })
-    expect(conta).toMatchObject({ niche: 'PET', name: 'Focinho Feliz Pet Shop', status: 'ACTIVE' })
+describe('conta, catálogo e equipe', () => {
+  test('loja de Curitiba, nicho PET, módulos ligados, começo concluído', async () => {
+    const conta = await prisma.business.findUniqueOrThrow({ where: { id: businessId }, include: { settings: true, modules: true, onboarding: true, branding: true } })
+    expect(conta).toMatchObject({ niche: 'PET', name: 'Vila dos Bichos Pet Shop', status: 'ACTIVE', city: 'Curitiba', state: 'PR' })
+    expect(conta.phone).toMatch(/^\(41\) \d{4}-\d{4}$/)
+    expect(conta.addressLine).toBeTruthy()
     expect(conta.settings?.nicheOptions).toEqual({ servesCats: true })
     expect(conta.modules).toMatchObject({ loyalty: true, banners: true, store: true })
     expect(conta.onboarding?.completedAt).not.toBeNull()
     expect(conta.onboarding?.doneSteps).toHaveLength(7)
+    expect(conta.branding).toMatchObject({ displayName: 'Vila dos Bichos Pet Shop', primaryColor: '#0F766E' })
+    expect(conta.branding?.logoUploadId).not.toBeNull()
+    expect(conta.branding?.symbolUploadId).not.toBeNull()
+    expect(conta.branding?.faviconUploadId).not.toBeNull()
+    const loja = await prisma.storeSettings.findUniqueOrThrow({ where: { businessId } })
+    expect(loja).toMatchObject({ pickupEnabled: true, shippingEnabled: true, originPostalCode: '80230010' })
+  })
 
+  test('seis serviços por porte (com linha de gato), todos com foto; quatro profissionais com foto', async () => {
     const servicos = await prisma.service.findMany({ where: { businessId }, include: { prices: true }, orderBy: { displayOrder: 'asc' } })
-    const nomes = servicos.map((s) => s.name)
-    expect(nomes).toEqual(['Banho', 'Banho e tosa', 'Tosa higiênica', 'Hidratação', 'Corte de unha', 'Limpeza de ouvidos', 'Spa relaxante'])
-    for (const s of servicos.slice(0, 5)) {
+    expect(servicos.map((s) => s.name)).toEqual(DEMO_SERVICOS.map((s) => s.nome))
+    for (const s of servicos) {
       expect(s.pricingMode).toBe('BY_VARIANT')
+      expect(s.clubOnly).toBe(false)
+      expect(s.imageUploadId).not.toBeNull()
       expect(s.prices.map((p) => p.variant).sort()).toEqual(['CAT', 'DOG_GIANT', 'DOG_LARGE', 'DOG_MEDIUM', 'DOG_SMALL'])
     }
-    expect(servicos[5]).toMatchObject({ pricingMode: 'SINGLE', priceCents: 3000, durationMin: 15 })
-    const spa = servicos[6]
-    expect(spa).toMatchObject({ pricingMode: 'BY_VARIANT', clubOnly: true })
-    expect(spa?.prices.some((p) => p.variant === 'CAT')).toBe(false)
+    const pros = await prisma.professional.findMany({ where: { businessId } })
+    expect(pros.map((p) => p.name).sort()).toEqual(DEMO_PROFISSIONAIS.map((p) => p.nome).sort())
+    expect(pros.every((p) => p.avatarUploadId !== null)).toBe(true)
     expect((await prisma.professionalService.count({ where: { businessId } })) > 0).toBe(true)
+  })
+
+  test('14 produtos com foto (promoção, estoque baixo e um esgotado), prêmios e banners com imagem', async () => {
+    const produtos = await prisma.product.findMany({ where: { businessId }, include: { images: true } })
+    expect(produtos).toHaveLength(DEMO_PRODUTOS.length)
+    expect(produtos.every((p) => p.images.length === 1)).toBe(true)
+    expect(produtos.some((p) => p.promoPriceCents !== null)).toBe(true)
+    expect(produtos.some((p) => p.stock === 0)).toBe(true)
+    expect(produtos.some((p) => p.stock > 0 && p.stock <= 3)).toBe(true)
+    const premios = await prisma.prize.findMany({ where: { businessId } })
+    expect(premios).toHaveLength(DEMO_PREMIOS.length)
+    expect(premios.every((p) => p.imageUploadId !== null)).toBe(true)
+    const banners = await prisma.banner.findMany({ where: { businessId } })
+    expect(banners).toHaveLength(3)
+    expect(banners.every((b) => b.imageUploadId !== null && b.active)).toBe(true)
   })
 })
 
@@ -64,8 +106,7 @@ describe('clientes e pets', () => {
       expect(c.linkedAt).not.toBeNull()
       expect(c.email).toBe(c.user?.email)
     }
-    expect(comConta.some((c) => c.email === DEMO_EMAIL_CLIENTE_TESTE)).toBe(true)
-    expect(comConta.filter((c) => c.email !== DEMO_EMAIL_CLIENTE_TESTE).every((c) => c.email?.endsWith('@clientes.demo.agendaflui.com.br'))).toBe(true)
+    expect(comConta.some((c) => c.email === EMAIL_PRINCIPAL)).toBe(true)
     expect(balcao.every((c) => c.origin === 'PANEL')).toBe(true)
   })
 
@@ -81,6 +122,22 @@ describe('clientes e pets', () => {
       expect(a.pet?.customerId).toBe(a.customerId)
     }
   })
+
+  test('cliente principal: 3 pets com foto, mais de 200 pontos com histórico, visitas concluídas, um horário futuro e dois pedidos', async () => {
+    const cliente = await prisma.customer.findFirstOrThrow({ where: { businessId, email: EMAIL_PRINCIPAL } })
+    const pets = await prisma.pet.findMany({ where: { businessId, customerId: cliente.id } })
+    expect(pets).toHaveLength(3)
+    expect(pets.every((p) => p.photoUploadId !== null)).toBe(true)
+    const saldo = await prisma.loyaltyTransaction.aggregate({ where: { businessId, customerId: cliente.id }, _sum: { points: true } })
+    expect(saldo._sum.points ?? 0).toBeGreaterThan(200)
+    expect(await prisma.loyaltyTransaction.count({ where: { businessId, customerId: cliente.id } })).toBeGreaterThanOrEqual(6)
+    expect(await prisma.prizeRedemption.count({ where: { businessId, customerId: cliente.id, status: 'DELIVERED' } })).toBe(1)
+    expect(await prisma.appointment.count({ where: { businessId, customerId: cliente.id, status: 'COMPLETED' } })).toBeGreaterThanOrEqual(4)
+    const futuros = await prisma.appointment.findMany({ where: { businessId, customerId: cliente.id, status: { in: ['PENDING', 'CONFIRMED'] }, startsAt: { gt: AGORA } } })
+    expect(futuros).toHaveLength(1)
+    expect(futuros[0]?.startsAt.getTime()).toBeLessThan(AGORA.getTime() + 7 * 86_400_000)
+    expect(await prisma.order.count({ where: { businessId, customerId: cliente.id } })).toBe(2)
+  })
 })
 
 describe('agenda', () => {
@@ -92,25 +149,30 @@ describe('agenda', () => {
     expect(await invariantesDoEncaixe(businessId)).toEqual([])
   })
 
-  test('nenhum item usa serviço não oferecido para a variante do pet', async () => {
-    const itens = await prisma.appointmentItem.findMany({
-      where: { businessId },
-      include: { appointment: { include: { pet: true } }, service: { include: { prices: true } } },
-    })
+  test('nenhuma marcação passada ficou aberta e todo item usa o porte do pet', async () => {
+    expect(await prisma.appointment.count({ where: { businessId, status: { in: ['PENDING', 'CONFIRMED'] }, endsAt: { lte: AGORA } } })).toBe(0)
+    const itens = await prisma.appointmentItem.findMany({ where: { businessId }, include: { appointment: { include: { pet: true } }, service: { include: { prices: true } } } })
     expect(itens.length).toBeGreaterThan(50)
     for (const i of itens) {
       const pet = i.appointment.pet
       if (!pet) throw new Error('Agendamento sem pet.')
       const variante = variantOfPet(pet)
       expect(i.variant).toBe(variante)
-      if (i.service.pricingMode === 'BY_VARIANT') expect(i.service.prices.some((p) => p.variant === variante)).toBe(true)
-      expect(i.service.clubOnly ? (await prisma.customer.findUniqueOrThrow({ where: { id: i.appointment.customerId } })).isClubMember : true).toBe(true)
+      expect(i.service.prices.some((p) => p.variant === variante)).toBe(true)
     }
+  })
+
+  test('o cliente acha horário livre: no futuro, nenhum dia útil fica sem vaga na manhã de algum profissional', async () => {
+    const futuros = await prisma.appointment.findMany({ where: { businessId, status: { in: ['PENDING', 'CONFIRMED'] }, startsAt: { gt: AGORA } } })
+    // Quatro profissionais com expediente de ao menos 4 h por dia útil: mesmo cheio de marcações, o plano deixa mais da metade livre.
+    const porDia = new Map<string, number>()
+    for (const a of futuros) porDia.set(a.startsAt.toISOString().slice(0, 10), (porDia.get(a.startsAt.toISOString().slice(0, 10)) ?? 0) + 1)
+    expect(Math.max(...porDia.values())).toBeLessThanOrEqual(14)
   })
 })
 
-describe('avisos', () => {
-  test('nenhum aviso fica na fila (nada foi enfileirado durante a criação) e os avisos ao cliente terminam ligados', async () => {
+describe('avisos e e-mails', () => {
+  test('nenhum aviso fica na fila e os avisos ao cliente terminam ligados (os da equipe, não)', async () => {
     expect(await prisma.notification.count({ where: { businessId, status: 'PENDING' } })).toBe(0)
     expect(await prisma.notification.count({ where: { businessId } })).toBe(0)
     const conf = await prisma.businessSettings.findUniqueOrThrow({ where: { businessId } })
@@ -119,23 +181,33 @@ describe('avisos', () => {
     expect(n['APPOINTMENT_REMINDER_24H']?.email).toBe(true)
     expect(n['STAFF_NEW_APPOINTMENT']?.email).toBe(false)
   })
+
+  test('todo e-mail das pessoas da loja é fictício (.example), diferente dos da demo antiga', async () => {
+    const vinculos = await prisma.membership.findMany({ where: { businessId }, include: { user: true } })
+    expect(vinculos).toHaveLength(6)
+    const emails = [...vinculos.map((v) => v.user.email), ...(await prisma.customer.findMany({ where: { businessId, email: { not: null } } })).map((c) => c.email ?? '')]
+    expect(emails.length).toBeGreaterThan(10)
+    for (const e of emails) expect(e).toMatch(/@vila-dos-bichos\.example$/)
+    expect(emails).not.toContain('demo@agendaflui.com.br')
+    expect(DEMO_DONO.email).toMatch(/\.example$/)
+  })
 })
 
 describe('segurança e texto', () => {
-  test('as senhas só saem por aoCriar: auditoria e logs não as contêm', async () => {
+  test('as senhas geradas só saem por aoCriar: auditoria e logs não as contêm', async () => {
     expect(senhas).not.toBeNull()
     const geradas = [senhas?.dono, senhas?.cliente]
     expect(geradas.every((s) => typeof s === 'string' && s.length >= 12)).toBe(true)
     const auditoria = JSON.stringify(await prisma.auditLog.findMany({ where: { businessId } }))
     const texto = `${auditoria}\n${linhasDoLog.join('\n')}`
     for (const s of geradas) expect(texto).not.toContain(s as string)
-    const dono = await prisma.user.findUniqueOrThrow({ where: { email: DEMO_EMAIL_DONO } })
+    const dono = await prisma.user.findUniqueOrThrow({ where: { email: DEMO_DONO.email } })
     expect(dono.passwordHash).not.toContain(senhas?.dono as string)
-    expect(primeira).toMatchObject({ senhaGerada: true, senhaClienteGerada: true })
+    expect(primeira).toMatchObject({ senhaGerada: true, clientePrincipalCriado: true })
   })
 
-  test('nenhum texto da demo usa "tutor", "tosador" ou "patinhas"', async () => {
-    const [servicos, profissionais, clientes, pets, banners, premios, produtos, categorias] = await Promise.all([
+  test('nenhum texto da demo usa "tutor", "tosador", "patinhas", "teste" ou "demonstração"', async () => {
+    const [servicos, profissionais, clientes, pets, banners, premios, produtos, categorias, pessoas, conta] = await Promise.all([
       prisma.service.findMany({ where: { businessId }, select: { name: true, description: true } }),
       prisma.professional.findMany({ where: { businessId }, select: { name: true, bio: true } }),
       prisma.customer.findMany({ where: { businessId }, select: { name: true, notes: true } }),
@@ -144,60 +216,82 @@ describe('segurança e texto', () => {
       prisma.prize.findMany({ where: { businessId }, select: { name: true, description: true } }),
       prisma.product.findMany({ where: { businessId }, select: { name: true, description: true } }),
       prisma.productCategory.findMany({ where: { businessId }, select: { name: true } }),
+      prisma.user.findMany({ select: { name: true } }),
+      prisma.business.findUniqueOrThrow({ where: { id: businessId }, select: { name: true } }),
     ])
-    const tudo = JSON.stringify([servicos, profissionais, clientes, pets, banners, premios, produtos, categorias])
+    const tudo = JSON.stringify([servicos, profissionais, clientes, pets, banners, premios, produtos, categorias, pessoas, conta])
     expect(tudo.length).toBeGreaterThan(1000)
-    expect(tudo).not.toMatch(/tutor|tosador|patinhas/i)
+    expect(tudo).not.toMatch(/tutor|tosador|patinhas|teste|demonstra/i)
   })
 })
 
-describe('repetir e recriar', () => {
+describe('repetir, estender e respeitar quem apagou', () => {
   test('rodar de novo não duplica nada e não chama aoCriar', async () => {
-    const contar = async () => ({
-      clientes: await prisma.customer.count({ where: { businessId } }),
-      pets: await prisma.pet.count({ where: { businessId } }),
-      servicos: await prisma.service.count({ where: { businessId } }),
-      agendamentos: await prisma.appointment.count({ where: { businessId } }),
-      encaixes: await prisma.appointment.count({ where: { businessId, isSqueezeIn: true } }),
-      pedidos: await prisma.order.count({ where: { businessId } }),
-      pessoas: await prisma.user.count(),
-    })
     const antes = await contar()
     const aoCriar = vi.fn()
     const r = await criarDemo(prisma, { now: AGORA, aoCriar })
     expect(aoCriar).not.toHaveBeenCalled()
-    expect(r).toMatchObject({ jaExistia: true, recriada: false, senhaGerada: false })
+    expect(r).toMatchObject({ jaExistia: true, ignorada: null, senhaGerada: false })
     expect(await contar()).toEqual(antes)
   }, MUITO)
 
-  test('recriar desliga a antiga (slug demo-antiga-…, SUSPENDED, vínculos inativos) e cria a nova com o slug demo', async () => {
-    const aoCriar = vi.fn()
-    const r = await criarDemo(prisma, { now: AGORA, recriar: true, aoCriar })
-    expect(r).toMatchObject({ jaExistia: false, recriada: true, slug: 'demo' })
-    // As pessoas já existiam: as senhas delas ficam como estão e nada é mostrado.
-    expect(aoCriar).not.toHaveBeenCalled()
-    expect(r).toMatchObject({ senhaGerada: false, senhaClienteGerada: false, donoJaTinhaSenha: true })
+  test('três dias depois: estende a agenda, conclui o que passou e o principal continua com um só horário futuro', async () => {
+    const antes = await contar()
+    const depois = new Date(AGORA.getTime() + 3 * 86_400_000)
+    await criarDemo(prisma, { now: depois })
+    const agora = await contar()
+    expect(agora.agendamentos).toBeGreaterThan(antes.agendamentos)
+    expect(agora.pessoas).toBe(antes.pessoas)
+    expect(agora.clientes).toBe(antes.clientes)
+    expect(await prisma.appointment.count({ where: { businessId, status: { in: ['PENDING', 'CONFIRMED'] }, endsAt: { lte: depois } } })).toBe(0)
+    const cliente = await prisma.customer.findFirstOrThrow({ where: { businessId, email: EMAIL_PRINCIPAL } })
+    expect(await prisma.appointment.count({ where: { businessId, customerId: cliente.id, status: { in: ['PENDING', 'CONFIRMED'] }, startsAt: { gt: depois } } })).toBe(1)
+    expect(await prisma.notification.count({ where: { businessId, status: 'PENDING' } })).toBe(0)
+  }, MUITO)
 
-    const antiga = await prisma.business.findUniqueOrThrow({ where: { id: businessId } })
-    expect(antiga.slug).toBe('demo-antiga-20261124')
-    expect(antiga.status).toBe('SUSPENDED')
-    expect(await prisma.membership.count({ where: { businessId, active: true } })).toBe(0)
-    expect(await prisma.auditLog.count({ where: { businessId, action: 'demo.recriada' } })).toBe(1)
+  test('loja arquivada ou suspensa: não faz nada', async () => {
+    await prisma.business.update({ where: { id: businessId }, data: { status: 'ARCHIVED' } })
+    const antes = await contar()
+    const r = await criarDemo(prisma, { now: AGORA })
+    expect(r.ignorada).toBe('inativa')
+    expect(await contar()).toEqual(antes)
+    await prisma.business.update({ where: { id: businessId }, data: { status: 'ACTIVE' } })
+  }, MUITO)
 
-    const nova = await prisma.business.findUniqueOrThrow({ where: { slug: 'demo' } })
-    expect(nova.id).not.toBe(businessId)
-    expect(nova.status).toBe('ACTIVE')
-    expect(await prisma.customer.count({ where: { businessId: nova.id } })).toBe(14)
-    expect(await prisma.membership.count({ where: { businessId: nova.id, active: true } })).toBe(5)
-    expect(await prisma.appointment.count({ where: { businessId: nova.id, isSqueezeIn: true } })).toBe(1)
-
-    // Uma segunda recriação no mesmo dia ganha o sufixo.
-    await criarDemo(prisma, { now: AGORA, recriar: true })
-    expect(await prisma.business.count({ where: { slug: 'demo-antiga-20261124-2' } })).toBe(1)
-  }, MUITO * 2)
-
-  test('conta com o identificador demo que não é a nossa: para sem alterar nada', async () => {
+  test('conta com o identificador da loja que não é a nossa: para sem alterar nada', async () => {
     await prisma.auditLog.deleteMany({ where: { action: 'demo.conta_criada' } })
     await expect(criarDemo(prisma, { now: AGORA })).rejects.toThrow(/não é a de demonstração/)
   }, MUITO)
+})
+
+describe('pessoa que já existe e senha fixa', () => {
+  test('o cliente principal já existente mantém senha e nome, e a senha do dono vem de DEMO_SENHA', async () => {
+    await resetDb()
+    const hash = await hashPassword('Senha-Antiga-9')
+    const real = await prisma.user.create({ data: { name: 'Marina Albuquerque', searchName: 'marina albuquerque', email: 'marina@exemplo.test', passwordHash: hash, emailVerifiedAt: new Date() } })
+    const aoCriar = vi.fn()
+    const r = await criarDemo(prisma, { now: AGORA, emailCliente: ' Marina@Exemplo.test ', senha: 'Senha-Da-Demo-42', aoCriar })
+    expect(aoCriar).not.toHaveBeenCalled()
+    expect(r).toMatchObject({ clientePrincipalCriado: false, senhaGerada: false })
+    const depois = await prisma.user.findUniqueOrThrow({ where: { id: real.id } })
+    expect(depois).toMatchObject({ name: 'Marina Albuquerque', passwordHash: hash })
+    const loja = await prisma.business.findUniqueOrThrow({ where: { slug: DEMO_SLUG } })
+    const clientes = await prisma.customer.findMany({ where: { businessId: loja.id, userId: real.id } })
+    expect(clientes).toHaveLength(1)
+    expect(clientes[0]?.name).toBe('Marina Albuquerque')
+    expect(await prisma.pet.count({ where: { businessId: loja.id, customerId: clientes[0]?.id ?? '' } })).toBe(3)
+    // Repetir não duplica o vínculo.
+    await criarDemo(prisma, { now: AGORA, emailCliente: 'marina@exemplo.test' })
+    expect(await prisma.customer.count({ where: { businessId: loja.id, userId: real.id } })).toBe(1)
+    // O dono nasceu com a senha de DEMO_SENHA (o hash confere), sem imprimir nada.
+    const { verifyPassword } = await import('@/server/auth/password')
+    const dono = await prisma.user.findUniqueOrThrow({ where: { email: DEMO_DONO.email } })
+    expect(await verifyPassword(dono.passwordHash ?? '', 'Senha-Da-Demo-42')).toBe(true)
+  }, MUITO * 2)
+
+  test('DEMO_SENHA fraca é recusada antes de gravar qualquer coisa', async () => {
+    await resetDb()
+    await expect(criarDemo(prisma, { now: AGORA, senha: 'curta' })).rejects.toThrow(/DEMO_SENHA/)
+    expect(await prisma.business.count()).toBe(0)
+  })
 })

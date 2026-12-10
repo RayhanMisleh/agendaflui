@@ -96,7 +96,7 @@ Detalhes em `docs/PRODUTO.md` e `docs/PUBLICACAO.md` (conta real do Asaas).
 | `npm run db:seed` | Cria os dados de demonstração (pode repetir sem duplicar) |
 | `npm run db:reset` | Apaga o banco local e recria vazio |
 | `npm run admin:create` | Cria um administrador da plataforma |
-| `npm run demo:create` | Cria a conta de demonstração "Focinho Feliz Pet Shop" (também em produção) |
+| `npm run demo:create` | Cria a loja de demonstração "Vila dos Bichos Pet Shop" (também em produção; veja `docs/PUBLICACAO.md`) |
 | `npm run smoke` | Fumaça por HTTP das telas do painel dev e do app (só em banco local) |
 | `npm run typecheck` / `npm run lint` | Tipos e estilo |
 | `npm test` / `npm run test:tz` | Testes unitários e de integração; datas em vários fusos |

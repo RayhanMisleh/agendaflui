@@ -68,22 +68,39 @@ auditoria com mais de 2 anos e eventos do webhook do Asaas já processados com m
 
 No terminal do contêiner (Coolify): `npm run admin:create`. Pergunta nome, e-mail e senha (digitada, não aparece).
 
-## Conta de demonstração
+## Loja de demonstração
 
-No terminal do contêiner: `npm run demo:create`. Cria a conta fictícia "Focinho Feliz Pet Shop" (identificador `demo`, dono `demo@agendaflui.com.br`),
-com marca própria (nome, paleta, logo, símbolo e favicon), serviços com preço por porte, gatos atendidos, equipe, 14 clientes
-(8 com conta e 6 de balcão) com pets de todos os portes e três gatos, agenda de 4 semanas atrás a 2 semanas à frente (com um
-encaixe), fidelidade, banners e loja. O começo do dono já vem concluído. Não chama nenhum serviço externo (os pagamentos entram
-pelo mesmo caminho do webhook, sem consultar o Mercado Pago, e a loja só tem retirada) e funciona com `INTEGRATIONS_MODE=real`.
+A loja fictícia "Vila dos Bichos Pet Shop" (identificador `vila-dos-bichos`, Curitiba) serve para mostrar o app. Duas formas de criá-la:
 
-As senhas do dono e do cliente de teste (`cliente.teste@agendaflui.com.br`) são geradas na hora e aparecem **uma única vez** no
-terminal, junto do link de entrada e do link para clientes; nunca vão para log, auditoria nem banco (só o hash). Pessoa que já
-existia mantém a senha (para trocá-la, use a redefinição de senha do painel). Se o e-mail do dono (ou de alguém da equipe) já for
-ativo em outra loja, o comando para com uma mensagem clara e não grava nada. Rodar de novo não duplica nada, completa o que
-faltar e atualiza a agenda até 2 semanas à frente. `npm run demo:create -- --recriar` refaz a demonstração do zero: a antiga é
-**desligada** (identificador `demo-antiga-AAAAMMDD`, conta suspensa, acessos inativos), nunca apagada pelo comando. Para se livrar
-dela, arquive-a e use "Apagar de vez" no painel dev (as pessoas que também estão na demo nova ficam). O gerente e os profissionais
-têm e-mails `@demo.agendaflui.com.br` com senhas que ninguém conhece, e os avisos para a equipe ficam desligados.
+- **Na partida** (sem terminal): com `DEMO_LOJA=1`, `scripts/start-production.ts` sobe o Next e **só depois de ele responder** em `/healthz`
+  roda o roteiro (`scripts/demo-create.ts`) num processo filho separado. O log mostra só linhas `[demo] ...`, sem segredos. Falha ou queda do
+  filho nunca derruba nem atrasa o servidor (vai só para o log); `SIGTERM` encerra os dois. Uma trava de sessão no banco
+  (`pg_try_advisory_lock`) impede duas instâncias de criarem juntas: a segunda registra no log e sai.
+- **No terminal do contêiner**: `npm run demo:create`. Se não houver `DEMO_SENHA`, as senhas geradas aparecem uma única vez, só no terminal.
+
+Variáveis (todas opcionais):
+
+| Variável | O que faz |
+|---|---|
+| `DEMO_LOJA` | `1` liga a criação na partida. Qualquer outro valor desliga. |
+| `DEMO_SENHA` | Senha do dono da loja e do cliente fictício (precisa cumprir as regras de senha; nunca é impressa). Sem ela, as senhas são aleatórias e ninguém as conhece. |
+| `DEMO_CLIENTE_EMAIL` | E-mail do cliente principal, com quem o dono mostra o app. Se a pessoa já existe, é reutilizada sem mudar senha, nome nem nada dela: só ganha o vínculo de cliente desta loja (e os pets e o histórico que faltarem). Sem ela, um e-mail fictício. |
+
+O roteiro cria marca própria (logo, símbolo, paleta verde-azulada), endereço e telefone fictícios de Curitiba, retirada e entrega, módulos ligados,
+6 serviços por porte com foto, 4 profissionais com foto, 14 clientes (8 com conta e 6 de balcão) com pets de todos os portes e três gatos, agenda de
+4 semanas atrás a 2 semanas à frente (com um encaixe e sempre com horário livre), fidelidade, 3 banners e a loja com 14 produtos com foto. As fotos
+ficam em `scripts/demo-fotos/` (origem e licença de cada uma em `CREDITOS.md`) e vão na imagem do contêiner; a gravação usa o `STORAGE_DIR` do servidor, com o mesmo
+usuário. O cliente principal tem 3 pets com foto, mais de 200 pontos com histórico, visitas concluídas, **um** horário futuro próximo e dois pedidos.
+O começo do dono já vem concluído. Não chama nenhum serviço externo (os pagamentos entram pelo mesmo caminho do webhook e o Mercado Pago não é ligado)
+e funciona com `INTEGRATIONS_MODE=real`.
+
+Todo e-mail fictício termina em `@vila-dos-bichos.example`: o TLD `.example` é reservado e nunca recebe correio, e o agendador e o envio de e-mails de
+acesso recusam esses endereços (aviso descartado com o motivo `undeliverable`), inclusive os avisos gerados depois. Os avisos para a equipe ficam desligados
+e a equipe tem senhas que ninguém conhece. Se algum e-mail da equipe já for ativo em outra loja, o roteiro para com uma mensagem clara e não grava nada.
+
+Rodar de novo não duplica nada: completa o que faltar se a rodada anterior caiu no meio, estende a agenda até 2 semanas à frente, conclui as marcações que já
+passaram e marca outro horário futuro para o cliente principal se o anterior já passou. Uma loja apagada ou arquivada por um admin nunca é recriada (a
+auditoria de criação sobrevive à exclusão e é o marcador; o log diz que a loja foi apagada). Contas antigas com o identificador `demo` nunca são lidas nem alteradas.
 
 ## Backup e restauração
 

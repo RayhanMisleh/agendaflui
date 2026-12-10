@@ -8,13 +8,15 @@ import { pgConfig } from '../src/server/db/connection'
 import { runSelfCheck } from '../src/server/db/self-check'
 import { migrationDatabaseUrl, parseEnv, runtimeDatabaseUrl } from '../src/server/env'
 import { checkStorageDir } from '../src/server/storage/check'
-import { shouldMigrate, waitForDatabase } from './start-helpers'
+import { shouldCreateDemo, shouldMigrate, waitForDatabase, waitUntilResponds } from './start-helpers'
 
 const TENTATIVAS_DO_BANCO = 30
 const ESPERA_ENTRE_TENTATIVAS_MS = 2000
 const LIMITE_DE_CONEXAO_MS = 2000
 
 let filho: ChildProcess | null = null
+/** O roteiro da loja de demonstração (`DEMO_LOJA=1`): um processo à parte, que nunca derruba nem atrasa o servidor. */
+let demo: ChildProcess | null = null
 let sinalRecebido: NodeJS.Signals | null = null
 
 function log(texto: string): void {
@@ -24,6 +26,7 @@ function log(texto: string): void {
 for (const sinal of ['SIGTERM', 'SIGINT'] as const) {
   process.on(sinal, () => {
     sinalRecebido = sinal
+    if (demo) demo.kill(sinal)
     if (filho) filho.kill(sinal)
     else process.exit(0)
   })
@@ -52,6 +55,31 @@ async function bancoResponde(url: string): Promise<void> {
   } finally {
     await cliente.end().catch(() => undefined)
   }
+}
+
+/** Com `DEMO_LOJA=1`, depois que o servidor responde, roda `scripts/demo-create.ts` em segundo plano (veja `docs/PUBLICACAO.md`). */
+function iniciarDemo(porta: string): void {
+  if (!shouldCreateDemo(process.env)) return
+  void (async () => {
+    try {
+      const respondeu = await waitUntilResponds(
+        async () => (await fetch(`http://127.0.0.1:${porta}/healthz`, { signal: AbortSignal.timeout(LIMITE_DE_CONEXAO_MS) })).ok,
+        { attempts: 300, delayMs: 2000, parar: () => sinalRecebido !== null },
+      )
+      if (!respondeu || sinalRecebido) return
+      console.log('[demo] Servidor no ar; criando a loja de demonstração em segundo plano.')
+      // `react-server`: as funções de domínio importam `server-only`, que só vale com esta condição fora do Next.
+      const processo = spawn(process.execPath, ['--conditions=react-server', '--import', 'tsx', resolve('scripts/demo-create.ts'), '--em-segundo-plano'], { env: process.env, stdio: 'inherit' })
+      demo = processo
+      processo.on('error', () => console.error('[demo] Não foi possível iniciar o roteiro.'))
+      processo.on('exit', (codigo) => {
+        demo = null
+        console.log(`[demo] Roteiro terminou (código ${String(codigo ?? 'sinal')}).`)
+      })
+    } catch {
+      console.error('[demo] Falha ao iniciar o roteiro; o servidor segue normalmente.')
+    }
+  })()
 }
 
 async function main(): Promise<number> {
@@ -86,7 +114,9 @@ async function main(): Promise<number> {
 
   const porta = process.env['PORT'] || '3000'
   log(`Iniciando o servidor na porta ${porta}.`)
+  iniciarDemo(porta)
   const codigo = await rodar([resolve('node_modules/next/dist/bin/next'), 'start', '-H', '0.0.0.0', '-p', porta], process.env)
+  demo?.kill('SIGTERM')
   return sinalRecebido ? 0 : codigo
 }
 

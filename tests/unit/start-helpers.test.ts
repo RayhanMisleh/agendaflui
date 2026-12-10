@@ -41,3 +41,32 @@ describe('shouldMigrate', () => {
     expect(shouldMigrate({ MIGRATE_ON_START: 'false' })).toBe(false)
   })
 })
+
+describe('shouldCreateDemo', () => {
+  test('só com DEMO_LOJA=1', async () => {
+    const { shouldCreateDemo } = await import('../../scripts/start-helpers')
+    expect(shouldCreateDemo({})).toBe(false)
+    expect(shouldCreateDemo({ DEMO_LOJA: '0' })).toBe(false)
+    expect(shouldCreateDemo({ DEMO_LOJA: 'true' })).toBe(false)
+    expect(shouldCreateDemo({ DEMO_LOJA: '1' })).toBe(true)
+  })
+})
+
+describe('waitUntilResponds', () => {
+  test('espera o servidor responder e devolve true', async () => {
+    const { waitUntilResponds } = await import('../../scripts/start-helpers')
+    const responde = vi.fn<() => Promise<boolean>>().mockRejectedValueOnce(new Error('ECONNREFUSED')).mockResolvedValueOnce(false).mockResolvedValue(true)
+    const sleep = vi.fn(() => Promise.resolve())
+    expect(await waitUntilResponds(responde, { attempts: 5, delayMs: 10, sleep })).toBe(true)
+    expect(responde).toHaveBeenCalledTimes(3)
+  })
+
+  test('esgotadas as tentativas ou com sinal para parar, devolve false sem lançar', async () => {
+    const { waitUntilResponds } = await import('../../scripts/start-helpers')
+    const nunca = () => Promise.resolve(false)
+    expect(await waitUntilResponds(nunca, { attempts: 3, delayMs: 1, sleep: () => Promise.resolve() })).toBe(false)
+    const responde = vi.fn(() => Promise.resolve(true))
+    expect(await waitUntilResponds(responde, { attempts: 3, delayMs: 1, sleep: () => Promise.resolve(), parar: () => true })).toBe(false)
+    expect(responde).not.toHaveBeenCalled()
+  })
+})

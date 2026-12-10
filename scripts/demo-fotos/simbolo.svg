@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Vila dos Bichos Pet Shop">
+  <rect width="512" height="512" rx="112" fill="#0F766E"/>
+  <g transform="rotate(16 150 262)"><ellipse cx="148" cy="262" rx="52" ry="104" fill="#F5B83D"/></g>
+  <g transform="rotate(-16 364 262)"><ellipse cx="364" cy="262" rx="52" ry="104" fill="#F5B83D"/></g>
+  <circle cx="256" cy="266" r="126" fill="#FFF6E5"/>
+  <ellipse cx="256" cy="318" rx="62" ry="48" fill="#FFFFFF"/>
+  <circle cx="212" cy="250" r="14" fill="#12332F"/>
+  <circle cx="300" cy="250" r="14" fill="#12332F"/>
+  <path d="M232 296C232 285 244 281 256 281C268 281 280 285 280 296C280 308 268 318 256 318C244 318 232 308 232 296Z" fill="#12332F"/>
+  <path d="M256 318V334M256 334C250 350 232 352 222 344M256 334C262 350 280 352 290 344" fill="none" stroke="#12332F" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

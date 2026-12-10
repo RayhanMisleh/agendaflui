@@ -1,36 +1,42 @@
 /**
- * `npm run demo:create`: cria (uma vez só) a conta de demonstração "Focinho Feliz Pet Shop" no modelo de pet shop: serviços por
- * porte, gatos atendidos, 14 clientes (8 com conta, 6 de balcão) com pets de todos os portes e três gatos, equipe, agenda de
- * 4 semanas atrás a 2 semanas à frente (com um encaixe), fidelidade, banners e loja, com marca própria. O começo do dono já
- * vem concluído (a demonstração não abre o passo a passo). Roda em produção (`INTEGRATIONS_MODE=real`) sem chamar nenhum serviço externo.
+ * `npm run demo:create`: cria a loja de demonstração "Vila dos Bichos Pet Shop" (identificador `vila-dos-bichos`, Curitiba) no modelo
+ * de pet shop: serviços por porte, gatos atendidos, 14 clientes (8 com conta, 6 de balcão) com pets de todos os portes, equipe de
+ * quatro profissionais, agenda de 4 semanas atrás a 2 semanas à frente (com um encaixe), fidelidade, banners e loja, tudo com fotos
+ * de `scripts/demo-fotos/` e marca própria. O começo do dono já vem concluído. Roda em produção (`INTEGRATIONS_MODE=real`) sem chamar
+ * nenhum serviço externo. Com `DEMO_LOJA=1`, `start-production.ts` o roda em segundo plano depois que o servidor sobe.
  *
- * Pode rodar de novo: não duplica nada, nunca troca a senha de uma pessoa que já existia e completa o que faltar.
- * `--recriar` desliga a demonstração antiga (identificador `demo-antiga-<AAAAMMDD>`, suspensa, acessos inativos; nunca apaga)
- * e cria a nova com o identificador `demo`. As senhas do dono e do cliente de teste são geradas e mostradas uma vez, só no terminal.
+ * Um cliente é o principal (o último de `DEMO_CLIENTES`): com ele o dono mostra o app. O e-mail dele vem de `DEMO_CLIENTE_EMAIL`; se a
+ * pessoa já existe, ela é reutilizada sem mudar senha nem nome e só ganha o vínculo de cliente desta loja. As senhas do dono e do
+ * cliente fictício vêm de `DEMO_SENHA` (nunca impressa); sem ela, são aleatórias e ninguém as conhece (no terminal, são mostradas uma vez).
+ *
+ * Pode rodar de novo: não duplica nada, nunca troca a senha de uma pessoa que já existia, completa o que faltar e estende a agenda até
+ * 2 semanas à frente, concluindo as marcações que já passaram. Uma loja apagada ou arquivada por um admin nunca é recriada. A conta
+ * `demo` de bancos antigos nunca é lida nem alterada. Nenhum e-mail sai para os endereços fictícios (`@vila-dos-bichos.example`):
+ * o agendador e o envio de e-mails recusam o TLD `.example`.
  *
  * Tudo passa pelas funções de domínio, exceto o que não tem função (marcado "cru" abaixo): negócio, usuários e vínculos
  * (`createBusiness` exige um admin da plataforma ativo e manda e-mail de convite), clientes com conta, a linha de módulos e a
- * marca, as auditorias de marcação e o descarte dos avisos na fila.
+ * marca, as auditorias de marcação e o descarte dos avisos na fila. A trava contra duas instâncias criando juntas é a da sessão
+ * `pg_try_advisory_lock` em `main` (como a do portão diário da cobrança, é uma exceção declarada em `AGENTS.md`).
  */
 import { createHash, randomBytes } from 'node:crypto'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import sharp from 'sharp'
 import type { Actor, TenantContext } from '../src/server/auth/actor'
 import type { PrismaClient } from '../src/server/db/generated/client'
 import { NotificationKind } from '../src/server/db/generated/enums'
 import { hashPassword, passwordSchema } from '../src/server/auth/password'
 import { DomainError } from '../src/server/domain/errors'
 import { normalizeContactPhone, searchKey } from '../src/server/domain/customers/contact'
-import { addDays, addMinutes, fromIsoInstant, minuteToInstant, toIsoInstant, todayIn } from '../src/server/time'
-import { DEMO_MARCA, renderDemoBrandImages } from './demo-brand'
+import { addDays, addMinutes, fromIsoInstant, minuteToInstant, todayIn } from '../src/server/time'
+import { DEMO_MARCA, lerFoto, renderDemoBrandImages } from './demo-brand'
 import {
   DEMO_BANNERS,
   DEMO_CATEGORIAS,
+  DEMO_CLIENTE_PRINCIPAL,
   DEMO_CLIENTES,
-  DEMO_DONO_NOME,
-  DEMO_EMAIL_CLIENTE_TESTE,
-  DEMO_EMAIL_DONO,
+  DEMO_CONTATO,
+  DEMO_DONO,
   DEMO_GERENTE,
   DEMO_NOME,
   DEMO_PEDIDOS,
@@ -40,50 +46,60 @@ import {
   DEMO_RESGATES,
   DEMO_SERVICOS,
   DEMO_SLUG,
-  demoEmailEquipe,
+  demoEmail,
+  demoTelefone,
   desfechoDe,
   DIAS_FUTURO,
+  diaDeVisita,
   diaDoEncaixe,
   emailDoCliente,
   JANELA_DO_ENCAIXE,
   planejarAgenda,
+  pontosDoServico,
+  precoDoServico,
+  PRINCIPAL_FUTURO,
+  PRINCIPAL_HISTORICO,
+  PRINCIPAL_PONTOS,
+  PRINCIPAL_RESGATE,
+  PRINCIPAL_SALDO_MINIMO,
   variantesDoCliente,
+  VARIANTES_DE_PRECO,
 } from './demo-data'
 
 const ACAO_CRIADA = 'demo.conta_criada'
 const ACAO_SECAO = 'demo.secao_concluida'
 const ACAO_AGENDA = 'demo.agenda_iniciada'
 const ACAO_MARCA = 'demo.marca_aplicada'
-const ACAO_RECRIADA = 'demo.recriada'
 
 export type DemoResultado = {
   slug: string
   jaExistia: boolean
-  /** A demonstração antiga foi desligada (`--recriar`) e esta é a nova. */
-  recriada: boolean
-  /** A senha do dono foi gerada nesta rodada (e entregue a `aoCriar`, que a imprime uma vez). */
+  /** A loja foi apagada ou está arquivada/suspensa: nada foi feito. */
+  ignorada: 'apagada' | 'inativa' | null
+  /** A senha do dono foi gerada nesta rodada (sem `DEMO_SENHA`) e entregue a `aoCriar`. */
   senhaGerada: boolean
   donoJaTinhaSenha: boolean
-  /** A senha do cliente de teste foi gerada nesta rodada (entregue a `aoCriar`). */
-  senhaClienteGerada: boolean
-  clienteTesteJaExistia: boolean
+  /** A pessoa do cliente principal nasceu nesta rodada (se ela já existia, a senha dela não mudou). */
+  clientePrincipalCriado: boolean
   resumo: Record<string, number>
 }
 
-/** As senhas geradas nesta rodada, entregues uma única vez a `aoCriar`. `null` = a pessoa já existia e mantém a senha. */
+/** As senhas geradas nesta rodada (só quando não veio `DEMO_SENHA`), entregues uma única vez a `aoCriar`. `null` = não houve geração. */
 export type DemoSenhas = { dono: string | null; cliente: string | null }
 
 /** Os sete passos do começo do dono, todos feitos: a demonstração já nasce montada. */
 const PASSOS_DO_COMECO = ['STORE', 'BRAND', 'ANIMALS', 'SERVICES', 'HOURS', 'TEAM', 'LINK'] as const
 
 async function dominio() {
-  const [contexto, clientes, pets, servicos, profissionais, horarios, bloqueios, fechamentos, agendamentos, avisos, premios, resgates, ledger, fidelidade, banners, categorias, produtos, pedidos, pagamentos, loja, audit, marca] =
+  const [contexto, clientes, pets, fotoPet, servicos, profissionais, avatar, horarios, bloqueios, fechamentos, agendamentos, avisos, premios, resgates, ledger, fidelidade, banners, categorias, produtos, pedidos, pagamentos, loja, audit, marca] =
     await Promise.all([
       import('../src/server/auth/context'),
       import('../src/server/domain/customers/customers'),
       import('../src/server/domain/pets/pets'),
+      import('../src/server/domain/pets/photo'),
       import('../src/server/domain/catalog/services'),
       import('../src/server/domain/team/professionals'),
+      import('../src/server/domain/team/avatar'),
       import('../src/server/domain/team/working-hours'),
       import('../src/server/domain/team/time-blocks'),
       import('../src/server/domain/settings/closures'),
@@ -102,22 +118,7 @@ async function dominio() {
       import('../src/server/domain/audit'),
       import('../src/server/domain/platform/brand-image'),
     ])
-  return { contexto, clientes, pets, servicos, profissionais, horarios, bloqueios, fechamentos, agendamentos, avisos, premios, resgates, ledger, fidelidade, banners, categorias, produtos, pedidos, pagamentos, loja, audit, marca }
-}
-
-/** Imagem simples (cor da marca e duas formas), sem texto: não depende de fontes do sistema. */
-async function imagem(largura: number, altura: number, cor: string): Promise<{ bytes: Uint8Array }> {
-  const r = Math.min(largura, altura)
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${largura}" height="${altura}">
-    <circle cx="${largura * 0.3}" cy="${altura * 0.55}" r="${r * 0.28}" fill="white" fill-opacity="0.35"/>
-    <circle cx="${largura * 0.72}" cy="${altura * 0.4}" r="${r * 0.18}" fill="white" fill-opacity="0.25"/>
-    <rect x="${largura * 0.45}" y="${altura * 0.68}" width="${largura * 0.4}" height="${altura * 0.12}" rx="${r * 0.06}" fill="white" fill-opacity="0.3"/>
-  </svg>`
-  const png = await sharp({ create: { width: largura, height: altura, channels: 3, background: cor } })
-    .composite([{ input: Buffer.from(svg) }])
-    .png()
-    .toBuffer()
-  return { bytes: new Uint8Array(png) }
+  return { contexto, clientes, pets, fotoPet, servicos, profissionais, avatar, horarios, bloqueios, fechamentos, agendamentos, avisos, premios, resgates, ledger, fidelidade, banners, categorias, produtos, pedidos, pagamentos, loja, audit, marca }
 }
 
 function senhaAleatoria(): string {
@@ -127,44 +128,6 @@ function senhaAleatoria(): string {
 /** Sorteio da hora dentro do dia local, sempre antes de `limite` (nunca no futuro). */
 function antes(instante: Date, limite: Date): Date {
   return instante.getTime() > limite.getTime() ? limite : instante
-}
-
-/** Pessoa por e-mail: acha a que existe (mantém a senha) ou cria uma com senha aleatória que ninguém conhece (cru). */
-async function garantirPessoa(
-  prisma: PrismaClient,
-  p: { nome: string; email: string },
-  senha: string | null,
-): Promise<{ id: string; criada: boolean }> {
-  const existente = await prisma.user.findUnique({ where: { email: p.email }, select: { id: true } })
-  if (existente) return { id: existente.id, criada: false }
-  const hash = await hashPassword(senha ?? senhaAleatoria())
-  const criada = await prisma.user.create({
-    data: { name: p.nome, searchName: searchKey(p.nome), email: p.email, passwordHash: hash, emailVerifiedAt: new Date() },
-    select: { id: true },
-  })
-  return { id: criada.id, criada: true }
-}
-
-/** O identificador livre para a demonstração antiga: `demo-antiga-AAAAMMDD`, com `-2`, `-3`... se já houver. */
-async function slugDaAntiga(prisma: PrismaClient, now: Date): Promise<string> {
-  const base = `demo-antiga-${toIsoInstant(now).slice(0, 10).replaceAll('-', '')}`
-  for (let n = 1; ; n += 1) {
-    const slug = n === 1 ? base : `${base}-${String(n)}`
-    if ((await prisma.business.findUnique({ where: { slug }, select: { id: true } })) === null) return slug
-  }
-}
-
-/** Desliga a demonstração antiga: troca o identificador, suspende a conta e inativa os acessos. Nada é apagado. */
-async function desligarAntiga(prisma: PrismaClient, businessId: string, now: Date): Promise<string> {
-  const slug = await slugDaAntiga(prisma, now)
-  await prisma.$transaction(async (tx) => {
-    await tx.business.update({ where: { id: businessId }, data: { slug, status: 'SUSPENDED', version: { increment: 1 } } })
-    await tx.membership.updateMany({ where: { businessId }, data: { active: false } })
-    await tx.auditLog.create({
-      data: { businessId, actorType: 'SYSTEM', actorName: 'Demonstração', action: ACAO_RECRIADA, targetType: 'business', targetId: businessId, metadata: { novoSlug: slug } },
-    })
-  })
-  return slug
 }
 
 /** Faz o que a tela faz com um conflito da equipe: chama sem impressão e, se o servidor pedir confirmação, chama de novo com a que ele devolveu. */
@@ -185,8 +148,10 @@ export async function criarDemo(
   opts: {
     now?: Date
     log?: (t: string) => void
-    /** Refaz a demonstração: a antiga é desligada (nunca apagada) e a nova nasce com o identificador `demo`. */
-    recriar?: boolean
+    /** `DEMO_SENHA`: a senha do dono e do cliente fictício. Sem ela, senhas aleatórias que ninguém conhece. */
+    senha?: string | undefined
+    /** `DEMO_CLIENTE_EMAIL`: o e-mail do cliente principal. Sem ele, um e-mail fictício. */
+    emailCliente?: string | undefined
     /** Recebe as senhas geradas logo depois de a conta ser gravada (antes do resto, que é demorado e pode falhar). Nunca são guardadas. */
     aoCriar?: (senhas: DemoSenhas) => void
   } = {},
@@ -194,46 +159,69 @@ export async function criarDemo(
   const now = opts.now ?? new Date()
   const log = opts.log ?? (() => undefined)
   const resumo: Record<string, number> = {}
+  const senhaFixa = opts.senha === undefined || opts.senha === '' ? null : opts.senha
+  if (senhaFixa !== null) {
+    const ok = passwordSchema.safeParse(senhaFixa)
+    if (!ok.success) throw new Error('DEMO_SENHA não atende às regras de senha (tamanho e tipos de caractere). Nada foi alterado.')
+  }
+  const emailCliente = opts.emailCliente?.trim().toLowerCase() || null
+  const pronto = (extra: Partial<DemoResultado>): DemoResultado => ({
+    slug: DEMO_SLUG,
+    jaExistia: false,
+    ignorada: null,
+    senhaGerada: false,
+    donoJaTinhaSenha: false,
+    clientePrincipalCriado: false,
+    resumo,
+    ...extra,
+  })
 
   // ---- 1. Conta, dono e equipe (cru) ------------------------------------------------------------------------------
-  let negocio = await prisma.business.findUnique({ where: { slug: DEMO_SLUG }, select: { id: true } })
-  let senhaGerada = false
-  let donoJaTinhaSenha = false
-  let recriada = false
+  let negocio = await prisma.business.findUnique({ where: { slug: DEMO_SLUG }, select: { id: true, status: true } })
   if (negocio) {
     const nossa = await prisma.auditLog.findFirst({ where: { businessId: negocio.id, action: ACAO_CRIADA }, select: { id: true } })
     if (!nossa) throw new Error(`Já existe uma conta com o identificador "${DEMO_SLUG}" que não é a de demonstração. Nada foi alterado.`)
-    if (opts.recriar) {
-      const slug = await desligarAntiga(prisma, negocio.id, now)
-      log(`Demonstração antiga desligada (identificador ${slug}).`)
-      negocio = null
-      recriada = true
-    }
+    if (negocio.status !== 'ACTIVE') return pronto({ jaExistia: true, ignorada: 'inativa' })
+  } else {
+    // A auditoria de criação sobrevive à exclusão da conta (o vínculo vira nulo, o `metadata` fica): é o marcador de que a loja já existiu.
+    const jaExistiu = await prisma.auditLog.findFirst({ where: { action: ACAO_CRIADA, metadata: { path: ['slug'], equals: DEMO_SLUG } }, select: { id: true } })
+    if (jaExistiu) return pronto({ ignorada: 'apagada' })
   }
   const jaExistia = negocio !== null
-  // O cliente de teste é uma pessoa à parte (existe em qualquer loja): a senha só nasce se ela ainda não existia.
-  const testeCadastrado = (await prisma.user.findUnique({ where: { email: DEMO_EMAIL_CLIENTE_TESTE }, select: { id: true } })) !== null
-  const senhaTeste = testeCadastrado ? null : senhaAleatoria()
-  const clienteTeste = DEMO_CLIENTES.find((c) => c.teste === true)
-  if (!clienteTeste) throw new Error('A demonstração precisa de um cliente de teste.')
-  await garantirPessoa(prisma, { nome: clienteTeste.nome, email: DEMO_EMAIL_CLIENTE_TESTE }, senhaTeste)
+
+  // A pessoa do cliente principal vale em qualquer loja: se já existe, fica como está.
+  const clientePrincipal = DEMO_CLIENTES[DEMO_CLIENTE_PRINCIPAL]
+  if (!clientePrincipal) throw new Error('A demonstração precisa de um cliente principal.')
+  const emailPrincipal = emailDoCliente(clientePrincipal, emailCliente)
+  let pessoaPrincipal = await prisma.user.findUnique({ where: { email: emailPrincipal }, select: { id: true, name: true } })
+  const principalJaExistia = pessoaPrincipal !== null
+  let senhaClienteGerada: string | null = null
+  if (!pessoaPrincipal) {
+    const senha = senhaFixa ?? senhaAleatoria()
+    if (senhaFixa === null) senhaClienteGerada = senha
+    pessoaPrincipal = await prisma.user.create({
+      data: { name: clientePrincipal.nome, searchName: searchKey(clientePrincipal.nome), email: emailPrincipal, passwordHash: await hashPassword(senha), emailVerifiedAt: new Date() },
+      select: { id: true, name: true },
+    })
+  }
+
   let senhaDonoGerada: string | null = null
+  let donoJaTinhaSenha = false
   if (!negocio) {
     const { outraLoja, violouUmaLoja } = await import('../src/server/domain/platform/access-core')
-    const senha = senhaAleatoria()
-    passwordSchema.parse(senha)
+    const senha = senhaFixa ?? senhaAleatoria()
     // Cada login da equipe pertence a uma loja só: se algum e-mail da demo já é ativo em outra loja, para aqui, com a frase clara.
-    const emailsDaDemo = [DEMO_EMAIL_DONO, DEMO_GERENTE.email, ...DEMO_PROFISSIONAIS.map((p) => demoEmailEquipe(p.apelido))]
+    const emailsDaDemo = [DEMO_DONO.email, DEMO_GERENTE.email, ...DEMO_PROFISSIONAIS.map((p) => demoEmail(p.apelido))]
     const ocupado = await prisma.membership.findFirst({ where: { active: true, user: { email: { in: emailsDaDemo } } }, select: { user: { select: { email: true } } } })
     if (ocupado) {
       throw new Error(`${outraLoja().message} O e-mail ${ocupado.user.email} já é de outra loja, então a conta de demonstração não foi criada e nada foi gravado. Desative esse acesso na outra loja e rode o comando de novo.`)
     }
-    const donoExistente = await prisma.user.findUnique({ where: { email: DEMO_EMAIL_DONO }, select: { id: true, passwordHash: true } })
+    const donoExistente = await prisma.user.findUnique({ where: { email: DEMO_DONO.email }, select: { id: true } })
     const hashDono = donoExistente ? null : await hashPassword(senha)
     // Cada pessoa da equipe tem senha aleatória que ninguém conhece (não é impressa nem guardada): ninguém entra por elas.
     const equipe = [
       { nome: DEMO_GERENTE.nome, email: DEMO_GERENTE.email, papel: 'MANAGER' as const },
-      ...DEMO_PROFISSIONAIS.map((p) => ({ nome: p.nome, email: demoEmailEquipe(p.apelido), papel: 'PROFESSIONAL' as const })),
+      ...DEMO_PROFISSIONAIS.map((p) => ({ nome: p.nome, email: demoEmail(p.apelido), papel: 'PROFESSIONAL' as const })),
     ]
     const hashesEquipe = await Promise.all(equipe.map(() => hashPassword(senhaAleatoria())))
     negocio = await prisma
@@ -244,29 +232,31 @@ export async function criarDemo(
             name: DEMO_NOME,
             searchName: searchKey(DEMO_NOME),
             niche: 'PET',
-            addressLine: 'Rua das Acácias, 120',
-            city: 'São Paulo',
-            state: 'SP',
+            email: DEMO_CONTATO.email,
+            phone: DEMO_CONTATO.phone,
+            addressLine: DEMO_CONTATO.addressLine,
+            postalCode: DEMO_CONTATO.postalCode,
+            city: DEMO_CONTATO.city,
+            state: DEMO_CONTATO.state,
             branding: { create: { displayName: DEMO_NOME, primaryColor: DEMO_MARCA.primaria, accentColor: DEMO_MARCA.destaque } },
             modules: { create: { loyalty: true, banners: true, store: true } },
             settings: { create: { nicheOptions: { servesCats: true } } },
           },
-          select: { id: true },
+          select: { id: true, status: true },
         })
         const donoId =
           donoExistente?.id ??
-          (await tx.user.create({ data: { name: DEMO_DONO_NOME, searchName: searchKey(DEMO_DONO_NOME), email: DEMO_EMAIL_DONO, passwordHash: hashDono, emailVerifiedAt: new Date() }, select: { id: true } })).id
+          (await tx.user.create({ data: { name: DEMO_DONO.nome, searchName: searchKey(DEMO_DONO.nome), email: DEMO_DONO.email, passwordHash: hashDono, emailVerifiedAt: new Date() }, select: { id: true } })).id
         await tx.membership.create({ data: { businessId: conta.id, userId: donoId, role: 'OWNER' } })
         for (const [n, pessoa] of equipe.entries()) {
-          const email = pessoa.email
-          const existente = await tx.user.findUnique({ where: { email }, select: { id: true } })
+          const existente = await tx.user.findUnique({ where: { email: pessoa.email }, select: { id: true } })
           const userId =
             existente?.id ??
-            (await tx.user.create({ data: { name: pessoa.nome, searchName: searchKey(pessoa.nome), email, passwordHash: hashesEquipe[n] ?? null, ...(hashesEquipe[n] ? { emailVerifiedAt: new Date() } : {}) }, select: { id: true } })).id
+            (await tx.user.create({ data: { name: pessoa.nome, searchName: searchKey(pessoa.nome), email: pessoa.email, passwordHash: hashesEquipe[n] ?? null, ...(hashesEquipe[n] ? { emailVerifiedAt: new Date() } : {}) }, select: { id: true } })).id
           await tx.membership.create({ data: { businessId: conta.id, userId, role: pessoa.papel } })
         }
         await tx.auditLog.create({
-          data: { businessId: conta.id, actorType: 'SYSTEM', actorName: 'Demonstração', action: ACAO_CRIADA, targetType: 'business', targetId: conta.id, metadata: {} },
+          data: { businessId: conta.id, actorType: 'SYSTEM', actorName: 'Demonstração', action: ACAO_CRIADA, targetType: 'business', targetId: conta.id, metadata: { slug: DEMO_SLUG } },
         })
         return conta
       })
@@ -276,10 +266,7 @@ export async function criarDemo(
         throw e
       })
     if (donoExistente) donoJaTinhaSenha = true
-    else {
-      senhaGerada = true
-      senhaDonoGerada = senha
-    }
+    else if (senhaFixa === null) senhaDonoGerada = senha
   }
   const businessId = negocio.id
   // O começo do dono já vem concluído e dispensado: a demonstração não abre o passo a passo (cru: a linha só nasce com a conta).
@@ -288,14 +275,14 @@ export async function criarDemo(
     create: { businessId, doneSteps: [...PASSOS_DO_COMECO], wizardFinishedAt: now, completedAt: now, dismissedAt: now },
     update: {},
   })
-  if (senhaDonoGerada !== null || senhaTeste !== null) opts.aoCriar?.({ dono: senhaDonoGerada, cliente: senhaTeste })
-  log(jaExistia ? 'Conta de demonstração já existe; conferindo o que falta.' : 'Conta criada.')
+  if (senhaDonoGerada !== null || senhaClienteGerada !== null) opts.aoCriar?.({ dono: senhaDonoGerada, cliente: senhaClienteGerada })
+  log(jaExistia ? 'Loja já existe; conferindo o que falta.' : 'Loja criada.')
 
   const d = await dominio()
   // Relógio mutável: cada operação roda no instante em que ela "aconteceu".
   const relogio = { t: now }
   const clock = () => relogio.t
-  const dono = await prisma.membership.findFirstOrThrow({ where: { businessId, role: 'OWNER', user: { email: DEMO_EMAIL_DONO } }, include: { user: { select: { name: true } } } })
+  const dono = await prisma.membership.findFirstOrThrow({ where: { businessId, role: 'OWNER', user: { email: DEMO_DONO.email } }, include: { user: { select: { name: true } } } })
   const atorEquipe: Actor = { kind: 'member', userId: dono.userId, membershipId: dono.id, name: dono.user.name, role: 'OWNER' }
   const ctx: TenantContext = await d.contexto.createTenantContext({ businessId, actor: atorEquipe, clock, channel: 'panel' })
   const sistema = await d.contexto.createSystemContext(businessId, clock)
@@ -303,9 +290,9 @@ export async function criarDemo(
   const hoje = todayIn(tz, now)
   const doCliente = (c: { id: string; name: string }) => d.contexto.createTenantContext({ businessId, actor: { kind: 'customer', customerId: c.id, name: c.name }, clock, channel: 'app' })
 
-  // Os clientes da demo têm e-mail de formato real. Em produção o agendador roda junto e pega qualquer aviso PENDING já
-  // vencido: então, antes de qualquer marcação, todos os avisos ficam desligados (nada é enfileirado) e os do cliente só
-  // voltam a ligar no fim. Se a execução parar no meio, os avisos seguem desligados até a próxima rodada concluir.
+  // Os clientes da demo têm e-mail de formato real, e o principal pode ter um e-mail de verdade. Em produção o agendador roda junto e
+  // pega qualquer aviso PENDING já vencido: então, antes de qualquer marcação, todos os avisos ficam desligados (nada é enfileirado)
+  // e os do cliente só voltam a ligar no fim. Se a execução parar no meio, os avisos seguem desligados até a próxima rodada concluir.
   const tipos = Object.values(NotificationKind)
   const tiposDoCliente = tipos.filter((k) => !k.startsWith('STAFF_') && !k.startsWith('PROFESSIONAL_'))
   const emTodos = (email: boolean, lista: readonly NotificationKind[]) => {
@@ -341,7 +328,7 @@ export async function criarDemo(
   })
 
   // ---- 2b. Marca (a cada rodada) ----------------------------------------------------------------------
-  // Uma demo antiga volta para o nome, a paleta e as imagens atuais; sem mudança, nada é regravado.
+  // Sem mudança, nada é regravado.
   {
     const imagens = await renderDemoBrandImages()
     const assinatura = createHash('sha256')
@@ -375,109 +362,127 @@ export async function criarDemo(
       await d.marca.replaceBrandImage(ctx, 'symbol', { bytes: imagens.symbol })
       await d.marca.replaceBrandImage(ctx, 'favicon', { bytes: imagens.favicon })
       await d.audit.audit(ctx, { action: ACAO_MARCA, targetType: 'demo', targetId: 'marca', metadata: { assinatura } })
-      log('Marca da demonstração aplicada.')
+      log('Marca aplicada.')
     }
   }
 
   // ---- 3. Catálogo e equipe ------------------------------------------------------------------------------------
   await secao('catalogo', async () => {
-    const existentes = await ctx.db.service.findMany({ select: { id: true, name: true } })
+    const existentes = await ctx.db.service.findMany({ select: { id: true, name: true, imageUploadId: true } })
     const servicos: { id: string }[] = []
     for (const s of DEMO_SERVICOS) {
       const achado = existentes.find((e) => e.name === s.nome)
-      servicos.push(
+      const servico =
         achado ??
-          (await d.servicos.createService(ctx, {
-            name: s.nome,
-            description: s.descricao,
-            icon: s.icone,
-            rewardPoints: s.pontos,
-            clubOnly: s.clube ?? false,
-            ...(s.porVariante === null
-              ? { pricingMode: 'SINGLE' as const, priceCents: s.unico?.priceCents ?? 0, durationMin: s.unico?.durationMin ?? 30 }
-              : {
-                  pricingMode: 'BY_VARIANT' as const,
-                  variantPrices: Object.entries(s.porVariante).map(([variant, v]) => ({ variant: variant as 'DOG_SMALL', priceCents: v.priceCents, durationMin: v.durationMin })),
-                }),
-          })),
-      )
+        (await d.servicos.createService(ctx, {
+          name: s.nome,
+          description: s.descricao,
+          icon: s.icone,
+          rewardPoints: pontosDoServico(s),
+          clubOnly: false,
+          pricingMode: 'BY_VARIANT' as const,
+          variantPrices: VARIANTES_DE_PRECO.map((variant, i) => ({ variant, priceCents: s.precos[i]?.priceCents ?? 0, durationMin: s.precos[i]?.durationMin ?? 30 })),
+        }))
+      servicos.push(servico)
+      if (achado === undefined || achado.imageUploadId === null) await d.servicos.setServiceImage(ctx, servico.id, await lerFoto(s.foto))
     }
-    const jaPro = await ctx.db.professional.findMany({ select: { name: true } })
+    const jaPro = await ctx.db.professional.findMany({ select: { id: true, name: true, avatarUploadId: true } })
     for (const p of DEMO_PROFISSIONAIS) {
-      if (jaPro.some((x) => x.name === p.nome)) continue
-      const vinculo = await prisma.membership.findFirstOrThrow({ where: { businessId, user: { email: demoEmailEquipe(p.apelido) } } })
-      const criado = await d.profissionais.createProfessional(ctx, {
-        name: p.nome,
-        bio: p.bio,
-        commissionBps: p.comissaoBps,
-        membershipId: vinculo.id,
-        serviceIds: p.servicos.flatMap((n) => (servicos[n] ? [servicos[n].id] : [])),
-      })
-      await d.horarios.setWeekSchedule(ctx, criado.id, {
-        SUNDAY: [],
-        MONDAY: p.expediente.MONDAY ?? [],
-        TUESDAY: p.expediente.TUESDAY ?? [],
-        WEDNESDAY: p.expediente.WEDNESDAY ?? [],
-        THURSDAY: p.expediente.THURSDAY ?? [],
-        FRIDAY: p.expediente.FRIDAY ?? [],
-        SATURDAY: p.expediente.SATURDAY ?? [],
-      })
+      const achado = jaPro.find((x) => x.name === p.nome)
+      let profId = achado?.id
+      if (!profId) {
+        const vinculo = await prisma.membership.findFirstOrThrow({ where: { businessId, user: { email: demoEmail(p.apelido) } } })
+        const criado = await d.profissionais.createProfessional(ctx, {
+          name: p.nome,
+          bio: p.bio,
+          commissionBps: p.comissaoBps,
+          membershipId: vinculo.id,
+          serviceIds: p.servicos.flatMap((n) => (servicos[n] ? [servicos[n].id] : [])),
+        })
+        profId = criado.id
+        await d.horarios.setWeekSchedule(ctx, criado.id, {
+          SUNDAY: [],
+          MONDAY: p.expediente.MONDAY ?? [],
+          TUESDAY: p.expediente.TUESDAY ?? [],
+          WEDNESDAY: p.expediente.WEDNESDAY ?? [],
+          THURSDAY: p.expediente.THURSDAY ?? [],
+          FRIDAY: p.expediente.FRIDAY ?? [],
+          SATURDAY: p.expediente.SATURDAY ?? [],
+        })
+      }
+      if (achado === undefined || achado.avatarUploadId === null) await d.avatar.setProfessionalAvatar(ctx, profId, await lerFoto(p.foto))
     }
     resumo['serviços'] = servicos.length
   })
 
   // ---- 4. Clientes e pets --------------------------------------------------------------------------------------
-  // Cliente com conta: a pessoa (senha aleatória que ninguém conhece, exceto a do cliente de teste) e o cliente ligado a ela
-  // (cru: ligar uma pessoa a um cliente nasce do cadastro pela loja). Cliente de balcão: pela função de domínio, sem pessoa.
+  // Cliente com conta: a pessoa (senha aleatória que ninguém conhece) e o cliente ligado a ela (cru: ligar uma pessoa a um cliente
+  // nasce do cadastro pela loja). O principal usa a pessoa de `DEMO_CLIENTE_EMAIL` (que pode já existir e já ser cliente desta loja:
+  // então só se completa o que falta). Cliente de balcão: pela função de domínio, sem pessoa.
+  const acharCliente = async (c: (typeof DEMO_CLIENTES)[number]) =>
+    c.principal === true
+      ? ctx.db.customer.findFirst({ where: { userId: pessoaPrincipal.id }, select: { id: true, name: true } })
+      : ctx.db.customer.findFirst({ where: { name: c.nome }, select: { id: true, name: true } })
   await secao('clientes', async () => {
-    const jaTem = new Set((await ctx.db.customer.findMany({ select: { name: true } })).map((c) => c.name))
     for (const [n, c] of DEMO_CLIENTES.entries()) {
-      if (jaTem.has(c.nome)) continue
-      const telefone = `(11) 90000-${String(1000 + n)}`
-      if (c.conta) {
-        const email = emailDoCliente(c)
-        const pessoa = await garantirPessoa(prisma, { nome: c.nome, email }, null)
+      if (await acharCliente(c)) continue
+      const telefone = demoTelefone(n)
+      if (c.principal === true) {
         await prisma.customer.create({
           data: {
             businessId,
-            name: c.nome,
-            searchName: searchKey(c.nome),
-            email,
-            phone: normalizeContactPhone(telefone),
-            userId: pessoa.id,
+            name: pessoaPrincipal.name,
+            searchName: searchKey(pessoaPrincipal.name),
+            email: emailPrincipal,
+            // Telefone fictício só para o e-mail fictício: a pessoa real não ganha um número que não é dela.
+            phone: emailPrincipal.endsWith('.example') ? normalizeContactPhone(telefone) : null,
+            userId: pessoaPrincipal.id,
             linkedAt: now,
             origin: 'APP',
-            isClubMember: c.clube ?? false,
+            isClubMember: true,
           },
+        })
+      } else if (c.conta) {
+        const email = emailDoCliente(c, null)
+        const existente = await prisma.user.findUnique({ where: { email }, select: { id: true } })
+        const pessoaId =
+          existente?.id ??
+          (await prisma.user.create({ data: { name: c.nome, searchName: searchKey(c.nome), email, passwordHash: await hashPassword(senhaAleatoria()), emailVerifiedAt: new Date() }, select: { id: true } })).id
+        await prisma.customer.create({
+          data: { businessId, name: c.nome, searchName: searchKey(c.nome), email, phone: normalizeContactPhone(telefone), userId: pessoaId, linkedAt: now, origin: 'APP', isClubMember: c.clube ?? false },
         })
       } else {
         await d.clientes.createCustomer(ctx, { name: c.nome, phone: telefone, email: null, notes: null, isClubMember: c.clube ?? false })
       }
     }
-    const donos = await ctx.db.customer.findMany({ where: { name: { in: DEMO_CLIENTES.map((c) => c.nome) } }, select: { id: true, name: true } })
     for (const c of DEMO_CLIENTES) {
-      const dono = donos.find((x) => x.name === c.nome)
-      if (!dono) continue
-      const jaPets = new Set((await ctx.db.pet.findMany({ where: { customerId: dono.id }, select: { name: true } })).map((p) => p.name))
+      const cliente = await acharCliente(c)
+      if (!cliente) continue
+      const rows = await ctx.db.pet.findMany({ where: { customerId: cliente.id }, select: { id: true, name: true, photoUploadId: true } })
       for (const p of c.pets) {
-        if (jaPets.has(p.nome)) continue
-        await d.pets.createPet(ctx, dono.id, {
-          name: p.nome,
-          species: p.especie,
-          size: p.porte,
-          breed: p.raca,
-          coat: p.pelagem,
-          careNotes: p.cuidados ?? null,
-        })
+        let pet = rows.find((r) => r.name === p.nome)
+        if (!pet) {
+          const criado = await d.pets.createPet(ctx, cliente.id, {
+            name: p.nome,
+            species: p.especie,
+            size: p.porte,
+            breed: p.raca,
+            coat: p.pelagem,
+            careNotes: p.cuidados ?? null,
+          })
+          pet = { id: criado.id, name: p.nome, photoUploadId: null }
+        }
+        if (p.foto !== undefined && pet.photoUploadId === null) await d.fotoPet.setPetPhoto(ctx, pet.id, await lerFoto(p.foto))
       }
     }
   })
-  const clientes = await ctx.db.customer.findMany({ where: { name: { in: DEMO_CLIENTES.map((c) => c.nome) } }, select: { id: true, name: true } })
-  const clientePorIdx = DEMO_CLIENTES.map((c) => {
-    const achado = clientes.find((x) => x.name === c.nome)
-    if (!achado) throw new Error(`Cliente de demonstração ausente: ${c.nome}.`)
-    return achado
-  })
+  const clientePorIdx = await Promise.all(
+    DEMO_CLIENTES.map(async (c) => {
+      const achado = await acharCliente(c)
+      if (!achado) throw new Error(`Cliente de demonstração ausente: ${c.nome}.`)
+      return achado
+    }),
+  )
   // Os ids dos pets de cada cliente, na ordem de `DEMO_CLIENTES[i].pets`.
   const petsDoCliente: string[][] = []
   for (const [i, c] of DEMO_CLIENTES.entries()) {
@@ -491,8 +496,7 @@ export async function criarDemo(
       }),
     )
   }
-  const profissionais = DEMO_PROFISSIONAIS.map((p) => p.nome)
-  const profRows = await ctx.db.professional.findMany({ where: { name: { in: profissionais } }, select: { id: true, name: true } })
+  const profRows = await ctx.db.professional.findMany({ where: { name: { in: DEMO_PROFISSIONAIS.map((p) => p.nome) } }, select: { id: true, name: true } })
   const profPorIdx = DEMO_PROFISSIONAIS.map((p) => {
     const achado = profRows.find((x) => x.name === p.nome)
     if (!achado) throw new Error(`Profissional de demonstração ausente: ${p.nome}.`)
@@ -500,9 +504,18 @@ export async function criarDemo(
   })
   const servRows = await ctx.db.service.findMany({ where: { name: { in: DEMO_SERVICOS.map((s) => s.nome) } }, select: { id: true, name: true } })
   const servPorIdx = DEMO_SERVICOS.map((s) => servRows.find((x) => x.name === s.nome)?.id ?? '')
+  const principal = clientePorIdx[DEMO_CLIENTE_PRINCIPAL]
+  if (!principal) throw new Error('Cliente principal ausente.')
+  const variantesDoPrincipal = variantesDoCliente(clientePrincipal)
+  const duracaoDaVisita = (servicos: readonly number[], pet: number) =>
+    servicos.reduce((soma, n) => {
+      const s = DEMO_SERVICOS[n]
+      return soma + (s ? precoDoServico(s, variantesDoPrincipal[pet] ?? 'DOG_MEDIUM').durationMin : 0)
+    }, 0)
 
   // ---- 5. Agenda -----------------------------------------------------------------------------------------------
-  // Roda em toda rodada: estende o plano até hoje + 14 dias e liquida o que já ficou no passado (só acrescenta).
+  // Roda em toda rodada: estende o plano até hoje + 14 dias, garante o histórico e o horário futuro do cliente principal e
+  // conclui o que já ficou no passado (só acrescenta).
   let diaEncaixe = ''
   {
     // A âncora fica registrada na primeira rodada: uma rodada retomada refaz exatamente o mesmo plano.
@@ -512,11 +525,11 @@ export async function criarDemo(
     if (!inicio) await d.audit.audit(ctx, { action: ACAO_AGENDA, targetType: 'demo', targetId: 'agenda', metadata: { ancora } })
 
     // Um feriado à frente e dois bloqueios de horário.
-    let feriado = addDays(ancora, 10)
+    let feriado = diaDeVisita(addDays(ancora, 10), 1, [])
     const fechamentos = await d.fechamentos.listClosures(ctx, {})
-    const jaFechado = fechamentos.find((f) => f.reason === 'Feriado (demonstração)')
+    const jaFechado = fechamentos.find((f) => f.reason === 'Feriado municipal')
     if (jaFechado) feriado = jaFechado.startDate
-    else await d.fechamentos.createClosure(ctx, { startDate: feriado, endDate: feriado, reason: 'Feriado (demonstração)' })
+    else await d.fechamentos.createClosure(ctx, { startDate: feriado, endDate: feriado, reason: 'Feriado municipal' })
     const bloqueiosPlano = [
       { profissional: 2, data: addDays(ancora, 3), startMin: 840, endMin: 960, motivo: 'Consulta médica' },
       { profissional: 0, data: addDays(ancora, -10), startMin: 840, endMin: 1020, motivo: 'Curso de tosa' },
@@ -529,20 +542,37 @@ export async function criarDemo(
       if (!ja) await d.bloqueios.createTimeBlock(ctx, { professionalId: dono.id, startsAt, endsAt: minuteToInstant(b.data, b.endMin, tz), reason: b.motivo })
     }
 
+    // As visitas do cliente principal ficam de fora do sorteio e reservadas nos horários delas.
+    const visitas = PRINCIPAL_HISTORICO.map((f) => ({ ...f, data: diaDeVisita(addDays(ancora, f.dias), -1, [feriado]), fim: f.minuto + duracaoDaVisita(f.servicos, f.pet) }))
     // A janela do encaixe (manhã do primeiro dia útil depois da âncora) fica livre no plano; a seção "encaixe" a usa.
     diaEncaixe = diaDoEncaixe(ancora, [feriado])
-    const reservas = [...bloqueiosPlano, { profissional: JANELA_DO_ENCAIXE.profissional, data: diaEncaixe, startMin: JANELA_DO_ENCAIXE.startMin, endMin: JANELA_DO_ENCAIXE.endMin }]
+    const reservas = [
+      ...bloqueiosPlano,
+      ...visitas.map((f) => ({ profissional: f.profissional, data: f.data, startMin: f.minuto, endMin: f.fim })),
+      { profissional: JANELA_DO_ENCAIXE.profissional, data: diaEncaixe, startMin: JANELA_DO_ENCAIXE.startMin, endMin: JANELA_DO_ENCAIXE.endMin },
+    ]
     const plano = planejarAgenda({
       ancora,
       fuso: tz,
       fechados: [feriado],
       bloqueios: reservas,
       ate: addDays(hoje, DIAS_FUTURO),
-      clientes: DEMO_CLIENTES.map((c) => ({ clube: c.clube === true, variantes: variantesDoCliente(c) })),
+      clientes: DEMO_CLIENTES.filter((c) => c.principal !== true).map((c) => ({ variantes: variantesDoCliente(c) })),
     })
     const existentes = await ctx.db.appointment.findMany({ select: { id: true, status: true, professionalId: true, startsAt: true } })
     const porChave = new Map(existentes.map((a) => [`${a.professionalId}|${String(a.startsAt.getTime())}`, a]))
     let n = 0
+    let pulados = 0
+    // Histórico do cliente principal: as visitas já concluídas pelo "agora".
+    for (const f of visitas) {
+      const prof = profPorIdx[f.profissional]
+      const petId = petsDoCliente[DEMO_CLIENTE_PRINCIPAL]?.[f.pet]
+      if (!prof || !petId) continue
+      const startsAt = minuteToInstant(f.data, f.minuto, tz)
+      if (porChave.has(`${prof.id}|${String(startsAt.getTime())}`)) continue
+      relogio.t = now
+      await d.agendamentos.bookAppointment(ctx, { customerId: principal.id, petId, professionalId: prof.id, serviceIds: f.servicos.map((i) => servPorIdx[i] ?? ''), startsAt })
+    }
     for (const m of plano) {
       const prof = profPorIdx[m.profissional]
       const cliente = clientePorIdx[m.cliente]
@@ -551,14 +581,23 @@ export async function criarDemo(
       let ag: { id: string; status: string } | undefined = porChave.get(`${prof.id}|${String(m.startsAt.getTime())}`)
       if (!ag) {
         relogio.t = now
-        const marcado = await d.agendamentos.bookAppointment(ctx, {
-          customerId: cliente.id,
-          petId,
-          professionalId: prof.id,
-          serviceIds: m.servicos.map((i) => servPorIdx[i] ?? ''),
-          startsAt: m.startsAt,
-        })
-        ag = { id: marcado.id, status: 'CONFIRMED' }
+        try {
+          const marcado = await d.agendamentos.bookAppointment(ctx, {
+            customerId: cliente.id,
+            petId,
+            professionalId: prof.id,
+            serviceIds: m.servicos.map((i) => servPorIdx[i] ?? ''),
+            startsAt: m.startsAt,
+          })
+          ag = { id: marcado.id, status: 'CONFIRMED' }
+        } catch (e) {
+          // O horário foi tomado por outro (por exemplo, o do cliente principal numa rodada anterior): fica de fora.
+          if (e instanceof DomainError) {
+            pulados += 1
+            continue
+          }
+          throw e
+        }
       }
       const desfecho = desfechoDe(m, now)
       if (ag.status === 'CONFIRMED' || ag.status === 'PENDING') {
@@ -575,15 +614,52 @@ export async function criarDemo(
       }
       n += 1
     }
+    if (pulados > 0) log(`${String(pulados)} horário(s) do plano já estavam ocupados e ficaram de fora.`)
+
+    // O cliente principal sempre tem UM horário futuro próximo: se o anterior já passou, marca o próximo no primeiro horário livre.
+    const futuro = await ctx.db.appointment.count({ where: { customerId: principal.id, status: { in: ['PENDING', 'CONFIRMED'] }, startsAt: { gt: now } } })
+    if (futuro === 0) {
+      const prof = profPorIdx[PRINCIPAL_FUTURO.profissional]
+      const petId = petsDoCliente[DEMO_CLIENTE_PRINCIPAL]?.[PRINCIPAL_FUTURO.pet]
+      let marcado = false
+      let dia = diaDeVisita(addDays(hoje, 1), 1, [feriado])
+      for (let tentativa = 0; tentativa < 6 && !marcado && prof && petId; tentativa += 1) {
+        for (const minuto of PRINCIPAL_FUTURO.horarios) {
+          try {
+            relogio.t = now
+            await d.agendamentos.bookAppointment(ctx, {
+              customerId: principal.id,
+              petId,
+              professionalId: prof.id,
+              serviceIds: PRINCIPAL_FUTURO.servicos.map((i) => servPorIdx[i] ?? ''),
+              startsAt: minuteToInstant(dia, minuto, tz),
+            })
+            marcado = true
+            break
+          } catch (e) {
+            if (!(e instanceof DomainError)) throw e
+          }
+        }
+        dia = diaDeVisita(addDays(dia, 1), 1, [feriado])
+      }
+      if (!marcado) log('Não foi achado horário livre para o próximo horário do cliente principal.')
+    }
+
+    // O que já passou e ainda está aberto (as visitas do cliente principal, o futuro de uma rodada anterior) termina concluído.
+    const vencidos = await ctx.db.appointment.findMany({ where: { status: { in: ['PENDING', 'CONFIRMED'] }, endsAt: { lte: now } }, orderBy: { endsAt: 'asc' }, select: { id: true, endsAt: true } })
+    for (const a of vencidos) {
+      relogio.t = antes(a.endsAt, now)
+      await d.agendamentos.completeAppointment(ctx, a.id)
+    }
     relogio.t = now
   }
 
   // ---- 5b. Encaixe ----------------------------------------------------------------------------------------------
-  // Um só, no futuro: o atendimento normal da Bia às 10:00 e, por cima dele, o encaixe das 10:30 (a equipe confirma o conflito,
+  // Um só, no futuro: o atendimento normal da Fernanda às 10:00 e, por cima dele, o encaixe das 10:30 (a equipe confirma o conflito,
   // como a tela faz). Só roda quando o dia ainda não passou.
   await secao('encaixe', async () => {
-    const bia = profPorIdx[JANELA_DO_ENCAIXE.profissional]
-    if (!bia || diaEncaixe <= hoje) {
+    const fernanda = profPorIdx[JANELA_DO_ENCAIXE.profissional]
+    if (!fernanda || diaEncaixe <= hoje) {
       log('O dia do encaixe já passou: nenhum encaixe foi criado.')
       return
     }
@@ -595,14 +671,14 @@ export async function criarDemo(
     }
     await d.agendamentos.bookAppointment(ctx, {
       ...cliente(3),
-      professionalId: bia.id,
+      professionalId: fernanda.id,
       serviceIds: [servPorIdx[0] ?? ''],
       startsAt: minuteToInstant(diaEncaixe, JANELA_DO_ENCAIXE.startMin, tz),
     })
     await confirmando((acknowledged) =>
       d.agendamentos.bookAppointment(ctx, {
         ...cliente(8),
-        professionalId: bia.id,
+        professionalId: fernanda.id,
         serviceIds: [servPorIdx[4] ?? ''],
         startsAt: minuteToInstant(diaEncaixe, JANELA_DO_ENCAIXE.startMin + 30, tz),
         ...(acknowledged ? { acknowledged } : {}),
@@ -612,19 +688,21 @@ export async function criarDemo(
 
   // ---- 6. Fidelidade ------------------------------------------------------------------------------------------
   await secao('fidelidade', async () => {
-    const existentes = await ctx.db.prize.findMany({ select: { id: true, name: true } })
+    const existentes = await ctx.db.prize.findMany({ select: { id: true, name: true, imageUploadId: true } })
     const premios: { id: string; costPoints: number }[] = []
     for (const p of DEMO_PREMIOS) {
       const achado = existentes.find((e) => e.name === p.nome)
-      premios.push(achado ? { id: achado.id, costPoints: p.pontos } : await d.premios.createPrize(ctx, { name: p.nome, description: p.descricao, costPoints: p.pontos, stock: p.estoque, active: true }))
+      const premio = achado ?? (await d.premios.createPrize(ctx, { name: p.nome, description: p.descricao, costPoints: p.pontos, stock: p.estoque, active: true }))
+      premios.push({ id: premio.id, costPoints: p.pontos })
+      if (achado === undefined || achado.imageUploadId === null) await d.premios.setPrizeImage(ctx, premio.id, await lerFoto(p.foto))
     }
     const cfg = await d.fidelidade.getLoyaltySettings(ctx)
     if (!cfg.rankingEnabled) await d.fidelidade.updateLoyaltySettings(ctx, cfg.version, { rankingEnabled: true })
 
-    // Quem mais pontuou resgata primeiro; se faltar saldo, a equipe soma o que falta (pela função de domínio).
-    const saldos = await ctx.db.loyaltyTransaction.groupBy({ by: ['customerId'], _sum: { points: true } })
+    // Quem mais pontuou (menos o cliente principal) resgata primeiro; se faltar saldo, a equipe soma o que falta (pela função de domínio).
+    const saldos = await ctx.db.loyaltyTransaction.groupBy({ by: ['customerId'], where: { customerId: { not: principal.id } }, _sum: { points: true } })
     const ordem = [...saldos].sort((a, b) => (b._sum.points ?? 0) - (a._sum.points ?? 0)).map((s) => s.customerId)
-    const jaResgatado = await ctx.db.prizeRedemption.findMany({ orderBy: { createdAt: 'asc' }, select: { id: true, status: true, customerId: true } })
+    const jaResgatado = await ctx.db.prizeRedemption.findMany({ where: { customerId: { not: principal.id } }, orderBy: { createdAt: 'asc' }, select: { id: true, status: true, customerId: true } })
     for (const [k, r] of DEMO_RESGATES.entries()) {
       const premio = premios[r.premio]
       if (!premio) continue
@@ -634,42 +712,56 @@ export async function criarDemo(
         const clienteId = ordem[k] ?? clientePorIdx[k]?.id
         if (!clienteId) continue
         const saldo = await d.ledger.getBalance(ctx.db, clienteId)
-        if (saldo < premio.costPoints) await d.ledger.adjustPoints(ctx, { customerId: clienteId, points: premio.costPoints - saldo, reason: 'Bônus de boas-vindas (demonstração)' })
+        if (saldo < premio.costPoints) await d.ledger.adjustPoints(ctx, { customerId: clienteId, points: premio.costPoints - saldo, reason: 'Bônus de boas-vindas' })
         const feito = await d.resgates.redeemPrize(ctx, { prizeId: premio.id, customerId: clienteId })
         resgate = { id: feito.redemption.id, status: 'PENDING', customerId: clienteId }
       }
       if (resgate.status === 'PENDING' && r.fim === 'entregue') await d.resgates.deliverRedemption(ctx, resgate.id)
       if (resgate.status === 'PENDING' && r.fim === 'cancelado') await d.resgates.cancelRedemption(ctx, resgate.id, { reason: 'Cliente desistiu do prêmio.' })
     }
+
+    // O cliente principal: pontos extras com histórico, um prêmio já retirado e saldo acima de 200.
+    for (const b of PRINCIPAL_PONTOS) {
+      if ((await ctx.db.loyaltyTransaction.count({ where: { customerId: principal.id, reason: b.motivo } })) > 0) continue
+      relogio.t = antes(minuteToInstant(addDays(hoje, -b.diasAtras), 560, tz), now)
+      await d.ledger.adjustPoints(ctx, { customerId: principal.id, points: b.pontos, reason: b.motivo })
+    }
+    const premioDele = premios[PRINCIPAL_RESGATE.premio]
+    if (premioDele && (await ctx.db.prizeRedemption.count({ where: { customerId: principal.id } })) === 0) {
+      relogio.t = antes(minuteToInstant(addDays(hoje, -PRINCIPAL_RESGATE.diasAtras), 650, tz), now)
+      const feito = await d.resgates.redeemPrize(ctx, { prizeId: premioDele.id, customerId: principal.id })
+      relogio.t = antes(addMinutes(relogio.t, 90), now)
+      await d.resgates.deliverRedemption(ctx, feito.redemption.id)
+    }
+    const saldo = await d.ledger.getBalance(ctx.db, principal.id)
+    if (saldo < PRINCIPAL_SALDO_MINIMO) {
+      relogio.t = now
+      await d.ledger.adjustPoints(ctx, { customerId: principal.id, points: PRINCIPAL_SALDO_MINIMO - saldo, reason: 'Bônus de fidelidade' })
+    }
   })
 
   // ---- 7. Banners ---------------------------------------------------------------------------------------------
   await secao('banners', async () => {
-    const existentes = await ctx.db.banner.findMany({ select: { title: true } })
+    const existentes = await ctx.db.banner.findMany({ select: { id: true, title: true, imageUploadId: true } })
     for (const b of DEMO_BANNERS) {
-      if (existentes.some((e) => e.title === b.titulo)) continue
-      const criado = await d.banners.createBanner(ctx, {
-        title: b.titulo,
-        linkUrl: b.link,
-        startsOn: b.inicio === null ? null : addDays(hoje, b.inicio),
-        endsOn: b.fim === null ? null : addDays(hoje, b.fim),
-        active: false,
-      })
-      await d.banners.setBannerImage(ctx, criado.id, await imagem(1200, 500, b.cor))
-      await d.banners.updateBanner(ctx, criado.id, { active: true })
+      const achado = existentes.find((e) => e.title === b.titulo)
+      if (achado && achado.imageUploadId !== null) continue
+      const id = achado?.id ?? (await d.banners.createBanner(ctx, { title: b.titulo, linkUrl: null, startsOn: null, endsOn: null, active: false })).id
+      await d.banners.setBannerImage(ctx, id, await lerFoto(b.foto))
+      await d.banners.updateBanner(ctx, id, { active: true })
     }
   })
 
   // ---- 8. Loja -------------------------------------------------------------------------------------
   await secao('loja', async () => {
-    // Só retirada no balcão: sem entrega não há CEP, frete nem Frenet. Sem Mercado Pago configurado na conta.
+    // Retirada no balcão e entrega (CEP de origem em Curitiba). O Mercado Pago não é ligado: a demonstração não chama serviço externo.
     const cfgLoja = await d.loja.getStoreSettings(ctx)
     if (cfgLoja.pickupInstructions === null) {
       await d.loja.updateStoreSettings(ctx, cfgLoja.version, {
         pickupEnabled: true,
-        pickupInstructions: 'Retire no balcão do pet shop, de segunda a sábado, em horário comercial.',
-        shippingEnabled: false,
-        originPostalCode: null,
+        pickupInstructions: 'Retire no balcão, de segunda a sábado, das 8h às 18h. Leve o número do pedido.',
+        shippingEnabled: true,
+        originPostalCode: DEMO_CONTATO.postalCode,
         defaultPackage: cfgLoja.defaultPackage,
         paymentWindowMin: cfgLoja.paymentWindowMin,
       })
@@ -677,31 +769,35 @@ export async function criarDemo(
     const cats = await ctx.db.productCategory.findMany({ select: { id: true, name: true } })
     const categorias: { id: string }[] = []
     for (const nome of DEMO_CATEGORIAS) categorias.push(cats.find((c) => c.name === nome) ?? (await d.categorias.createCategory(ctx, { name: nome })))
-    const prods = await ctx.db.product.findMany({ select: { id: true, name: true } })
+    const prods = await ctx.db.product.findMany({ select: { id: true, name: true, images: { select: { id: true } } } })
     for (const p of DEMO_PRODUTOS) {
-      if (prods.some((x) => x.name === p.nome)) continue
-      const criado = await d.produtos.createProduct(ctx, {
-        categoryId: categorias[p.categoria]?.id ?? null,
-        name: p.nome,
-        description: p.descricao,
-        priceCents: p.centavos,
-        promoPriceCents: p.promocao ?? null,
-        stock: p.estoque,
-        weightGrams: p.gramas,
-        lengthCm: null,
-        heightCm: null,
-        widthCm: null,
-        active: true,
-      })
-      await d.produtos.addProductImage(ctx, criado.id, await imagem(800, 800, p.cor))
+      const achado = prods.find((x) => x.name === p.nome)
+      if (achado && achado.images.length > 0) continue
+      const id =
+        achado?.id ??
+        (
+          await d.produtos.createProduct(ctx, {
+            categoryId: categorias[p.categoria]?.id ?? null,
+            name: p.nome,
+            description: p.descricao,
+            priceCents: p.centavos,
+            promoPriceCents: p.promocao ?? null,
+            stock: p.estoque,
+            weightGrams: p.gramas,
+            lengthCm: null,
+            heightCm: null,
+            widthCm: null,
+            active: true,
+          })
+        ).id
+      await d.produtos.addProductImage(ctx, id, await lerFoto(p.foto))
     }
   })
 
   // ---- 9. Pedidos ---------------------------------------------------------------------------------------------
   // Pagamento: `createOrder` não chama provedor nenhum; o pagamento aprovado entra por `applyPayment`, o mesmo caminho do
   // webhook, com o pagamento montado aqui (como a consulta ao Mercado Pago o devolveria). Nenhum `integrations()` é usado.
-  // Roda em toda rodada e casa cada pedido do plano com o que já existe pelo cliente e pelos itens (não pela posição): uma
-  // demo antiga, de quando havia outro tipo de pedido, se realinha, e só o que falta é criado.
+  // Roda em toda rodada e casa cada pedido do plano com o que já existe pelo cliente e pelos itens (não pela posição): só o que falta é criado.
   {
     const prods = await ctx.db.product.findMany({ select: { id: true, name: true } })
     const existentes = await ctx.db.order.findMany({
@@ -758,19 +854,23 @@ export async function criarDemo(
   }
 
   // ---- 10. Fila de avisos (cru) ---------------------------------------------------------------------------------
-  // Rede de segurança: com os avisos desligados nada deveria estar na fila, mas uma demo antiga pode ter deixado linhas.
+  // Rede de segurança: com os avisos desligados nada deveria estar na fila, mas uma rodada interrompida pode ter deixado linhas.
   // Só depois disso os avisos ao cliente voltam a ligar.
   await prisma.notification.updateMany({ where: { businessId, status: 'PENDING' }, data: { status: 'SKIPPED', skipReason: 'demonstracao' } })
   await d.avisos.updateNotificationSettings(ctx, emTodos(true, tiposDoCliente))
 
-  const contar = async () => {
-    resumo['clientes'] = await ctx.db.customer.count()
-    resumo['agendamentos'] = await ctx.db.appointment.count()
-    resumo['pedidos'] = await ctx.db.order.count()
-    resumo['produtos'] = await ctx.db.product.count()
-  }
-  await contar()
-  return { slug: DEMO_SLUG, jaExistia, recriada, senhaGerada, donoJaTinhaSenha, senhaClienteGerada: senhaTeste !== null, clienteTesteJaExistia: testeCadastrado, resumo }
+  resumo['clientes'] = await ctx.db.customer.count()
+  resumo['agendamentos'] = await ctx.db.appointment.count()
+  resumo['pedidos'] = await ctx.db.order.count()
+  resumo['produtos'] = await ctx.db.product.count()
+  return pronto({ jaExistia, senhaGerada: senhaDonoGerada !== null, donoJaTinhaSenha, clientePrincipalCriado: !principalJaExistia, resumo })
+}
+
+/** Mensagem segura para o log: o texto de um erro nosso (domínio ou validação) e só o nome de qualquer outro (o driver pode trazer a URL do banco). */
+function textoDoErro(err: unknown): string {
+  if (err instanceof DomainError) return err.message
+  if (err instanceof Error && err.constructor === Error) return err.message
+  return err instanceof Error ? err.name : 'erro desconhecido'
 }
 
 async function main(): Promise<void> {
@@ -779,54 +879,75 @@ async function main(): Promise<void> {
   } catch {
     // Sem .env: valem as variáveis do ambiente.
   }
+  // Em segundo plano (partida de produção) as senhas nunca são mostradas, e tudo no log leva o prefixo `[demo]`.
+  const emSegundoPlano = process.argv.includes('--em-segundo-plano')
+  const log = (t: string) => console.log(`[demo] ${t}`)
+  // Depois do `.env`: os módulos leem o ambiente ao serem carregados.
   const { prisma } = await import('../src/server/db/client')
+  const { default: pg } = await import('pg')
+  const { pgConfig } = await import('../src/server/db/connection')
+  const { parseEnv, runtimeDatabaseUrl } = await import('../src/server/env')
+  // A trava de duas instâncias: uma conexão só para ela, que a segura até o fim e a perde sozinha se o processo cair.
+  const trava = new pg.Client(pgConfig(runtimeDatabaseUrl(parseEnv(process.env))))
+  trava.on('error', () => undefined)
   try {
+    await trava.connect()
+    const { rows } = await trava.query<{ ok: boolean }>("select pg_try_advisory_lock(hashtextextended('platform:demo_loja', 0)) as ok")
+    if (rows[0]?.ok !== true) {
+      log('Outra instância já está criando a loja de demonstração; nada a fazer aqui.')
+      return
+    }
     // Só para teste local: simula outra data de hoje. Recusado em produção.
     const simulada = process.env['DEMO_NOW']
     if (simulada && process.env['NODE_ENV'] === 'production') throw new Error('DEMO_NOW não vale em produção.')
     const now = simulada ? fromIsoInstant(simulada) : undefined
-    const recriar = process.argv.includes('--recriar')
-    // Depois do `.env`: os módulos leem o ambiente ao serem carregados.
     const { areaLink } = await import('../src/server/area-links')
-    const link = areaLink('app', '/entrar')
     const { customerLinkUrl } = await import('../src/server/customer-link')
-    const linkClientes = customerLinkUrl(DEMO_SLUG)
     const r = await criarDemo(prisma, {
       ...(now ? { now } : {}),
-      recriar,
-      log: (t) => console.log(t),
-      // As senhas só existem aqui, no terminal: não vão para o log, a auditoria nem o banco (só o hash).
-      aoCriar: (senhas) => {
-        console.log('')
-        if (senhas.dono !== null) {
-          console.log(`Dono: ${DEMO_EMAIL_DONO}`)
-          console.log(`Senha do dono (aparece só desta vez; anote agora): ${senhas.dono}`)
-        }
-        if (senhas.cliente !== null) {
-          console.log(`Cliente de teste: ${DEMO_EMAIL_CLIENTE_TESTE}`)
-          console.log(`Senha do cliente de teste (aparece só desta vez; anote agora): ${senhas.cliente}`)
-        }
-        console.log('')
-      },
+      log,
+      senha: process.env['DEMO_SENHA'],
+      emailCliente: process.env['DEMO_CLIENTE_EMAIL'],
+      // As senhas geradas só existem aqui, no terminal: não vão para o log, a auditoria nem o banco (só o hash).
+      ...(emSegundoPlano
+        ? {}
+        : {
+            aoCriar: (senhas: DemoSenhas) => {
+              console.log('')
+              if (senhas.dono !== null) {
+                console.log(`Dono: ${DEMO_DONO.email}`)
+                console.log(`Senha do dono (aparece só desta vez; anote agora): ${senhas.dono}`)
+              }
+              if (senhas.cliente !== null) {
+                console.log(`Senha do cliente principal (aparece só desta vez; anote agora): ${senhas.cliente}`)
+              }
+              console.log('')
+            },
+          }),
     })
-    console.log('')
-    console.log(`Conta de demonstração: ${r.slug}${r.recriada ? ' (refeita do zero)' : ''}`)
-    console.log(`Link de entrada: ${link}`)
-    console.log(`Link para clientes: ${linkClientes}`)
-    if (!r.senhaGerada) {
-      console.log(r.donoJaTinhaSenha ? `O e-mail do dono (${DEMO_EMAIL_DONO}) já era de uma pessoa existente: a senha dela não foi alterada.` : `A conta já existia: a senha do dono (${DEMO_EMAIL_DONO}) não foi alterada. Para trocá-la, use a redefinição de senha do painel.`)
+    if (r.ignorada === 'apagada') {
+      log(`A loja ${r.slug} foi apagada por um admin: não será recriada.`)
+      return
     }
-    if (!r.senhaClienteGerada) console.log(`O cliente de teste (${DEMO_EMAIL_CLIENTE_TESTE}) já existia: a senha dele não foi alterada.`)
-    console.log(`Resumo: ${Object.entries(r.resumo).map(([k, v]) => `${String(v)} ${k}`).join(', ')}.`)
-    if (r.jaExistia) console.log('Rode com --recriar para refazer a demonstração do zero.')
+    if (r.ignorada === 'inativa') {
+      log(`A loja ${r.slug} está arquivada ou suspensa: nada foi alterado.`)
+      return
+    }
+    log(`Loja: ${r.slug}. Entrada: ${areaLink('app', '/entrar')}. Clientes: ${customerLinkUrl(DEMO_SLUG)}.`)
+    log(`Resumo: ${Object.entries(r.resumo).map(([k, v]) => `${String(v)} ${k}`).join(', ')}.`)
+    if (!r.senhaGerada && !r.jaExistia) log(r.donoJaTinhaSenha ? 'O e-mail do dono já era de uma pessoa existente: a senha dela não foi alterada.' : 'A senha do dono vem de DEMO_SENHA.')
   } finally {
+    await trava.end().catch(() => undefined)
     await prisma.$disconnect()
   }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main().catch((err: unknown) => {
-    console.error(err instanceof Error ? err.message : String(err))
-    process.exit(1)
-  })
+  main().then(
+    () => process.exit(0),
+    (err: unknown) => {
+      console.error(`[demo] Falhou: ${textoDoErro(err)}`)
+      process.exit(1)
+    },
+  )
 }

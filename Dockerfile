@@ -1,7 +1,7 @@
 # Imagem de produção do AgendaFlui: um contêiner, porta 3000, atrás do proxy do Coolify.
 # Escolha deliberada: `next start` com node_modules de produção (e não `output: 'standalone'`), porque a imagem
-# precisa também rodar `prisma migrate deploy` e o script de criar admin (tsx importando de src/), e o
-# standalone não leva o CLI do Prisma, o tsx nem o src/.
+# precisa também rodar `prisma migrate deploy`, o script de criar admin e o roteiro da loja demo (`DEMO_LOJA=1`: tsx
+# importando de src/ e lendo `scripts/demo-fotos`), e o standalone não leva o CLI do Prisma, o tsx, o src/ nem as fotos.
 
 FROM node:22-bookworm-slim AS base
 RUN apt-get update \

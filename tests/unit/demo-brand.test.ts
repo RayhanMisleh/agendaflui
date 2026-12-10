@@ -2,10 +2,10 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
 import { describe, expect, test } from 'vitest'
-import { DEMO_MARCA, renderDemoBrandImages } from '../../scripts/demo-brand'
+import { DEMO_MARCA, lerFoto, renderDemoBrandImages } from '../../scripts/demo-brand'
 import { REGRAS } from '../../src/server/storage/images'
 
-const svg = (nome: string): string => readFileSync(fileURLToPath(new URL(`../../scripts/demo-marca/${nome}`, import.meta.url)), 'utf8')
+const svg = (nome: string): string => readFileSync(fileURLToPath(new URL(`../../scripts/demo-fotos/${nome}`, import.meta.url)), 'utf8')
 
 describe('marca da demonstração', () => {
   test('os SVGs não usam <text> (o nome está em curvas: não depende de fonte do servidor)', () => {
@@ -18,10 +18,10 @@ describe('marca da demonstração', () => {
     expect(svg('logo.svg')).toContain('<path')
   })
 
-  test('a paleta da demo não é a da Agenda Flui nem a antiga da demo', () => {
-    expect(DEMO_MARCA.nome).toBe('Focinho Feliz Pet Shop')
-    expect(['#0B6E66', '#2F7D5B']).not.toContain(DEMO_MARCA.primaria.toUpperCase())
-    expect(['#F2A93B', '#F29A4B']).not.toContain(DEMO_MARCA.destaque.toUpperCase())
+  test('a paleta da demo não é a da Agenda Flui nem a da demo antiga', () => {
+    expect(DEMO_MARCA.nome).toBe('Vila dos Bichos Pet Shop')
+    expect(['#0B6E66', '#2F7D5B', '#B4432F']).not.toContain(DEMO_MARCA.primaria.toUpperCase())
+    expect(['#F2A93B', '#F29A4B', '#F4C84A']).not.toContain(DEMO_MARCA.destaque.toUpperCase())
     expect(DEMO_MARCA.primaria).toMatch(/^#[0-9A-F]{6}$/i)
     expect(DEMO_MARCA.destaque).toMatch(/^#[0-9A-F]{6}$/i)
     // As cores do desenho são as da marca da demo.
@@ -51,8 +51,30 @@ describe('marca da demonstração', () => {
     const { data, info } = await sharp(Buffer.from(logo)).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
     let primaria = 0
     for (let i = 0; i < data.length; i += info.channels) {
-      if (data[i] === 0xb4 && data[i + 1] === 0x43 && data[i + 2] === 0x2f && (data[i + 3] ?? 0) > 200) primaria += 1
+      if (data[i] === 0x0f && data[i + 1] === 0x76 && data[i + 2] === 0x6e && (data[i + 3] ?? 0) > 200) primaria += 1
     }
     expect(primaria).toBeGreaterThan(1000)
+  })
+})
+
+describe('fotos da demonstração', () => {
+  test('toda foto usada nos dados existe, é WebP e o conjunto fica abaixo de 5 MB', async () => {
+    const { DEMO_BANNERS, DEMO_CLIENTES, DEMO_PREMIOS, DEMO_PRODUTOS, DEMO_PROFISSIONAIS, DEMO_SERVICOS } = await import('../../scripts/demo-data')
+    const nomes = [
+      ...DEMO_BANNERS.map((b) => b.foto),
+      ...DEMO_SERVICOS.map((s) => s.foto),
+      ...DEMO_PROFISSIONAIS.map((p) => p.foto),
+      ...DEMO_PRODUTOS.map((p) => p.foto),
+      ...DEMO_PREMIOS.map((p) => p.foto),
+      ...DEMO_CLIENTES.flatMap((c) => c.pets.flatMap((p) => (p.foto ? [p.foto] : []))),
+    ]
+    expect(DEMO_PRODUTOS).toHaveLength(14)
+    let total = 0
+    for (const nome of new Set(nomes)) {
+      const { bytes } = await lerFoto(nome)
+      total += bytes.length
+      expect((await sharp(Buffer.from(bytes)).metadata()).format).toBe('webp')
+    }
+    expect(total).toBeLessThan(5 * 1024 * 1024)
   })
 })
