@@ -1868,8 +1868,6 @@
     color: var(--brand-text);
     font-size: var(--text-small);
     font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
   }
   .af-cl-pdp__name {
     font-family: var(--font-display);
