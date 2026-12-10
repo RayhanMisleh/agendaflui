@@ -32,7 +32,7 @@ const PLATFORM_TIME_ZONE = 'America/Sao_Paulo'
 const MAX_VALUE_CENTS = 100_000_000
 
 /** `valueCents` é o valor combinado só desta loja; sem ele vale o do plano. Ciclo, forma e fidelidade vêm sempre do plano. */
-export type ActivateInput = { planId: string; valueCents?: number | null; firstDueDate: string; document?: string | null; businessVersion: number }
+export type ActivateInput = { planId: string; planVersion: number; valueCents?: number | null; firstDueDate: string; document?: string | null; businessVersion: number }
 
 const MSG_NAO_CONECTADO = 'O Asaas não está conectado.'
 const MSG_VALIDACAO = 'Confira os campos informados e tente de novo.'
@@ -49,6 +49,7 @@ const versionSchema = z.number('Versão inválida.').int('Versão inválida.').m
 const dateSchema = z.string('Informe a data.').refine(isLocalDate, 'Informe uma data válida.')
 const activateSchema = z.strictObject({
   planId: z.uuid('Escolha o plano.'),
+  planVersion: versionSchema,
   valueCents: valueSchema.nullish(),
   firstDueDate: dateSchema,
   document: z.string().nullish(),
@@ -105,7 +106,7 @@ function checkedDocument(raw: string): string {
   return d
 }
 
-async function reserve(actor: PlatformAdminActor, business: Business, i: { plan: BillingPlan; valueCents: number; firstDueDate: string }): Promise<BillingSubscription> {
+async function reserve(actor: PlatformAdminActor, business: Business, i: { plan: BillingPlan; planVersion: number; valueCents: number; firstDueDate: string }): Promise<BillingSubscription> {
   try {
     return await prisma.$transaction(async (tx) => {
       await requireActiveAdmin(tx, actor)
@@ -116,6 +117,8 @@ async function reserve(actor: PlatformAdminActor, business: Business, i: { plan:
       if (conn === undefined || conn.api_key_enc === null || conn.webhook_status === 'DISCONNECTED') {
         throw new DomainError('conflict', MSG_NAO_CONECTADO, { reason: 'billing_not_connected' })
       }
+      // O plano que a tela mostrou ainda é o mesmo: ciclo, forma e fidelidade vêm dele, e uma edição no meio mudaria a cobrança.
+      if ((await tx.billingPlan.count({ where: { id: i.plan.id, version: i.planVersion, active: true } })) !== 1) throw conflito()
       const current = await tx.business.findUnique({ where: { id: business.id }, select: { status: true } })
       if (current?.status !== 'ACTIVE') throw invalidState('Só uma conta ativa pode ter mensalidade.')
       const open = await tx.billingSubscription.findFirst({ where: { businessId: business.id, status: { in: ['CREATING', 'ACTIVE', 'CANCEL_FAILED'] } }, select: { status: true } })
@@ -350,6 +353,7 @@ export async function activateSubscription(
   const creds = await credsOrThrow()
   const plan = await prisma.billingPlan.findUnique({ where: { id: i.planId } })
   if (plan === null || !plan.active) throw fieldError('planId', 'Escolha um plano ativo.')
+  if (plan.version !== i.planVersion) throw conflito()
   const valueCents = i.valueCents ?? plan.valueCents
   const idOk = z.uuid().safeParse(businessId).success
   const found = idOk ? await prisma.business.findUnique({ where: { id: businessId } }) : null
@@ -367,7 +371,7 @@ export async function activateSubscription(
     business = { ...found, document }
   }
 
-  const reservation = await reserve(actor, business, { plan, valueCents, firstDueDate: i.firstDueDate })
+  const reservation = await reserve(actor, business, { plan, planVersion: i.planVersion, valueCents, firstDueDate: i.firstDueDate })
   const remote = await createWithCustomer(creds, reservation, business, document)
 
   try {

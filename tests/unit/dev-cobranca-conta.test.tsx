@@ -65,7 +65,7 @@ describe('sem cobrança', () => {
   test('sem plano anexado só oferece escolher o plano', () => {
     const { container } = comToast(<GerarLink dados={{ ...ligacao, attachedPlanId: null }} anexar={acao} ativar={acao} />)
     expect(screen.getByRole('radio', { name: /Definir depois/ })).toBeInTheDocument()
-    expect(screen.getByText(/Salve um plano para gerar o link/)).toBeInTheDocument()
+    expect(screen.getByText(/Escolha um plano para gerar o link/)).toBeInTheDocument()
     expect(container.querySelector('input[name="dueDate"]')).toBeNull()
   })
 
@@ -77,6 +77,22 @@ describe('sem cobrança', () => {
     expect(container.querySelector('input[name="document"]')).not.toBeNull()
     expect((container.querySelector('input[name="planId"][type="hidden"]') as HTMLInputElement).value).toBe('pl1')
     expect(screen.getByRole('button', { name: 'Gerar link de cobrança' })).toBeInTheDocument()
+  })
+
+  test('o link usa o plano marcado, salvo ou não, e a tela diz qual é', () => {
+    const { container } = comToast(<GerarLink dados={ligacao} anexar={acao} ativar={acao} />)
+    fireEvent.click(screen.getByRole('radio', { name: /Anual à vista/ }))
+    expect((container.querySelector('input[name="planId"][type="hidden"]') as HTMLInputElement).value).toBe('pl2')
+    expect((container.querySelector('input[name="planVersion"]') as HTMLInputElement).value).toBe('1')
+    expect((container.querySelector('input[name="value"]') as HTMLInputElement).value).toBe('890,00')
+    expect(screen.getByTestId('plano-do-link').textContent).toMatch(/Anual à vista.*R\$ 890,00 por ano.*Fidelidade de 12 meses/)
+  })
+
+  test('plano desativado: troca o formulário por um aviso', () => {
+    const dadosOff = { ...ligacao, plans: [plano({ active: false }), ...ligacao.plans.slice(1)] }
+    const { container } = comToast(<GerarLink dados={dadosOff} anexar={acao} ativar={acao} />)
+    expect(screen.getByText('Este plano está desativado. Escolha outro para gerar o link.')).toBeInTheDocument()
+    expect(container.querySelector('input[name="dueDate"]')).toBeNull()
   })
 
   test('com documento na conta mostra o documento e não pede de novo', () => {

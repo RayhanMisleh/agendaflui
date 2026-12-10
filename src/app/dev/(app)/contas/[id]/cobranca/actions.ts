@@ -88,13 +88,13 @@ export const anexarPlano = porCobranca(
 
 /** Gera o link de cobrança: o plano dá ciclo, forma e fidelidade; o valor do formulário só vale se for combinado. */
 export const ativarMensalidade = porCobranca(
-  { nomes: ['version', 'planId', 'value', 'dueDate', 'document'], mapa: CAMPOS_DO_DOMINIO },
+  { nomes: ['version', 'planId', 'planVersion', 'value', 'dueDate', 'document'], mapa: CAMPOS_DO_DOMINIO },
   (admin, v) => {
     const documento = (v.document ?? '').trim()
     return activateSubscription(
       admin,
       v.businessId ?? '',
-      { planId: v.planId ?? '', valueCents: valorEmCentavos(v), firstDueDate: v.dueDate ?? '', document: documento === '' ? null : documento, businessVersion: versao(v) },
+      { planId: v.planId ?? '', planVersion: Number(v.planVersion), valueCents: valorEmCentavos(v), firstDueDate: v.dueDate ?? '', document: documento === '' ? null : documento, businessVersion: versao(v) },
       agora(),
     )
   },

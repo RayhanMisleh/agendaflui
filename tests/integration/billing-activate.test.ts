@@ -35,6 +35,7 @@ let planoBoleto: string
 
 const entrada = (o: Partial<Parameters<typeof activateSubscription>[2]> = {}) => ({
   planId: planoPix,
+  planVersion: 1,
   firstDueDate: '2026-12-10',
   businessVersion: 1,
   ...o,
@@ -63,6 +64,15 @@ afterEach(() => setIntegrationsForTests(null))
 describe('ativar', () => {
   beforeEach(async () => {
     fake = await conectarAsaasFalso()
+  })
+
+  test('plano editado depois que a tela abriu: recusa com versão velha e não cria nada', async () => {
+    const b = await makeBusiness({ document: CPF })
+    await prisma.billingPlan.update({ where: { id: planoPix }, data: { cycle: 'YEARLY', version: { increment: 1 } } })
+    const e = await domainError(activateSubscription(admin, b.id, entrada(), NOW))
+    expect(e.reason).toBe('stale_version')
+    expect(chamadas('createSubscription')).toHaveLength(0)
+    expect(await prisma.billingSubscription.count()).toBe(0)
   })
 
   test('caminho feliz: customer com externalReference, assinatura ACTIVE, um mês e auditoria', async () => {

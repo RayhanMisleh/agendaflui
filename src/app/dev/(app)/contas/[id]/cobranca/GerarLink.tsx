@@ -30,10 +30,9 @@ function avisoDeDiaUtil(data: string): string | null {
 }
 
 /** O plano da conta: cartões de rádio com os ativos e "Definir depois". Só grava ao salvar. */
-function PlanoDaConta({ dados, acao }: { dados: DadosLink; acao: AcaoConta }) {
+function PlanoDaConta({ dados, acao, escolhido, onEscolher }: { dados: DadosLink; acao: AcaoConta; escolhido: string; onEscolher: (id: string) => void }) {
   const comAviso = useAvisando(acao)
   const [state, formAction, pending] = useActionState(comAviso, estadoInicial({ version: String(dados.businessVersion) }))
-  const [escolhido, setEscolhido] = useState(dados.attachedPlanId ?? '')
   return (
     <Card as="section" aria-labelledby="plano-titulo">
       <h2 id="plano-titulo" className="af-section__title">
@@ -50,13 +49,13 @@ function PlanoDaConta({ dados, acao }: { dados: DadosLink; acao: AcaoConta }) {
               name="planId"
               value={p.id}
               checked={escolhido === p.id}
-              onChange={setEscolhido}
+              onChange={onEscolher}
               title={p.name}
               detail={`${resumoDoPlano(p)}${p.active ? '' : '. Plano desativado'}`}
               disabled={!p.active && p.id !== dados.attachedPlanId}
             />
           ))}
-          <ChoiceCard type="radio" name="planId" value="" checked={escolhido === ''} onChange={setEscolhido} title="Definir depois" detail="A conta fica sem plano por enquanto." />
+          <ChoiceCard type="radio" name="planId" value="" checked={escolhido === ''} onChange={onEscolher} title="Definir depois" detail="A conta fica sem plano por enquanto." />
         </div>
         <div className="af-acctform__foot">
           <Button type="submit" variant="secondary" loading={pending} disabled={escolhido === (dados.attachedPlanId ?? '')}>
@@ -70,16 +69,22 @@ function PlanoDaConta({ dados, acao }: { dados: DadosLink; acao: AcaoConta }) {
 
 /** Sem cobrança: o plano da conta e, com plano, valor, primeiro vencimento e o botão que gera o link de cobrança. */
 export function GerarLink({ dados, anexar, ativar }: { dados: DadosLink; anexar: AcaoConta; ativar: AcaoConta }) {
-  const plano = dados.plans.find((p) => p.id === dados.attachedPlanId) ?? null
+  // A escolha marcada é a única fonte do plano: o link é gerado com ela, salva ou não (a ativação anexa o plano à conta).
+  const [escolhido, setEscolhido] = useState(dados.attachedPlanId ?? '')
+  const plano = dados.plans.find((p) => p.id === escolhido) ?? null
   return (
     <>
-      <PlanoDaConta dados={dados} acao={anexar} />
+      <PlanoDaConta dados={dados} acao={anexar} escolhido={escolhido} onEscolher={setEscolhido} />
       {plano === null ? (
         <Card as="section">
-          <EmptyHint>Salve um plano para gerar o link de cobrança desta conta.</EmptyHint>
+          <EmptyHint>Escolha um plano para gerar o link de cobrança desta conta.</EmptyHint>
+        </Card>
+      ) : !plano.active ? (
+        <Card as="section">
+          <EmptyHint>Este plano está desativado. Escolha outro para gerar o link.</EmptyHint>
         </Card>
       ) : (
-        <Cobranca key={plano.id} dados={dados} plano={plano} acao={ativar} />
+        <Cobranca key={`${plano.id}-${plano.version}`} dados={dados} plano={plano} acao={ativar} />
       )}
     </>
   )
@@ -87,7 +92,7 @@ export function GerarLink({ dados, anexar, ativar }: { dados: DadosLink; anexar:
 
 function Cobranca({ dados, plano, acao }: { dados: DadosLink; plano: PlanView; acao: AcaoConta }) {
   const comAviso = useAvisando(acao)
-  const [state, formAction, pending] = useActionState(comAviso, estadoInicial({ version: String(dados.businessVersion), planId: plano.id }))
+  const [state, formAction, pending] = useActionState(comAviso, estadoInicial({ version: String(dados.businessVersion), planId: plano.id, planVersion: String(plano.version) }))
   const [vencimento, setVencimento] = useState(dados.suggestedDueDate)
   const [documento, setDocumento] = useState('')
   const aviso = avisoDeDiaUtil(vencimento)
@@ -96,12 +101,16 @@ function Cobranca({ dados, plano, acao }: { dados: DadosLink; plano: PlanView; a
       <h2 id="ativar-titulo" className="af-section__title">
         Link de cobrança
       </h2>
+      <p className="af-integration__help" data-testid="plano-do-link">
+        Plano {plano.name}: {resumoDoPlano(plano)}.
+      </p>
       <p className="af-integration__help">
         O Asaas cobra {plano.cycle === 'YEARLY' ? 'uma vez por ano' : 'um mês por vez'}, sempre no mesmo dia. Você manda o link para a loja pagar.
       </p>
       <form action={formAction} className="af-acctform" noValidate>
         <input type="hidden" name="version" value={dados.businessVersion} />
         <input type="hidden" name="planId" value={plano.id} />
+        <input type="hidden" name="planVersion" value={plano.version} />
         <FormErrors message={state.ok ? null : state.message} fields={state.fields} labels={ROTULOS_COBRANCA} />
         <div className="af-wizard__grid">
         <Field label="Valor (R$)" hint="Vem do plano. Mude só se combinou outro valor com esta loja." error={state.fields.value}>

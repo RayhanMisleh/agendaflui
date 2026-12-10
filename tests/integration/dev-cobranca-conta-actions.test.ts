@@ -87,7 +87,7 @@ describe('ativar', () => {
 
   test('valor "149,90" vira 14990 centavos, a assinatura nasce ativa e a página revalida', async () => {
     const b = await makeBusiness({ document: CPF })
-    const r = await ativarMensalidade(b.id, ini, form({ version: String(b.version), value: '149,90', dueDate: '2026-12-10', planId: planoId, document: '' }))
+    const r = await ativarMensalidade(b.id, ini, form({ version: String(b.version), value: '149,90', dueDate: '2026-12-10', planId: planoId, planVersion: '1', document: '' }))
     expect(r.ok).toBe(true)
     const sub = await prisma.billingSubscription.findFirstOrThrow({ where: { businessId: b.id } })
     expect(sub).toMatchObject({ status: 'ACTIVE', valueCents: 14990, planId: planoId })
@@ -97,7 +97,7 @@ describe('ativar', () => {
 
   test('sem documento na conta nem no formulário: erro no campo document e nada criado', async () => {
     const b = await makeBusiness()
-    const r = await ativarMensalidade(b.id, ini, form({ version: String(b.version), value: '99,00', dueDate: '2026-12-10', planId: planoId, document: '' }))
+    const r = await ativarMensalidade(b.id, ini, form({ version: String(b.version), value: '99,00', dueDate: '2026-12-10', planId: planoId, planVersion: '1', document: '' }))
     expect(r.ok).toBe(false)
     expect(r.fields).toHaveProperty('document')
     expect(await prisma.billingSubscription.count()).toBe(0)
@@ -106,14 +106,14 @@ describe('ativar', () => {
 
   test('documento digitado é gravado na conta e a mensalidade ativa', async () => {
     const b = await makeBusiness()
-    const r = await ativarMensalidade(b.id, ini, form({ version: String(b.version), value: '99,00', dueDate: '2026-12-10', planId: planoId, document: '123.456.789-09' }))
+    const r = await ativarMensalidade(b.id, ini, form({ version: String(b.version), value: '99,00', dueDate: '2026-12-10', planId: planoId, planVersion: '1', document: '123.456.789-09' }))
     expect(r.ok).toBe(true)
     expect((await prisma.business.findUniqueOrThrow({ where: { id: b.id } })).document).toBe(CPF)
   })
 
   test('versão velha da conta: conflito e nada criado no Asaas', async () => {
     const b = await makeBusiness()
-    const r = await ativarMensalidade(b.id, ini, form({ version: '99', value: '99,00', dueDate: '2026-12-10', planId: planoId, document: CPF }))
+    const r = await ativarMensalidade(b.id, ini, form({ version: '99', value: '99,00', dueDate: '2026-12-10', planId: planoId, planVersion: '1', document: CPF }))
     expect(r.ok).toBe(false)
     expect(r.message).toBe(MSG_CONFLITO)
     expect(fake.calls.filter((c) => c.op === 'createSubscription')).toHaveLength(0)
@@ -121,15 +121,15 @@ describe('ativar', () => {
 
   test('valor ilegível ou vencimento no passado: erro no campo certo', async () => {
     const b = await makeBusiness({ document: CPF })
-    const valor = await ativarMensalidade(b.id, ini, form({ version: String(b.version), value: 'abc', dueDate: '2026-12-10', planId: planoId, document: '' }))
+    const valor = await ativarMensalidade(b.id, ini, form({ version: String(b.version), value: 'abc', dueDate: '2026-12-10', planId: planoId, planVersion: '1', document: '' }))
     expect(valor.fields).toHaveProperty('value')
-    const data = await ativarMensalidade(b.id, ini, form({ version: String(b.version), value: '99,00', dueDate: '2026-12-01', planId: planoId, document: '' }))
+    const data = await ativarMensalidade(b.id, ini, form({ version: String(b.version), value: '99,00', dueDate: '2026-12-01', planId: planoId, planVersion: '1', document: '' }))
     expect(data.fields).toHaveProperty('dueDate')
   })
 
   test('segunda ativação: avisa que já existe mensalidade', async () => {
     const b = await makeBusiness({ document: CPF })
-    const campos = { version: String(b.version), value: '99,00', dueDate: '2026-12-10', planId: planoId, document: '' }
+    const campos = { version: String(b.version), value: '99,00', dueDate: '2026-12-10', planId: planoId, planVersion: '1', document: '' }
     expect((await ativarMensalidade(b.id, ini, form(campos))).ok).toBe(true)
     const outra = await ativarMensalidade(b.id, ini, form(campos))
     expect(outra.ok).toBe(false)
