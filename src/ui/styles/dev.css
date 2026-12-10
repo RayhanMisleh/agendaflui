@@ -217,9 +217,33 @@
   .af-shell--dev .af-overview__links .af-kpilink__go {
     min-height: 44px;
   }
-  /* Filtros da lista: cinco campos cabem numa linha a partir do computador. */
-  .af-shell--dev .af-filters {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  /* Abas com uma ação à direita na mesma linha (Planos: "Novo plano"). */
+  .af-tabsrow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+  }
+  .af-tabsrow__tabs {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  /* Integrações: os cartões da lista têm a mesma altura. */
+  .af-linklist > li {
+    display: grid;
+  }
+
+  /* Filtros da lista de mensalidades: a busca ocupa a linha inteira e os quatro filtros ficam em quatro colunas (as duas datas juntas). */
+  @media (min-width: 900px) {
+    .af-shell--dev .af-searchbar {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .af-shell--dev .af-searchbar__row,
+    .af-shell--dev .af-searchbar__clear {
+      grid-column: 1 / -1;
+    }
   }
 
   /* Filtros da auditoria: campos alinhados pelo topo (a dica vem depois do campo); o botão desce para a base da linha. */
@@ -258,12 +282,23 @@
   .af-compact .af-col--nowrap {
     white-space: nowrap;
   }
+  /* O resumo vai numa segunda linha sob a tarefa: nenhuma coluna espremida. */
+  .af-compact__sub {
+    display: block;
+    color: var(--ink-muted);
+    overflow-wrap: anywhere;
+  }
   .af-compact th:first-child,
   .af-compact td:first-child {
     padding-inline-start: 0;
   }
+  /* Códigos (ação, tipo de falha) quebram só depois de "." ou "_" (o <wbr> vem do componente), nunca no meio da palavra. */
   .af-shell--dev .af-datalist code {
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+    font-size: 0.8125rem;
+  }
+  .af-shell--dev .af-datalist__table td:has(> code) {
+    min-width: 14rem;
   }
 
   /* ---- Lista de integrações ---- */

@@ -48,7 +48,7 @@ export default async function CobrancaPage({ searchParams }: { searchParams: Pro
   if (aba === 'planos') {
     corpo = (
       <ToastProvider>
-        <PlanosTab planos={await listPlans(admin)} acoes={{ criar: criarPlano, editar: editarPlano, situacao: trocarSituacaoDoPlano, apagar: apagarPlano }} />
+        <PlanosTab abas={<CobrancaTabs aba={aba} />} planos={await listPlans(admin)} acoes={{ criar: criarPlano, editar: editarPlano, situacao: trocarSituacaoDoPlano, apagar: apagarPlano }} />
       </ToastProvider>
     )
   } else {
@@ -110,7 +110,7 @@ export default async function CobrancaPage({ searchParams }: { searchParams: Pro
     <ShellPage title="Cobrança">
       <KpiRow kpis={kpis} />
       <Card className="af-listpanel">
-        <CobrancaTabs aba={aba} />
+        {aba === 'planos' ? null : <CobrancaTabs aba={aba} />}
         {corpo}
       </Card>
     </ShellPage>

@@ -6,7 +6,7 @@ import { Prisma } from '@/server/db/generated/client'
 import { auditPlatform } from '@/server/domain/audit'
 import { DomainError, orNotFound, parse, z } from '@/server/domain/errors'
 import { SCHEDULER_KINDS } from '@/server/notifications/scheduler-runs'
-import { addMinutes, toIsoInstant } from '@/server/time'
+import { addMinutes } from '@/server/time'
 
 type PlatformAdminActor = Extract<Actor, { kind: 'platform_admin' }>
 

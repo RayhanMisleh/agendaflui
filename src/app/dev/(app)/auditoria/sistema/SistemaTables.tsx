@@ -2,6 +2,7 @@
 import { useState, useTransition } from 'react'
 import { Button, DataList, StatusDot } from '@/ui/components'
 import type { DataColumn } from '@/ui/components'
+import { Codigo } from '../../_lib/Codigo'
 import { estadoInicial } from '../../contas/[id]/forms'
 import type { AcaoConta } from '../../contas/[id]/forms'
 
@@ -40,8 +41,8 @@ function TentarDeNovo({ acao, aviso, onResultado }: { acao: AcaoConta; aviso: st
 
 const COLUNAS_FALHAS = (onResultado: (r: Resultado | null) => void): DataColumn<Falha>[] => [
   { key: 'quando', header: 'Quando', primary: true, nowrap: true, cell: (f) => f.quando },
-  { key: 'tipo', header: 'O que falhou', cell: (f) => <code>{f.tipo}</code> },
-  { key: 'codigo', header: 'Código', cell: (f) => <code>{f.codigo}</code> },
+  { key: 'tipo', header: 'O que falhou', cell: (f) => <Codigo texto={f.tipo} /> },
+  { key: 'codigo', header: 'Código', cell: (f) => <Codigo texto={f.codigo} /> },
   { key: 'conta', header: 'Conta', cell: (f) => f.conta ?? 'Sem conta' },
   {
     key: 'acao',
@@ -103,15 +104,21 @@ export function ExecucoesTable({ execucoes, vazio }: { execucoes: Execucao[]; va
     <Compacta
       label="Últimas execuções do agendador"
       colunas={[
-        { chave: 'tipo', titulo: 'Tarefa', unica: true },
-        { chave: 'situacao', titulo: 'Situação', unica: true },
-        { chave: 'inicio', titulo: 'Início', unica: true },
-        { chave: 'duracao', titulo: 'Duração', unica: true },
-        { chave: 'resumo', titulo: 'Resumo' },
+        { chave: 'tipo', titulo: 'Tarefa e situação' },
+        { chave: 'inicio', titulo: 'Início e duração' },
       ]}
       linhas={execucoes.map((e) => ({
         chave: e.chave,
-        celulas: [e.tipo, <StatusDot key="s" tone={e.ok ? 'success' : 'danger'} label={e.ok ? 'Concluída' : 'Falhou'} />, e.inicio, e.duracao, e.resumo || 'Sem resumo'],
+        celulas: [
+          <span key="t">
+            {e.tipo} <StatusDot tone={e.ok ? 'success' : 'danger'} label={e.ok ? 'Concluída' : 'Falhou'} />
+            <small className="af-compact__sub">{e.resumo || 'Sem resumo'}</small>
+          </span>,
+          <span key="i">
+            {e.inicio}
+            <small className="af-compact__sub">{e.duracao}</small>
+          </span>,
+        ],
       }))}
     />
   )

@@ -185,6 +185,8 @@
       margin: auto 0 0;
     }
     .af-dialog__sheet {
+      /* A alça entra como primeira linha: alça, cabeçalho, corpo (que rola) e rodapé. */
+      grid-template-rows: auto auto minmax(0, 1fr) auto;
       max-height: 92dvh;
       border-radius: var(--radius-block) var(--radius-block) 0 0;
     }

@@ -109,13 +109,14 @@ function CartaoDoPlano({ plano, acoes }: { plano: PlanView; acoes: AcoesPlanos }
   )
 }
 
-/** A aba Planos: um cartão por plano e o botão "Novo plano". */
-export function PlanosTab({ planos, acoes }: { planos: PlanView[]; acoes: AcoesPlanos }) {
+/** A aba Planos: as abas com o botão "Novo plano" na mesma linha e um cartão por plano. */
+export function PlanosTab({ planos, acoes, abas }: { planos: PlanView[]; acoes: AcoesPlanos; abas: React.ReactNode }) {
   const [criando, setCriando] = useState(false)
   return (
     <>
-      <div className="af-actions">
-        <Button variant="primary" onClick={() => setCriando(true)}>
+      <div className="af-tabsrow">
+        <div className="af-tabsrow__tabs">{abas}</div>
+        <Button variant="primary" size="sm" onClick={() => setCriando(true)}>
           Novo plano
         </Button>
       </div>
