@@ -7,7 +7,7 @@ import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
 
-export const DEMO_MARCA = { nome: 'Vila dos Bichos Pet Shop', primaria: '#0F766E', destaque: '#F5B83D' } as const
+export const DEMO_MARCA = { nome: 'Vila dos Bichos Pet Shop', primaria: '#6B2FA0', destaque: '#FF7A59' } as const
 
 function arquivo(nome: string): string {
   return fileURLToPath(new URL(`./demo-fotos/${nome}`, import.meta.url))

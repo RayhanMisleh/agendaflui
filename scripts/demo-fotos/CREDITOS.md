@@ -4,7 +4,8 @@ Todas as fotos vêm do Pexels (https://www.pexels.com), baixadas dos arquivos of
 Licença: **Pexels License** (https://www.pexels.com/license/): uso comercial livre, sem exigência de atribuição, e modificação permitida
 (cortes, ajuste de tamanho e texto sobre a imagem). Não é CC0 formalmente; as condições práticas são as mesmas para este uso.
 A coluna "Autor" é só registro. O tratamento (corte, WebP, e nos banners a composição com texto) foi feito por nós.
-Os banners 1 a 3 são fotos com o fundo estendido e texto próprio sobre elas; as demais são só cortadas e reduzidas.
+Os banners 1 a 3 são fotos com o fundo estendido e texto próprio sobre elas, nas cores da marca (roxo `#6B2FA0` e o tom escuro `#3A1759`, coral
+`#FF7A59` e o tom claro `#FFB8A3`): se a paleta mudar, refaça a tinta do texto deles e as cores de `logo.svg` e `simbolo.svg`. As demais são só cortadas e reduzidas.
 
 pet-2 e pet-4 foram recortados de novo, centrados no rosto do pet. `produto-manta.webp` mostra um cão sobre almofadas listradas e é usada para a "Caminha listrada". `premio-petisco.webp` e `produto-petisco-natural.webp` vêm da mesma foto, assim como `premio-hidratacao.webp` e `servico-hidratacao.webp`. `produto-corda.webp` é um recorte justo na corda. No `banner-2.webp` a segunda linha do texto original foi apagada.
 

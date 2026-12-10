@@ -88,9 +88,9 @@ Variáveis (todas opcionais):
 |---|---|
 | `DEMO_LOJA` | `1` liga a criação na partida. Qualquer outro valor desliga. |
 | `DEMO_SENHA` | Senha do dono da loja e do cliente fictício (precisa cumprir as regras de senha; nunca é impressa). Pode ser definida ou trocada depois da primeira partida: a partida seguinte a aplica ao dono e ao cliente `.example` quando a senha deles for outra. Sem ela, as senhas são aleatórias e ninguém as conhece. |
-| `DEMO_CLIENTE_EMAIL` | E-mail do cliente principal, com quem o dono mostra o app (precisa ser um e-mail válido). Pode ser definido ou trocado depois da primeira partida: o cliente principal, com pets e histórico, passa para essa pessoa. Se a pessoa já existe, é reutilizada sem mudar senha, nome nem nada dela: só ganha o vínculo de cliente desta loja. Se não existe, nasce sem senha (entra por "Esqueci a senha" ou pelo Google), nunca com a `DEMO_SENHA`. Sem a variável, um e-mail fictício. |
+| `DEMO_CLIENTE_EMAIL` | E-mail do cliente principal, com quem o dono mostra o app (precisa ser um e-mail válido). Pode ser definido ou trocado depois da primeira partida: o cliente principal, com pets e histórico, passa para essa pessoa. Se a pessoa já existe, é reutilizada sem mudar senha, nome nem nada dela: só ganha o vínculo de cliente desta loja. Se não existe, nasce sem senha (entra por "Esqueci a senha" ou pelo Google), nunca com a `DEMO_SENHA`. Sem a variável, um e-mail fictício; **tirada depois**, a partida seguinte devolve o cliente principal à pessoa fictícia (nome, e-mail e telefone dela) e a pessoa real sai da loja: veja abaixo. |
 
-O roteiro cria marca própria (logo, símbolo, foto de capa, paleta verde-azulada), endereço e telefone fictícios de Curitiba, retirada e entrega, módulos ligados,
+O roteiro cria marca própria (logo, símbolo, foto de capa, paleta roxo ameixa `#6B2FA0` com destaque coral `#FF7A59`, bem diferente da do Agenda Flui), endereço e telefone fictícios de Curitiba, retirada e entrega, módulos ligados,
 6 serviços por porte com foto, 4 profissionais com foto, 14 clientes (8 com conta e 6 de balcão) com pets de todos os portes e três gatos, agenda de
 4 semanas atrás a 2 semanas à frente (com um encaixe e sempre com horário livre), fidelidade, 3 banners e a loja com 14 produtos com foto. As fotos
 ficam em `scripts/demo-fotos/` (origem e licença de cada uma em `CREDITOS.md`) e vão na imagem do contêiner; a gravação usa o `STORAGE_DIR` do servidor, com o mesmo
@@ -106,9 +106,17 @@ e a equipe tem senhas que ninguém conhece. Se algum e-mail da equipe já for at
 
 Rodar de novo não duplica nada: completa o que faltar se a rodada anterior caiu no meio, estende a agenda até 2 semanas à frente (um horário que o dono
 remarcou ou tirou não volta), conclui as marcações que já passaram e marca outro horário futuro para o cliente principal se o anterior já passou. Cliente, pet ou
-profissional renomeado ou apagado pelo app fica de fora do roteiro, com uma linha no log. A marca (nome, cores, imagens) só é reaplicada quando a do roteiro
-muda, mas os avisos ao cliente são religados em toda partida (ficam desligados durante ela, e voltam ao fim mesmo se ela falhar). Só os avisos enfileirados
-pela própria partida são descartados, e as marcações inventadas por ela não vão para a Google Agenda de ninguém, nem para a de quem ligou a dela como cliente principal. Uma loja apagada ou arquivada por um admin nunca é recriada (a
+profissional renomeado ou apagado pelo app fica de fora do roteiro, com uma linha no log. A marca (nome, cores, logo, símbolo, favicon, capa) e as
+imagens dos três banners do roteiro, que levam o texto nas cores dela, só são reaplicadas quando as do roteiro mudam: aí tudo troca junto, por cima do que o dono
+tiver mudado na marca. Banner criado pelo dono, ou cuja imagem ele trocou, nunca é tocado. Os avisos ao cliente são religados em toda partida (ficam desligados durante ela, e voltam ao fim mesmo se ela falhar). Só os avisos enfileirados
+pela própria partida são descartados, e as marcações inventadas por ela não vão para a Google Agenda de ninguém, nem para a de quem ligou a dela como cliente principal.
+
+Quando o cliente principal troca de pessoa (variável trocada ou tirada), o cadastro segue com pets, pontos, pedidos e horários para a nova, e a pessoa de e-mail real que
+sai fica sem vínculo nenhum com a loja: saem do cadastro a foto, o aniversário, os endereços e as observações; os avisos dela na fila são descartados; as sessões dela
+esquecem a loja; e os eventos que já estavam na agenda dela do Google são apagados pelo agendador. A conta dela (nome, senha) não muda. Os pets seguem como estão no
+cadastro, inclusive um que ela tenha criado. Se ela já era cliente da loja com cadastro próprio, ele é removido como em "Excluir minha conta nesta loja".
+
+Uma loja apagada ou arquivada por um admin nunca é recriada (a
 auditoria de criação sobrevive à exclusão e é o marcador; o log diz que a loja foi apagada). Contas antigas com o identificador `demo` nunca são lidas nem alteradas.
 
 ## Backup e restauração
