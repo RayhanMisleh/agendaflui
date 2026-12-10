@@ -1,7 +1,7 @@
 import type { NotificationKind } from '@/server/db/generated/client'
 import { toIsoInstant } from '@/server/time'
 import type { LoadedAppointment, LoadedNotification } from './load'
-
+import { isUndeliverableAddress } from './channels/types'
 export type Decision = { action: 'send' } | { action: 'skip'; reason: string }
 
 const SEND: Decision = { action: 'send' }
@@ -77,6 +77,7 @@ export function decide(n: LoadedNotification, now: Date): Decision {
   if (!r || !r.active) return skip('recipient_gone')
   if (!r.allowEmail) return skip('disabled_by_recipient')
   if (!r.email) return skip('no_email')
+  if (isUndeliverableAddress(r.email)) return skip('undeliverable')
 
   const a = n.appointment
   if (!a || !stillValid(n, a, now)) return skip('stale')

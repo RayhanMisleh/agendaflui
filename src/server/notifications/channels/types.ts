@@ -39,6 +39,15 @@ export function isSafeRecipient(to: string): boolean {
   return typeof to === 'string' && to.length <= 254 && ENDERECO_SEGURO.test(to)
 }
 
+/**
+ * `true` se o domínio é `.example` (reservado, nunca recebe correio): os endereços fictícios da loja de demonstração.
+ * Nenhum e-mail sai para eles, nem aviso da agenda nem e-mail de acesso.
+ */
+export function isUndeliverableAddress(to: string): boolean {
+  const dominio = to.slice(to.lastIndexOf('@') + 1).toLowerCase().replace(/\.$/, '')
+  return dominio === 'example' || dominio.endsWith('.example')
+}
+
 /** Lança se `to` não for um único endereço seguro. */
 export function assertSafeRecipient(to: string): void {
   if (!isSafeRecipient(to)) throw new Error('Destinatário de e-mail inválido.')

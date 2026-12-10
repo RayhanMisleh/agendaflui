@@ -156,3 +156,14 @@ describe('canal de produção: Resend ou SMTP', () => {
     expect(emailChannelKind({ ...base, RESEND_API_KEY: CHAVE })).toBe('none')
   })
 })
+
+describe('isUndeliverableAddress', () => {
+  test('só o TLD reservado .example (endereços fictícios da loja de demonstração)', async () => {
+    const { isUndeliverableAddress } = await import('@/server/notifications/channels/types')
+    expect(isUndeliverableAddress('camila@vila-dos-bichos.example')).toBe(true)
+    expect(isUndeliverableAddress('A@B.EXAMPLE')).toBe(true)
+    expect(isUndeliverableAddress('pessoa@example.com')).toBe(false)
+    expect(isUndeliverableAddress('pessoa@exemplo.com.br')).toBe(false)
+    expect(isUndeliverableAddress('pessoa@meuexample.org')).toBe(false)
+  })
+})

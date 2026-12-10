@@ -1,6 +1,6 @@
 import 'server-only'
 import { getEmailChannel } from './channels'
-import { isSafeRecipient, maskEmail } from './channels/types'
+import { isSafeRecipient, isUndeliverableAddress, maskEmail } from './channels/types'
 import type { RenderedMail } from './render-account'
 
 /**
@@ -10,7 +10,7 @@ import type { RenderedMail } from './render-account'
  */
 export async function deliverAccessMail(kind: string, to: string, mail: RenderedMail): Promise<boolean> {
   const channel = getEmailChannel()
-  if (!channel || !isSafeRecipient(to)) {
+  if (!channel || !isSafeRecipient(to) || isUndeliverableAddress(to)) {
     console.warn(JSON.stringify({ level: 'warn', event: 'access_mail_skipped', kind, to: maskEmail(to) }))
     return false
   }

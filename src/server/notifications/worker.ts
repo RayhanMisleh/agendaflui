@@ -3,7 +3,7 @@ import type { Prisma } from '@/server/db/generated/client'
 import { addMinutes } from '@/server/time'
 import { claimDue, CLAIM_MINUTES, type Claimed } from './claim'
 import { getChannels, type Channels } from './channels'
-import { ChannelError, isSafeRecipient, type ChannelErrorCode } from './channels/types'
+import { ChannelError, isSafeRecipient, isUndeliverableAddress, type ChannelErrorCode } from './channels/types'
 import { loadNotification, type LoadedNotification } from './load'
 import { renderNotification } from './render'
 import { decide } from './rules'
@@ -65,6 +65,7 @@ async function deliver(n: LoadedNotification, channels: Channels): Promise<Outco
   const rendered = renderNotification(n)
   if (!channels.email) return { kind: 'failed', code: 'not_configured', retry: false }
   if (!recipient.email || !isSafeRecipient(recipient.email)) return { kind: 'failed', code: 'invalid_recipient', retry: false }
+  if (isUndeliverableAddress(recipient.email)) return { kind: 'skipped', reason: 'undeliverable' }
   try {
     await withTimeout(channels.email.send({ ...rendered.email, to: recipient.email, fromName: n.business.name }), SEND_TIMEOUT_MS)
     return { kind: 'sent' }

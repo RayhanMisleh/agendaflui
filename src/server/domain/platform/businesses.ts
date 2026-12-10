@@ -19,7 +19,7 @@ import { DomainError, isUniqueViolation, orNotFound, parse, z, zodFields } from 
 import { cancelSubscriptionForArchive } from '@/server/domain/platform/billing/subscriptions'
 import { exigirSemOutraLoja, marcarEnvio, outraLoja, violouUmaLoja } from '@/server/domain/platform/access-core'
 import { getEmailChannel } from '@/server/notifications/channels'
-import { isSafeRecipient, maskEmail } from '@/server/notifications/channels/types'
+import { isSafeRecipient, isUndeliverableAddress, maskEmail } from '@/server/notifications/channels/types'
 import { renderAccessGranted, renderOwnerInvite } from '@/server/notifications/render-invite'
 import { isReservedSlug } from '@/shared/reserved-slugs'
 import type { Modules } from '@/shared/modules'
@@ -391,7 +391,7 @@ type OwnerMail = { to: string; ownerName: string; businessName: string; token: s
 /** Envia o e-mail do dono depois do commit. Falha ou falta de canal não desfaz nada: o retorno diz se saiu. */
 async function enviarEmailDoDono(m: OwnerMail): Promise<boolean> {
   const channel = getEmailChannel()
-  if (!channel || !isSafeRecipient(m.to)) {
+  if (!channel || !isSafeRecipient(m.to) || isUndeliverableAddress(m.to)) {
     console.warn(JSON.stringify({ level: 'warn', event: 'owner_mail_skipped', to: maskEmail(m.to) }))
     return false
   }

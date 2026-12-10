@@ -23,6 +23,7 @@ const casos: Caso[] = [
   { nome: 'cliente arquivado ou anonimizado', n: loaded({ recipient: { active: false } }), esperado: skip('recipient_gone') },
   { nome: 'cliente desligou e-mail', n: loaded({ recipient: { allowEmail: false } }), esperado: skip('disabled_by_recipient') },
   { nome: 'cliente sem e-mail', n: loaded({ recipient: { email: null } }), esperado: skip('no_email') },
+  { nome: 'e-mail fictício (.example) da loja de demonstração nunca recebe', n: loaded({ recipient: { email: 'camila@vila-dos-bichos.example' } }), esperado: skip('undeliverable') },
   {
     nome: 'membro com vínculo inativo',
     n: loaded({ kind: 'STAFF_NEW_APPOINTMENT', recipient: { kind: 'member', active: false } }),
