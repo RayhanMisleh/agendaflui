@@ -1,6 +1,5 @@
 'use server'
 import { revalidatePath } from 'next/cache'
-import type { BillingMethod } from '@/server/db/generated/client'
 import {
   clearSandboxData,
   connectAsaas,
@@ -8,14 +7,11 @@ import {
   reactivateWebhook,
   replaceAsaasKey,
   saveBillingDefaults,
-  saveReminderSteps,
   testAsaasConnection,
 } from '@/server/domain/platform/billing/settings'
 import type { BillingSettingsView } from '@/server/domain/platform/billing/settings'
-import type { ReminderStepConfig } from '@/server/domain/platform/billing/reminders'
 import { erroDeCampo, feito, ler, renomear } from '@/app/_lib/campos'
 import type { Campos, EstadoCampos } from '@/app/_lib/campos'
-import { parseMoney } from '@/ui/money'
 import { adminAction } from '../../_lib/action'
 import type { PlatformAdminActor } from '../../_lib/action'
 
@@ -27,10 +23,6 @@ import type { PlatformAdminActor } from '../../_lib/action'
 
 const PAGINA = '/dev/sistema/asaas'
 const AMBIENTES = ['SANDBOX', 'PRODUCTION'] as const
-const METODOS: readonly BillingMethod[] = ['PIX', 'BOLETO', 'PIX_BOLETO']
-/** As 6 etapas da régua, na ordem do domínio. */
-const ETAPAS = ['BEFORE', 'DUE_TODAY', 'OVERDUE_1', 'OVERDUE_2', 'OVERDUE_3', 'PAID'] as const
-const ETAPAS_COM_DIAS: readonly string[] = ['BEFORE', 'OVERDUE_1', 'OVERDUE_2', 'OVERDUE_3']
 
 type Rodar<R> = (admin: PlatformAdminActor, v: Campos, chave: string) => Promise<R>
 
@@ -114,27 +106,17 @@ const numero = (texto: string | undefined): number => {
   return /^\d{1,9}$/.test(t) ? Number(t) : Number.NaN
 }
 
-const CAMPOS_PADROES = { defaultValueCents: 'value', defaultDueDay: 'dueDay', defaultMethod: 'method', fineBp: 'fine', interestMonthBp: 'interest', suspensionReviewDays: 'reviewDays', payableWindowDays: 'payableDays' }
+const CAMPOS_PADROES = { fineBp: 'fine', interestMonthBp: 'interest', payableWindowDays: 'payableDays' }
 
 export const salvarPadroes = porAsaas({
-  nomes: ['value', 'dueDay', 'method', 'fine', 'interest', 'reviewDays', 'payableDays', 'asaasNotifies'],
+  nomes: ['fine', 'interest', 'payableDays', 'asaasNotifies'],
   mapa: CAMPOS_PADROES,
   run: (admin, v) => {
-    const valor = (v.value ?? '').trim()
-    const cents = valor === '' ? null : parseMoney(valor)
-    if (valor !== '' && cents === null) throw erroDeCampo('value', 'Digite um valor em reais, por exemplo 89,90.')
-    const dia = (v.dueDay ?? '').trim()
-    const metodo = METODOS.find((m) => m === v.method) ?? null
-    if ((v.method ?? '') !== '' && metodo === null) throw erroDeCampo('method', 'Escolha a forma de pagamento.')
     return saveBillingDefaults(
       admin,
       {
-        defaultValueCents: cents,
-        defaultDueDay: dia === '' ? null : numero(dia),
-        defaultMethod: metodo,
         fineBp: percentualEmBp(v.fine ?? '', 'fine', 'Informe a multa em %, por exemplo 2 ou 1,5.'),
         interestMonthBp: percentualEmBp(v.interest ?? '', 'interest', 'Informe os juros em % ao mês, por exemplo 1.'),
-        suspensionReviewDays: numero(v.reviewDays),
         payableWindowDays: numero(v.payableDays),
         asaasNotifies: v.asaasNotifies === 'on',
       },
@@ -142,26 +124,5 @@ export const salvarPadroes = porAsaas({
       new Date(),
     )
   },
-  done: gravado('Padrões salvos.'),
-})
-
-const NOMES_REGUA = ETAPAS.flatMap((e) => [`days.${e}`, `text.${e}`])
-const CAIXAS_REGUA = ETAPAS.map((e) => `enabled.${e}`)
-/** O erro do domínio vem pela posição da etapa (`2.text`); o formulário usa o nome da etapa (`text.OVERDUE_1`). */
-const MAPA_REGUA: Record<string, string> = Object.fromEntries(ETAPAS.flatMap((e, i) => ['days', 'text', 'enabled', 'step'].map((c) => [`${i}.${c}`, `${c}.${e}`])))
-
-export const salvarRegua = porAsaas({
-  nomes: NOMES_REGUA,
-  caixas: CAIXAS_REGUA,
-  mapa: MAPA_REGUA,
-  run: (admin, v) => {
-    const etapas: ReminderStepConfig[] = ETAPAS.map((step) => ({
-      step,
-      enabled: v[`enabled.${step}`] === 'on',
-      days: ETAPAS_COM_DIAS.includes(step) ? numero(v[`days.${step}`]) : null,
-      text: v[`text.${step}`] ?? '',
-    }))
-    return saveReminderSteps(admin, etapas, versao(v), new Date())
-  },
-  done: gravado('Régua salva.'),
+  done: gravado('Configuração salva.'),
 })

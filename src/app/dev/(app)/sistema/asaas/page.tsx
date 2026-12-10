@@ -4,7 +4,7 @@ import { getBillingSettings } from '@/server/domain/platform/billing/settings'
 import { ShellPage } from '@/ui/shells'
 import { SistemaTabs } from '../SistemaTabs'
 import { AsaasForms } from './AsaasForms'
-import { conectarAsaas, desconectarAsaas, limparSandbox, reativarWebhook, salvarPadroes, salvarRegua, testarConexao, trocarChave } from './actions'
+import { conectarAsaas, desconectarAsaas, limparSandbox, reativarWebhook, salvarPadroes, testarConexao, trocarChave } from './actions'
 
 export const metadata: Metadata = { title: 'Asaas | Agenda Flui' }
 
@@ -24,7 +24,6 @@ export default async function AsaasPage() {
           desconectar: desconectarAsaas,
           limpar: limparSandbox,
           padroes: salvarPadroes,
-          regua: salvarRegua,
         }}
       />
     </ShellPage>

@@ -10,15 +10,13 @@ import { estadoInicial } from '../forms'
 import type { AcaoConta } from '../forms'
 import { FolhaForm, useAvisando } from './Folha'
 import { STATUS_DO_MES, pagoEmRotulo } from './rotulos'
-import { etapasDoMes, GerarMensagem } from './GerarMensagem'
-import type { ContextoMensagem } from './GerarMensagem'
 
 /** As ações por mês, já com o id da conta ligado no servidor pela página. */
-export type AcoesMes = { alterar: AcaoConta; receber: AcaoConta; desfazer: AcaoConta; estornar: AcaoConta; cancelar: AcaoConta; restaurar: AcaoConta; marcar: AcaoConta }
+export type AcoesMes = { alterar: AcaoConta; receber: AcaoConta; desfazer: AcaoConta; estornar: AcaoConta; cancelar: AcaoConta; restaurar: AcaoConta }
 
 const FUSO = 'America/Sao_Paulo'
 
-type Escolha = 'menu' | 'edit' | 'cash' | 'undoCash' | 'refund' | 'cancel' | 'restore' | 'message'
+type Escolha = 'menu' | 'edit' | 'cash' | 'undoCash' | 'refund' | 'cancel' | 'restore'
 
 const ROTULO_ACAO = {
   edit: 'Alterar vencimento ou valor',
@@ -58,7 +56,7 @@ function CamposAlterar({ mes, fields }: { mes: BusinessBillingPayment; fields: R
   )
 }
 
-function Receber({ mes, acao, ctx, aberto, onClose }: { mes: BusinessBillingPayment; acao: AcaoConta; ctx: ContextoMensagem; aberto: boolean; onClose: () => void }) {
+function Receber({ mes, acao, hoje, aberto, onClose }: { mes: BusinessBillingPayment; acao: AcaoConta; hoje: string; aberto: boolean; onClose: () => void }) {
   return (
     <FolhaForm
       open={aberto}
@@ -68,7 +66,7 @@ function Receber({ mes, acao, ctx, aberto, onClose }: { mes: BusinessBillingPaym
       hidden={{ paymentId: mes.paymentId, version: String(mes.version) }}
       rotulo="Registrar recebimento"
     >
-      {(state) => <CamposReceber mes={mes} hoje={ctx.today} fields={state.fields} />}
+      {(state) => <CamposReceber mes={mes} hoje={hoje} fields={state.fields} />}
     </FolhaForm>
   )
 }
@@ -112,8 +110,8 @@ function Confirmar({ tipo, mes, acoes, aberto, onClose }: { tipo: keyof typeof C
   )
 }
 
-/** Os meses da mensalidade; cada um abre o menu de ações que o domínio aceita agora (`actions`), mais "Gerar mensagem". */
-export function MesesTable({ payments, acoes, ctx }: { payments: BusinessBillingPayment[]; acoes: AcoesMes; ctx: ContextoMensagem }) {
+/** Os meses da cobrança; cada um abre o menu de ações que o domínio aceita agora (`actions`). */
+export function MesesTable({ payments, acoes, hoje }: { payments: BusinessBillingPayment[]; acoes: AcoesMes; hoje: string }) {
   const [id, setId] = useState<string | null>(null)
   const [escolha, setEscolha] = useState<Escolha>('menu')
   const mes = payments.find((p) => p.paymentId === id) ?? null
@@ -144,7 +142,7 @@ export function MesesTable({ payments, acoes, ctx }: { payments: BusinessBilling
       header: 'Ações',
       actions: true,
       cell: (p) =>
-        p.actions.length === 0 && etapasDoMes(p.status).length === 0 ? null : (
+        p.actions.length === 0 ? null : (
           <Button size="sm" variant="secondary" onClick={() => abrir(p)} aria-label={`Ações do mês de ${p.month}`}>
             Ações
           </Button>
@@ -156,7 +154,7 @@ export function MesesTable({ payments, acoes, ctx }: { payments: BusinessBilling
       <h2 id="meses-titulo" className="af-keycard__name">
         Meses
       </h2>
-      <DataList label="Meses da mensalidade" columns={colunas} rows={payments} rowKey={(p) => p.paymentId} empty={<EmptyHint>O Asaas ainda não gerou nenhum mês.</EmptyHint>} />
+      <DataList label="Meses da cobrança" columns={colunas} rows={payments} rowKey={(p) => p.paymentId} empty={<EmptyHint>O Asaas ainda não gerou nenhum mês.</EmptyHint>} />
       {mes === null ? null : (
         <>
           <Dialog open={escolha === 'menu'} onClose={fechar} title={`Mês de ${mes.month}`}>
@@ -166,22 +164,16 @@ export function MesesTable({ payments, acoes, ctx }: { payments: BusinessBilling
                   {ROTULO_ACAO[a]}
                 </Button>
               ))}
-              {etapasDoMes(mes.status).length > 0 ? (
-                <Button variant="secondary" onClick={() => setEscolha('message')}>
-                  Gerar mensagem
-                </Button>
-              ) : null}
               <Button variant="ghost" onClick={fechar}>
                 Fechar
               </Button>
             </div>
           </Dialog>
           <Alterar mes={mes} acao={acoes.alterar} aberto={escolha === 'edit'} onClose={fechar} />
-          <Receber mes={mes} acao={acoes.receber} ctx={ctx} aberto={escolha === 'cash'} onClose={fechar} />
+          <Receber mes={mes} acao={acoes.receber} hoje={hoje} aberto={escolha === 'cash'} onClose={fechar} />
           {(['undoCash', 'refund', 'cancel', 'restore'] as const).map((t) => (
             <Confirmar key={t} tipo={t} mes={mes} acoes={acoes} aberto={escolha === t} onClose={fechar} />
           ))}
-          <GerarMensagem open={escolha === 'message'} onClose={fechar} mes={mes} ctx={ctx} marcar={acoes.marcar} />
         </>
       )}
     </Card>

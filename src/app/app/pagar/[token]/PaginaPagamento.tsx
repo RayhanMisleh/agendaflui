@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react'
-import { CircleAlert, CircleCheck, FileText, QrCode } from 'lucide-react'
+import { CircleAlert, CircleCheck, CreditCard, FileText, QrCode } from 'lucide-react'
 import type { PublicPage, PublicPayment } from '@/server/domain/platform/billing/public-page'
 import { Button, Card, CopyButton } from '@/ui/components'
 import { jaPaguei, recarregar, revelouPagamento, verMes, type Resposta } from './actions'
@@ -113,6 +113,24 @@ function Metodos({ token, p, onRetry, retrying }: { token: string; p: PublicPaym
               Pagar com boleto
             </Button>
           )}
+        </section>
+      ) : null}
+      {p.hasCard && p.cardUrl !== null ? (
+        <section aria-label="Cartão" className="af-pagar__method">
+          <a
+            href={p.cardUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`af-button af-button--${p.hasPix || p.hasBoleto ? 'secondary' : 'primary'} af-button--lg`}
+            onClick={registrar}
+          >
+            <span className="af-button__label">
+              <span className="af-button__icon" aria-hidden="true">
+                <CreditCard size={18} />
+              </span>
+              Pagar com cartão
+            </span>
+          </a>
         </section>
       ) : null}
     </div>
@@ -227,7 +245,7 @@ export function PaginaPagamento({ token, inicial }: Props) {
     <div className="af-pagar__stack">
       <Card>
         <p className="af-pagar__hello">{saudacao}</p>
-        <h1 className="af-pagar__title">Mensalidade de {main.month}</h1>
+        <h1 className="af-pagar__title">{main.yearly ? 'Anuidade' : 'Mensalidade'} de {main.month}</h1>
         <p className="af-pagar__store">{page.businessName}</p>
         <p className="af-pagar__value" data-testid="valor">
           {brl(main.valueCents)}

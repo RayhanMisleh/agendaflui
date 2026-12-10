@@ -1,18 +1,17 @@
 import { NavTabs } from '@/ui/components'
 
-export type AbaCobranca = 'hoje' | 'mensalidades' | 'suspensao'
+export type AbaCobranca = 'mensalidades' | 'planos'
 
-export const ABAS_COBRANCA: readonly AbaCobranca[] = ['hoje', 'mensalidades', 'suspensao']
+export const ABAS_COBRANCA: readonly AbaCobranca[] = ['mensalidades', 'planos']
 
-/** As três abas da página, cada uma com a sua rota (`?aba=`); "Para cobrar hoje" é a padrão. Os números são as linhas de cada fila. */
-export function CobrancaTabs({ aba, hoje, suspensao }: { aba: AbaCobranca; hoje: number; suspensao: number }) {
+/** As duas abas da página, cada uma com a sua rota (`?aba=`); "Mensalidades" é a padrão. */
+export function CobrancaTabs({ aba }: { aba: AbaCobranca }) {
   return (
     <NavTabs
       label="Cobrança"
       items={[
-        { id: 'hoje', label: `Para cobrar hoje (${hoje})`, href: '/cobranca', active: aba === 'hoje' },
-        { id: 'mensalidades', label: 'Mensalidades', href: '/cobranca?aba=mensalidades', active: aba === 'mensalidades' },
-        { id: 'suspensao', label: `Avaliar suspensão (${suspensao})`, href: '/cobranca?aba=suspensao', active: aba === 'suspensao' },
+        { id: 'mensalidades', label: 'Mensalidades', href: '/cobranca', active: aba === 'mensalidades' },
+        { id: 'planos', label: 'Planos', href: '/cobranca?aba=planos', active: aba === 'planos' },
       ]}
     />
   )

@@ -7,6 +7,7 @@ import {
   Button,
   Checkbox,
   ColorField,
+  ChoiceCard,
   CopyButton,
   Field,
   FoldablePreview,
@@ -26,6 +27,8 @@ import { previewTheme } from '@/shared/theme/preview'
 import { THEME_WARNING_TEXT } from '@/shared/theme/derive'
 import { ACCENT_FIELD_LABEL, PRIMARY_FIELD_LABEL, SIDEBAR_FIELD_LABEL } from '@/shared/theme/labels'
 import type { FormState } from '@/app/_lib/form-state'
+import type { PlanView } from '@/server/domain/platform/billing/plans'
+import { resumoDoPlano } from '../../_lib/planos'
 import type { LimitesDeRegras } from '../[id]/FormsConta'
 import { criarConta } from './actions'
 import { STEPS, firstStepWithError, pickValues, slugify, stepsWithError } from './fields'
@@ -49,6 +52,7 @@ const ROTULOS: Record<string, string> = {
   maxAdvanceDays: 'Alcance da agenda',
   customerChangeWindowMin: 'Prazo para o cliente mudar',
   bufferMin: 'Intervalo entre atendimentos',
+  planId: 'Plano',
   ownerName: 'Nome do dono',
   ownerEmail: 'E-mail do dono',
 }
@@ -60,13 +64,13 @@ type Estado = FormState<WizardData>
  * envia tudo de uma vez; com JavaScript mostra uma etapa por vez, com o trilho no alto e a prévia da marca ao lado.
  * Os campos são controlados (o estado sobrevive a erro de validação) e a conta só é criada no envio final.
  */
-export function Wizard({ initial, grades, limites }: { initial: Estado } & LimitesDeRegras) {
+export function Wizard({ initial, grades, limites, planos }: { initial: Estado; planos: PlanView[] } & LimitesDeRegras) {
   // "Criar outra conta" troca a chave e o assistente recomeça do zero (estado, ação e campos).
   const [rodada, setRodada] = useState(0)
-  return <AssistenteDeConta key={rodada} initial={initial} grades={grades} limites={limites} onAgain={() => setRodada((r) => r + 1)} />
+  return <AssistenteDeConta key={rodada} initial={initial} grades={grades} limites={limites} planos={planos} onAgain={() => setRodada((r) => r + 1)} />
 }
 
-function AssistenteDeConta({ initial, grades, limites, onAgain }: { initial: Estado; onAgain: () => void } & LimitesDeRegras) {
+function AssistenteDeConta({ initial, grades, limites, planos, onAgain }: { initial: Estado; planos: PlanView[]; onAgain: () => void } & LimitesDeRegras) {
   const [state, formAction, pending] = useActionState(criarConta, initial)
   const hidratado = useHydrated()
   const [v, setV] = useState<WizardValues>(() => pickValues(initial.values))
@@ -271,7 +275,21 @@ function AssistenteDeConta({ initial, grades, limites, onAgain }: { initial: Est
             <Checkbox name="autoConfirm" label="Confirmar os agendamentos sozinho" checked={v.autoConfirm} onChange={(e) => set('autoConfirm', e.target.checked)} />
           </Etapa>
 
-          <Etapa i={5} step={step} hidratado={hidratado} tituloRef={tituloRef} titulo="Dono da conta" ajuda="Quem manda na conta. Se o e-mail já tem cadastro, a pessoa é vinculada sem trocar a senha e recebe um aviso de acesso novo. Senão, recebe o convite para definir a senha.">
+          <Etapa i={5} step={step} hidratado={hidratado} tituloRef={tituloRef} titulo="Plano de cobrança" ajuda="O plano diz quanto a conta paga e como. Dá para escolher depois, na aba Cobrança da conta.">
+            <div className="af-cl-choices" role="radiogroup" aria-label="Plano de cobrança">
+              {planos.map((p) => (
+                <ChoiceCard key={p.id} type="radio" name="planId" value={p.id} checked={v.planId === p.id} onChange={(valor) => set('planId', valor)} title={p.name} detail={resumoDoPlano(p)} />
+              ))}
+              <ChoiceCard type="radio" name="planId" value="" checked={v.planId === ''} onChange={() => set('planId', '')} title="Definir depois" detail="A conta começa sem plano." />
+            </div>
+            {erro('planId') ? (
+              <p role="alert" className="af-field__error">
+                {erro('planId')}
+              </p>
+            ) : null}
+          </Etapa>
+
+          <Etapa i={6} step={step} hidratado={hidratado} tituloRef={tituloRef} titulo="Dono da conta" ajuda="Quem manda na conta. Se o e-mail já tem cadastro, a pessoa é vinculada sem trocar a senha e recebe um aviso de acesso novo. Senão, recebe o convite para definir a senha.">
             <div className="af-wizard__grid">
               <Field label="Nome do dono" error={erro('ownerName')}>
                 <Input name="ownerName" value={v.ownerName} onChange={texto('ownerName')} autoComplete="off" />
@@ -289,6 +307,8 @@ function AssistenteDeConta({ initial, grades, limites, onAgain }: { initial: Est
               <dd>{v.ownerEmail || 'Sem e-mail ainda'}</dd>
               <dt>Nicho</dt>
               <dd>Pet shop · Gatos: {v.servesCats ? 'sim' : 'não'}</dd>
+              <dt>Plano</dt>
+              <dd>{planos.find((p) => p.id === v.planId)?.name ?? 'Definir depois'}</dd>
               <dt>Módulos</dt>
               <dd>{[v.loyalty && 'Fidelidade', v.banners && 'Banners', v.store && 'Loja'].filter(Boolean).join(', ') || 'Só a agenda'}</dd>
             </dl>

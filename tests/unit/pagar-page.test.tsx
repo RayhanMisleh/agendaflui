@@ -18,6 +18,7 @@ const TOKEN = 'a'.repeat(32)
 function mes(o: Partial<PublicPayment> = {}): PublicPayment {
   return {
     paymentId: 'p1',
+    yearly: false,
     month: 'dez/2026',
     valueCents: 9900,
     dueDate: '2026-12-10',
@@ -25,6 +26,8 @@ function mes(o: Partial<PublicPayment> = {}): PublicPayment {
     fineInterestText: '',
     hasPix: true,
     hasBoleto: false,
+    hasCard: false,
+    cardUrl: null,
     pixPayload: '00020126pix-copia-e-cola',
     pixQrSvg: '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
     identificationField: null,

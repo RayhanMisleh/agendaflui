@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { ToastProvider } from '@/ui/components'
-import { AtivarMensalidade } from '@/app/dev/(app)/contas/[id]/cobranca/AtivarMensalidade'
-import type { DadosAtivacao } from '@/app/dev/(app)/contas/[id]/cobranca/AtivarMensalidade'
-import type { ContextoMensagem } from '@/app/dev/(app)/contas/[id]/cobranca/GerarMensagem'
+import { GerarLink } from '@/app/dev/(app)/contas/[id]/cobranca/GerarLink'
+import type { DadosLink } from '@/app/dev/(app)/contas/[id]/cobranca/GerarLink'
 import { MensalidadeAtiva } from '@/app/dev/(app)/contas/[id]/cobranca/MensalidadeAtiva'
 import type { AcoesMensalidade } from '@/app/dev/(app)/contas/[id]/cobranca/MensalidadeAtiva'
 import { MesesTable } from '@/app/dev/(app)/contas/[id]/cobranca/MesesTable'
@@ -12,22 +11,12 @@ import { StatusMenu } from '@/app/dev/(app)/contas/[id]/StatusMenu'
 import { MSG_CONFLITO } from '@/app/dev/(app)/contas/[id]/forms'
 import type { AcaoConta } from '@/app/dev/(app)/contas/[id]/forms'
 import type { BusinessBilling, BusinessBillingPayment } from '@/server/domain/platform/billing/queries'
-import { DEFAULT_REMINDER_STEPS } from '@/server/domain/platform/billing/reminders'
+import type { PlanView } from '@/server/domain/platform/billing/plans'
 
 const acao = (async (prev) => prev) as AcaoConta
-const acoesMes: AcoesMes = { alterar: acao, receber: acao, desfazer: acao, estornar: acao, cancelar: acao, restaurar: acao, marcar: acao }
-const acoesMensalidade: AcoesMensalidade = { alterarValor: acao, cancelar: acao, pausar: acao, marcar: acao }
-
-const ctx: ContextoMensagem = {
-  storeName: 'Pet Feliz',
-  greetingName: 'Maria',
-  phone: '5511987654321',
-  link: 'https://app.exemplo.test/pagar/abc',
-  today: '2026-12-07',
-  steps: DEFAULT_REMINDER_STEPS,
-  fineBp: 200,
-  interestMonthBp: 100,
-}
+const acoesMes: AcoesMes = { alterar: acao, receber: acao, desfazer: acao, estornar: acao, cancelar: acao, restaurar: acao }
+const acoesMensalidade: AcoesMensalidade = { alterarValor: acao, cancelar: acao }
+const HOJE = '2026-12-07'
 
 function mes(o: Partial<BusinessBillingPayment> = {}): BusinessBillingPayment {
   return {
@@ -40,7 +29,6 @@ function mes(o: Partial<BusinessBillingPayment> = {}): BusinessBillingPayment {
     dueDate: '2026-12-10',
     status: 'PENDING',
     paidAt: null,
-    lastReminder: null,
     method: 'PIX',
     netValueCents: null,
     actions: ['edit', 'cash', 'cancel'],
@@ -53,45 +41,52 @@ function mes(o: Partial<BusinessBillingPayment> = {}): BusinessBillingPayment {
 function dados(o: Partial<BusinessBilling> = {}): BusinessBilling {
   return {
     settingsConnected: true,
-    subscription: { id: 's1', status: 'ACTIVE', valueCents: 9900, dueDay: 10, method: 'PIX', fineBp: 200, interestMonthBp: 100, remindersPaused: false, version: 1 },
+    subscription: { id: 's1', status: 'ACTIVE', valueCents: 9900, dueDay: 10, method: 'PIX', fineBp: 200, interestMonthBp: 100, cycle: 'MONTHLY', planName: 'Mensal', commitmentMonths: 0, commitmentUntil: null, commitmentActive: false, nextDueDate: '2026-12-10', version: 1 },
     publicUrl: 'https://app.exemplo.test/pagar/abc',
     situation: { kind: 'due_soon', days: 3 },
     payments: [mes()],
-    upcomingReminders: [{ step: 'DUE_TODAY', date: '2026-12-10' }],
     timeline: [{ at: new Date('2026-12-07T15:00:00Z'), label: 'Mensalidade ativada por Admin' }],
     paidWhileSuspended: false,
     alertCancelFailed: false,
     owner: { name: 'Maria Souza', email: 'maria@exemplo.test', phone: '5511987654321' },
     document: '12345678909',
     businessVersion: 3,
-    defaults: { valueCents: 14990, dueDay: 10, method: 'PIX_BOLETO' },
+    attachedPlanId: 'pl1',
     ...o,
   }
 }
 
-const ativacao: DadosAtivacao = { businessVersion: 3, document: null, owner: { name: 'Maria Souza', email: 'maria@exemplo.test', phone: null }, defaults: { valueCents: 14990, dueDay: 10, method: 'PIX_BOLETO' }, suggestedDueDate: '2026-12-10' }
+const plano = (o: Partial<PlanView> = {}): PlanView => ({ id: 'pl1', name: 'Mensal', description: null, valueCents: 11900, cycle: 'MONTHLY', method: 'PIX_CARD', commitmentMonths: 0, active: true, displayOrder: 1, version: 1, accounts: 0, ...o })
+const ligacao: DadosLink = { businessVersion: 3, document: null, owner: { name: 'Maria Souza', email: 'maria@exemplo.test', phone: null }, plans: [plano(), plano({ id: 'pl2', name: 'Anual à vista', valueCents: 89000, cycle: 'YEARLY', commitmentMonths: 12 })], attachedPlanId: 'pl1', suggestedDueDate: '2026-12-10' }
 
 const comToast = (ui: React.ReactElement) => render(<ToastProvider>{ui}</ToastProvider>)
 
-describe('sem mensalidade', () => {
-  test('mostra o formulário com o valor e a forma padrão e pede o documento que falta', () => {
-    const { container } = comToast(<AtivarMensalidade dados={ativacao} acao={acao} />)
-    expect((container.querySelector('input[name="value"]') as HTMLInputElement).value).toBe('149,90')
-    expect((container.querySelector('select[name="method"]') as HTMLSelectElement).value).toBe('PIX_BOLETO')
+describe('sem cobrança', () => {
+  test('sem plano anexado só oferece escolher o plano', () => {
+    const { container } = comToast(<GerarLink dados={{ ...ligacao, attachedPlanId: null }} anexar={acao} ativar={acao} />)
+    expect(screen.getByRole('radio', { name: /Definir depois/ })).toBeInTheDocument()
+    expect(screen.getByText(/Salve um plano para gerar o link/)).toBeInTheDocument()
+    expect(container.querySelector('input[name="dueDate"]')).toBeNull()
+  })
+
+  test('com plano mostra os cartões, o valor do plano e pede o documento que falta', () => {
+    const { container } = comToast(<GerarLink dados={ligacao} anexar={acao} ativar={acao} />)
+    expect(screen.getByRole('radio', { name: /Anual à vista/ })).toBeInTheDocument()
+    expect((container.querySelector('input[name="value"]') as HTMLInputElement).value).toBe('119,00')
     expect((container.querySelector('input[name="dueDate"]') as HTMLInputElement).value).toBe('2026-12-10')
     expect(container.querySelector('input[name="document"]')).not.toBeNull()
-    expect((container.querySelector('input[name="version"]') as HTMLInputElement).value).toBe('3')
-    expect(screen.getByRole('button', { name: 'Ativar mensalidade' })).toBeInTheDocument()
+    expect((container.querySelector('input[name="planId"][type="hidden"]') as HTMLInputElement).value).toBe('pl1')
+    expect(screen.getByRole('button', { name: 'Gerar link de cobrança' })).toBeInTheDocument()
   })
 
   test('com documento na conta mostra o documento e não pede de novo', () => {
-    const { container } = comToast(<AtivarMensalidade dados={{ ...ativacao, document: '12345678909' }} acao={acao} />)
+    const { container } = comToast(<GerarLink dados={{ ...ligacao, document: '12345678909' }} anexar={acao} ativar={acao} />)
     expect(container.querySelector('input[name="document"]')).toBeNull()
     expect(screen.getByText(/123\.456\.789-09/)).toBeInTheDocument()
   })
 
   test('vencimento em fim de semana mostra o aviso de dia útil antes de confirmar', () => {
-    const { container } = comToast(<AtivarMensalidade dados={ativacao} acao={acao} />)
+    const { container } = comToast(<GerarLink dados={ligacao} anexar={acao} ativar={acao} />)
     expect(screen.queryByText(/Vencimento ajustado/)).toBeNull()
     fireEvent.change(container.querySelector('input[name="dueDate"]') as HTMLInputElement, { target: { value: '2026-12-12' } })
     expect(screen.getByText('Vencimento ajustado para segunda, 14/12/2026 (dia útil).')).toBeInTheDocument()
@@ -99,65 +94,67 @@ describe('sem mensalidade', () => {
 
   test('o que foi digitado continua no campo depois de um erro', async () => {
     const falha = (async (prev) => ({ ...prev, ok: false, message: 'Informe um CPF ou CNPJ válido.', fields: { document: 'Informe um CPF ou CNPJ válido.' } })) as AcaoConta
-    const { container } = comToast(<AtivarMensalidade dados={ativacao} acao={falha} />)
+    const { container } = comToast(<GerarLink dados={ligacao} anexar={acao} ativar={falha} />)
     fireEvent.change(container.querySelector('input[name="document"]') as HTMLInputElement, { target: { value: '12345678909' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Ativar mensalidade' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Gerar link de cobrança' }))
     await waitFor(() => expect(screen.getAllByText('Informe um CPF ou CNPJ válido.').length).toBeGreaterThan(0))
     expect((container.querySelector('input[name="document"]') as HTMLInputElement).value).toBe('123.456.789-09')
-    expect((container.querySelector('input[name="value"]') as HTMLInputElement).value).toBe('149,90')
+    expect((container.querySelector('input[name="value"]') as HTMLInputElement).value).toBe('119,00')
   })
 })
 
-describe('com mensalidade', () => {
-  test('mostra valor, dia, situação, Copiar link e a tabela', () => {
+describe('com cobrança', () => {
+  test('mostra plano, valor, forma, situação, Copiar link e a tabela', () => {
     comToast(
       <>
-        <MensalidadeAtiva dados={dados()} ctx={ctx} acoes={acoesMensalidade} />
-        <MesesTable payments={dados().payments} acoes={acoesMes} ctx={ctx} />
+        <MensalidadeAtiva dados={dados()} acoes={acoesMensalidade} />
+        <MesesTable payments={dados().payments} acoes={acoesMes} hoje={HOJE} />
       </>,
     )
-    expect(screen.getByText('R$ 99,00', { selector: 'dd' })).toBeInTheDocument()
-    expect(screen.getByText('Todo dia 10')).toBeInTheDocument()
+    expect(screen.getByText('Mensal', { selector: 'dd' })).toBeInTheDocument()
+    expect(screen.getByText('R$ 99,00 /mês', { selector: 'dd' })).toBeInTheDocument()
     expect(screen.getByText('Vence em 3 dias')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Copiar link' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Abrir página' })).toHaveAttribute('href', 'https://app.exemplo.test/pagar/abc')
-    expect(screen.getByRole('button', { name: 'Gerar mensagem' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Pausar avisos' })).toBeInTheDocument()
-    expect(screen.getByRole('table', { name: 'Meses da mensalidade' })).toBeInTheDocument()
-    expect(screen.getByText('10/12/2026: No dia do vencimento')).toBeInTheDocument()
+    expect(screen.getByRole('table', { name: 'Meses da cobrança' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /avisos|mensagem/i })).toBeNull()
+  })
+
+  test('cobrança antiga, sem plano, aparece como tal e anual mostra "por ano"', () => {
+    const { unmount } = comToast(<MensalidadeAtiva dados={dados({ subscription: { ...dados().subscription!, planName: null } })} acoes={acoesMensalidade} />)
+    expect(screen.getByText('Sem plano (cobrança antiga)')).toBeInTheDocument()
+    unmount()
+    comToast(<MensalidadeAtiva dados={dados({ subscription: { ...dados().subscription!, cycle: 'YEARLY' } })} acoes={acoesMensalidade} />)
+    expect(screen.getByText('R$ 99,00 por ano', { selector: 'dd' })).toBeInTheDocument()
+  })
+
+  test('fidelidade em vigor aparece e o cancelamento avisa dela', () => {
+    comToast(<MensalidadeAtiva dados={dados({ subscription: { ...dados().subscription!, commitmentMonths: 12, commitmentUntil: '2027-12-10', commitmentActive: true } })} acoes={acoesMensalidade} />)
+    expect(screen.getByText('Até 10/12/2027')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar cobrança' }))
+    expect(screen.getByText(/fidelidade até 10\/12\/2027/)).toBeInTheDocument()
   })
 
   test('situações em palavras: em dia e vencida há X dias', () => {
-    const { unmount } = comToast(<MensalidadeAtiva dados={dados({ situation: { kind: 'overdue', days: 5 } })} ctx={ctx} acoes={acoesMensalidade} />)
+    const { unmount } = comToast(<MensalidadeAtiva dados={dados({ situation: { kind: 'overdue', days: 5 } })} acoes={acoesMensalidade} />)
     expect(screen.getByText('Vencida há 5 dias')).toBeInTheDocument()
     unmount()
-    comToast(<MensalidadeAtiva dados={dados({ situation: { kind: 'ok', days: null } })} ctx={ctx} acoes={acoesMensalidade} />)
+    comToast(<MensalidadeAtiva dados={dados({ situation: { kind: 'ok', days: null } })} acoes={acoesMensalidade} />)
     expect(screen.getByText('Em dia')).toBeInTheDocument()
   })
 
-  test('CANCEL_FAILED mostra o alerta e esconde as ações da mensalidade', () => {
-    comToast(
-      <MensalidadeAtiva
-        dados={dados({ alertCancelFailed: true, subscription: { id: 's1', status: 'CANCEL_FAILED', valueCents: 9900, dueDay: 10, method: 'PIX', fineBp: 200, interestMonthBp: 100, remindersPaused: false, version: 2 } })}
-        ctx={ctx}
-        acoes={acoesMensalidade}
-      />,
-    )
+  test('CANCEL_FAILED mostra o alerta e esconde as ações da cobrança', () => {
+    comToast(<MensalidadeAtiva dados={dados({ alertCancelFailed: true, subscription: { ...dados().subscription!, status: 'CANCEL_FAILED' } })} acoes={acoesMensalidade} />)
     expect(screen.getByRole('alert')).toHaveTextContent(/não confirmou o cancelamento/)
-    expect(screen.queryByRole('button', { name: 'Cancelar mensalidade' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Cancelar cobrança' })).toBeNull()
   })
 
-  test('pausar com conflito de versão mostra a mensagem em vez de engolir o erro', async () => {
+  test('cancelar com conflito de versão mostra a mensagem em vez de engolir o erro', async () => {
     const conflito = (async (prev) => ({ ...prev, ok: false, message: MSG_CONFLITO })) as AcaoConta
-    comToast(<MensalidadeAtiva dados={dados()} ctx={ctx} acoes={{ ...acoesMensalidade, pausar: conflito }} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Pausar avisos' }))
+    comToast(<MensalidadeAtiva dados={dados()} acoes={{ ...acoesMensalidade, cancelar: conflito }} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar cobrança' }))
+    fireEvent.click(screen.getAllByRole('button', { name: 'Cancelar cobrança' }).at(-1) as HTMLElement)
     await waitFor(() => expect(screen.getByText(MSG_CONFLITO)).toBeInTheDocument())
-  })
-
-  test('avisos pausados oferecem "Retomar avisos"', () => {
-    comToast(<MensalidadeAtiva dados={dados({ subscription: { id: 's1', status: 'ACTIVE', valueCents: 9900, dueDay: 10, method: 'PIX', fineBp: 200, interestMonthBp: 100, remindersPaused: true, version: 2 } })} ctx={ctx} acoes={acoesMensalidade} />)
-    expect(screen.getByRole('button', { name: 'Retomar avisos' })).toBeInTheDocument()
-    expect(screen.getByText('Avisos pausados')).toBeInTheDocument()
   })
 })
 
@@ -165,7 +162,7 @@ describe('menu do mês', () => {
   const abrirMenu = () => fireEvent.click(screen.getByRole('button', { name: 'Ações do mês de dez/2026' }))
 
   test('dinheiro recebido oferece Desfazer e não Estornar', () => {
-    comToast(<MesesTable payments={[mes({ status: 'RECEIVED_IN_CASH', actions: ['undoCash'], paidAt: new Date('2026-12-07T15:00:00Z') })]} acoes={acoesMes} ctx={ctx} />)
+    comToast(<MesesTable payments={[mes({ status: 'RECEIVED_IN_CASH', actions: ['undoCash'], paidAt: new Date('2026-12-07T15:00:00Z') })]} acoes={acoesMes} hoje={HOJE} />)
     abrirMenu()
     expect(screen.getByRole('button', { name: 'Desfazer recebimento em dinheiro' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Estornar' })).toBeNull()
@@ -173,27 +170,26 @@ describe('menu do mês', () => {
   })
 
   test('mês pago pelo Asaas oferece Estornar; só as ações que o domínio aceita aparecem', () => {
-    comToast(<MesesTable payments={[mes({ status: 'RECEIVED', actions: ['refund'], paidAt: new Date('2026-12-07T15:00:00Z') })]} acoes={acoesMes} ctx={ctx} />)
+    comToast(<MesesTable payments={[mes({ status: 'RECEIVED', actions: ['refund'], paidAt: new Date('2026-12-07T15:00:00Z') })]} acoes={acoesMes} hoje={HOJE} />)
     abrirMenu()
     expect(screen.getByRole('button', { name: 'Estornar' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Receber em dinheiro' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Cancelar mês' })).toBeNull()
   })
 
-  test('mês cancelado oferece Restaurar e nada de mensagem', () => {
-    comToast(<MesesTable payments={[mes({ status: 'CANCELED', actions: ['restore'] })]} acoes={acoesMes} ctx={ctx} />)
+  test('mês cancelado oferece Restaurar ', () => {
+    comToast(<MesesTable payments={[mes({ status: 'CANCELED', actions: ['restore'] })]} acoes={acoesMes} hoje={HOJE} />)
     abrirMenu()
     expect(screen.getByRole('button', { name: 'Restaurar mês' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Gerar mensagem' })).toBeNull()
   })
 
   test('mês sem ação nenhuma não mostra o botão de ações', () => {
-    comToast(<MesesTable payments={[mes({ status: 'CHARGEBACK', actions: [] })]} acoes={acoesMes} ctx={ctx} />)
+    comToast(<MesesTable payments={[mes({ status: 'CHARGEBACK', actions: [] })]} acoes={acoesMes} hoje={HOJE} />)
     expect(screen.queryByRole('button', { name: /Ações do mês/ })).toBeNull()
   })
 
   test('estornar pede confirmação e leva o mês e a versão escondidos', () => {
-    comToast(<MesesTable payments={[mes({ status: 'RECEIVED', actions: ['refund'], version: 7 })]} acoes={acoesMes} ctx={ctx} />)
+    comToast(<MesesTable payments={[mes({ status: 'RECEIVED', actions: ['refund'], version: 7 })]} acoes={acoesMes} hoje={HOJE} />)
     abrirMenu()
     fireEvent.click(screen.getByRole('button', { name: 'Estornar' }))
     expect(screen.getByText(/Estornar o pagamento: dez\/2026/)).toBeInTheDocument()
@@ -202,79 +198,11 @@ describe('menu do mês', () => {
   })
 
   test('alterar o mês começa com o vencimento e o valor atuais', () => {
-    comToast(<MesesTable payments={[mes()]} acoes={acoesMes} ctx={ctx} />)
+    comToast(<MesesTable payments={[mes()]} acoes={acoesMes} hoje={HOJE} />)
     abrirMenu()
     fireEvent.click(screen.getByRole('button', { name: 'Alterar vencimento ou valor' }))
     expect((document.querySelector('input[name="dueDate"]') as HTMLInputElement).value).toBe('2026-12-10')
     expect((document.querySelector('input[name="value"]') as HTMLInputElement).value).toBe('99,00')
-  })
-})
-
-describe('gerar mensagem', () => {
-  function abrirMensagem(p = mes(), c = ctx) {
-    comToast(<MesesTable payments={[p]} acoes={acoesMes} ctx={c} />)
-    abrirMenu()
-    fireEvent.click(screen.getByRole('button', { name: 'Gerar mensagem' }))
-  }
-  const abrirMenu = () => fireEvent.click(screen.getByRole('button', { name: 'Ações do mês de dez/2026' }))
-
-  test('mês em aberto oferece as etapas de tempo; o texto vem preenchido e o WhatsApp abre em nova aba com o telefone já normalizado', () => {
-    abrirMensagem()
-    const opcoes = Array.from(document.querySelectorAll('select option')).map((o) => o.textContent)
-    expect(opcoes).toContain('Lembrete antes do vencimento')
-    expect(opcoes).toContain('Último aviso de atraso')
-    expect(opcoes).not.toContain('Pagamento recebido')
-    expect(screen.getByText(/mensalidade da Pet Feliz \(dez\/2026\), de R\$ 99,00, vence em 10\/12\/2026/)).toBeInTheDocument()
-    const link = screen.getByRole('link', { name: 'WhatsApp' })
-    expect(link.getAttribute('href')).toMatch(/^https:\/\/wa\.me\/5511987654321\?text=/)
-    expect(link).toHaveAttribute('target', '_blank')
-    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
-    expect(screen.getByRole('button', { name: 'Copiar mensagem' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Marcar como enviado' })).toBeInTheDocument()
-  })
-
-  test('mês pago só oferece o agradecimento', () => {
-    abrirMensagem(mes({ status: 'RECEIVED', actions: ['refund'] }))
-    expect(Array.from(document.querySelectorAll('select option')).map((o) => o.textContent)).toEqual(['Pagamento recebido'])
-    expect(screen.getByText(/Recebemos o pagamento de R\$ 99,00/)).toBeInTheDocument()
-  })
-
-  test('sem telefone: mostra o motivo, desabilita o WhatsApp e mantém o Copiar', () => {
-    abrirMensagem(mes(), { ...ctx, phone: null })
-    expect(screen.getByText(/Esta conta não tem telefone cadastrado/)).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'WhatsApp' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'WhatsApp' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Copiar mensagem' })).toBeInTheDocument()
-  })
-
-  test('sem link de pagamento: mostra o motivo e o texto traz o aviso de link indisponível', () => {
-    abrirMensagem(mes(), { ...ctx, link: null })
-    expect(screen.getByText(/ainda não tem link de pagamento/)).toBeInTheDocument()
-    expect(screen.getAllByText(/\(link indisponível\)/).length).toBeGreaterThan(0)
-  })
-
-  test('mês vencido sugere a etapa de atraso pelos dias e preenche {dias_atraso}', () => {
-    abrirMensagem(mes({ dueDate: '2026-12-01', status: 'OVERDUE' }))
-    expect((document.querySelector('select') as HTMLSelectElement).value).toBe('OVERDUE_2')
-    expect(screen.getByText(/em atraso há 6 dias/)).toBeInTheDocument()
-  })
-
-  test('marcar como enviado manda o mês e a etapa, e fecha ao dar certo', async () => {
-    const enviados: FormData[] = []
-    const marcar: AcaoConta = async (prev, fd) => {
-      enviados.push(fd)
-      return { ...prev, ok: true, message: 'Aviso marcado como enviado.' }
-    }
-    comToast(<MesesTable payments={[mes()]} acoes={{ ...acoesMes, marcar }} ctx={ctx} />)
-    abrirMenu()
-    fireEvent.click(screen.getByRole('button', { name: 'Gerar mensagem' }))
-    fireEvent.change(document.querySelector('select') as HTMLSelectElement, { target: { value: 'OVERDUE_1' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Marcar como enviado' }))
-    await waitFor(() => expect(enviados).toHaveLength(1))
-    const fd = enviados[0]
-    expect(fd?.get('paymentId')).toBe('p1')
-    expect(fd?.get('step')).toBe('OVERDUE_1')
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Marcar como enviado' })).toBeNull())
   })
 })
 

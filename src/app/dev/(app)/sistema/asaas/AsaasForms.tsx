@@ -2,10 +2,8 @@
 import { useActionState, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { BillingSettingsView } from '@/server/domain/platform/billing/settings'
-import { fineInterestText, MESSAGE_VARIABLES, renderMessage, validateTemplate } from '@/server/domain/platform/billing/messages'
-import { Button, Card, ConfirmDialog, CopyButton, Field, FormErrors, Input, MoneyField, Select, StatusDot, Switch, Textarea } from '@/ui/components'
+import { Button, Card, ConfirmDialog, CopyButton, Field, FormErrors, Input, Select, StatusDot, Switch } from '@/ui/components'
 import type { StateTone } from '@/ui/components'
-import { formatMoneyInput } from '@/ui/money'
 import { estadoInicial } from '../../contas/[id]/forms'
 import type { AcaoConta } from '../../contas/[id]/forms'
 
@@ -18,7 +16,6 @@ export type AcoesAsaas = {
   desconectar: AcaoConta
   limpar: AcaoConta
   padroes: AcaoConta
-  regua: AcaoConta
 }
 
 /** O que a tela sabe: situação, 4 últimos caracteres e os padrões. Chave nenhuma chega aqui. */
@@ -28,14 +25,9 @@ const ROTULOS: Record<string, string> = {
   apiKey: 'Chave de API',
   environment: 'Ambiente',
   confirmName: 'Confirmação',
-  value: 'Valor padrão',
-  dueDay: 'Dia do vencimento',
-  method: 'Forma de pagamento',
   fine: 'Multa',
   interest: 'Juros',
-  reviewDays: 'Dias para avaliar suspensão',
   payableDays: 'Janela de "a pagar"',
-  _: 'Régua',
 }
 
 const AMBIENTE_TEXTO = { SANDBOX: 'Testes (sandbox)', PRODUCTION: 'Produção' } as const
@@ -241,7 +233,7 @@ function Conectada({ dados, acoes }: { dados: AsaasDados; acoes: AcoesAsaas }) {
         open={limpando}
         onClose={() => setLimpando(false)}
         title="Limpar dados de teste"
-        description="Apaga as cobranças, mensalidades, avisos e eventos guardados aqui. Não muda nada no Asaas. Não dá para desfazer."
+        description="Apaga as cobranças, mensalidades e eventos guardados aqui. Não muda nada no Asaas. Não dá para desfazer."
         action={limparEFechar}
         initialState={estadoInicial({ version: versao })}
         confirmLabel="Limpar dados de teste"
@@ -257,12 +249,8 @@ const bpTexto = (bp: number): string => String(bp / 100).replace('.', ',')
 function Padroes({ dados, acao }: { dados: AsaasDados; acao: AcaoConta }) {
   const inicial = {
     version: String(dados.version),
-    value: dados.defaultValueCents === null ? '' : formatMoneyInput(dados.defaultValueCents),
-    dueDay: dados.defaultDueDay === null ? '' : String(dados.defaultDueDay),
-    method: dados.defaultMethod ?? '',
     fine: bpTexto(dados.fineBp),
     interest: bpTexto(dados.interestMonthBp),
-    reviewDays: String(dados.suspensionReviewDays),
     payableDays: String(dados.payableWindowDays),
   }
   const [state, formAction, pending] = useActionState(acao, estadoInicial(inicial))
@@ -271,41 +259,17 @@ function Padroes({ dados, acao }: { dados: AsaasDados; acao: AcaoConta }) {
   return (
     <Card as="section" className="af-keycard" aria-labelledby="padroes-titulo">
       <h2 id="padroes-titulo" className="af-keycard__name">
-        Padrões da mensalidade
+        Multa, juros e janela
       </h2>
-      <p className="af-integration__help">Valem para as novas mensalidades. Cada loja pode ter os próprios valores ao ativar.</p>
+      <p className="af-integration__help">Valem para as novas cobranças. Valor, ciclo e forma de pagamento vêm do plano de cada conta.</p>
       <form action={formAction} className="af-acctform" noValidate>
         <input type="hidden" name="version" value={dados.version} />
         {state.ok ? null : <FormErrors message={state.message} fields={state.fields} labels={ROTULOS} />}
-        <Field label="Valor (R$)" hint="Deixe em branco para não sugerir valor." error={state.fields.value}>
-          <MoneyField name="value" defaultValue={v('value')} />
-        </Field>
-        <Field label="Dia do vencimento" error={state.fields.dueDay}>
-          <Select name="dueDay" defaultValue={v('dueDay')}>
-            <option value="">Sem padrão</option>
-            {Array.from({ length: 28 }, (_, i) => (
-              <option key={i + 1} value={String(i + 1)}>
-                {i + 1}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Forma de pagamento" error={state.fields.method}>
-          <Select name="method" defaultValue={v('method')}>
-            <option value="">Sem padrão</option>
-            <option value="PIX">Pix</option>
-            <option value="BOLETO">Boleto</option>
-            <option value="PIX_BOLETO">Boleto com Pix</option>
-          </Select>
-        </Field>
         <Field label="Multa por atraso (%)" hint="No máximo 2%." error={state.fields.fine}>
           <Input name="fine" inputMode="decimal" autoComplete="off" defaultValue={v('fine')} />
         </Field>
         <Field label="Juros (% ao mês)" hint="No máximo 1% ao mês." error={state.fields.interest}>
           <Input name="interest" inputMode="decimal" autoComplete="off" defaultValue={v('interest')} />
-        </Field>
-        <Field label="Dias para avaliar suspensão" hint="Depois do último aviso, a loja entra em avaliação." error={state.fields.reviewDays}>
-          <Input name="reviewDays" type="number" min={1} max={90} defaultValue={v('reviewDays')} />
         </Field>
         <Field label={'Janela de "a pagar" (dias)'} hint="Quantos dias antes do vencimento o mês aparece como a pagar." error={state.fields.payableDays}>
           <Input name="payableDays" type="number" min={0} max={31} defaultValue={v('payableDays')} />
@@ -314,7 +278,7 @@ function Padroes({ dados, acao }: { dados: AsaasDados; acao: AcaoConta }) {
         <Switch checked={avisa} onCheckedChange={setAvisa} label="O Asaas também avisa o cliente (e-mail e SMS do Asaas)" />
         <div className="af-acctform__foot">
           <Button type="submit" variant="primary" loading={pending}>
-            Salvar padrões
+            Salvar
           </Button>
           <Mensagem ok={state.ok} message={state.message} />
         </div>
@@ -323,89 +287,12 @@ function Padroes({ dados, acao }: { dados: AsaasDados; acao: AcaoConta }) {
   )
 }
 
-const ETAPA_ROTULO: Record<string, string> = {
-  BEFORE: 'Lembrete antes do vencimento',
-  DUE_TODAY: 'No dia do vencimento',
-  OVERDUE_1: 'Primeiro aviso de atraso',
-  OVERDUE_2: 'Segundo aviso de atraso',
-  OVERDUE_3: 'Último aviso de atraso',
-  PAID: 'Pagamento recebido',
-}
-
-type EtapaEditavel = { step: string; enabled: boolean; days: string; hasDays: boolean; text: string }
-
-function Regua({ dados, acao }: { dados: AsaasDados; acao: AcaoConta }) {
-  const [state, formAction, pending] = useActionState(acao, estadoInicial({ version: String(dados.version) }))
-  const [etapas, setEtapas] = useState<EtapaEditavel[]>(() =>
-    dados.reminderSteps.map((s) => ({ step: s.step, enabled: s.enabled, days: s.days === null ? '' : String(s.days), hasDays: s.days !== null, text: s.text })),
-  )
-  const mudar = (i: number, parte: Partial<EtapaEditavel>) => setEtapas((lista) => lista.map((e, j) => (j === i ? { ...e, ...parte } : e)))
-  const exemplo: Record<(typeof MESSAGE_VARIABLES)[number], string> = {
-    nome: 'Maria',
-    loja: 'Pet Feliz',
-    valor: 'R$ 89,90',
-    vencimento: '10/12/2026',
-    mes: 'dezembro de 2026',
-    link: 'https://exemplo.com/pagar/abc123',
-    dias_atraso: '5',
-    multa_juros: fineInterestText(dados.fineBp, dados.interestMonthBp),
-    valor_pago: 'R$ 89,90',
-  }
-  const rotulos = { ...ROTULOS, ...Object.fromEntries(etapas.flatMap((e) => [[`text.${e.step}`, `Texto: ${ETAPA_ROTULO[e.step] ?? e.step}`], [`days.${e.step}`, `Dias: ${ETAPA_ROTULO[e.step] ?? e.step}`]])) }
-  return (
-    <Card as="section" className="af-keycard" aria-labelledby="regua-titulo">
-      <h2 id="regua-titulo" className="af-keycard__name">
-        Régua de cobrança
-      </h2>
-      <p className="af-integration__help">
-        Os avisos que aparecem em &quot;Para cobrar hoje&quot;. Variáveis: {MESSAGE_VARIABLES.map((n) => `{${n}}`).join(', ')}.
-      </p>
-      <form action={formAction} className="af-acctform" noValidate>
-        <input type="hidden" name="version" value={dados.version} />
-        {state.ok ? null : <FormErrors message={state.message} fields={state.fields} labels={rotulos} />}
-        {etapas.map((e, i) => {
-          const erroVariavel = validateTemplate(e.text)
-          const erroTexto = state.fields[`text.${e.step}`] ?? erroVariavel ?? undefined
-          return (
-            <fieldset key={e.step} className="af-acctform">
-              <legend>{ETAPA_ROTULO[e.step] ?? e.step}</legend>
-              {e.enabled ? <input type="hidden" name={`enabled.${e.step}`} value="on" /> : null}
-              <Switch checked={e.enabled} onCheckedChange={(on) => mudar(i, { enabled: on })} label="Etapa ligada" />
-              {e.hasDays ? (
-                <Field label={e.step === 'BEFORE' ? 'Dias antes do vencimento' : 'Dias depois do vencimento'} error={state.fields[`days.${e.step}`]}>
-                  <Input name={`days.${e.step}`} type="number" min={1} max={30} value={e.days} onChange={(ev) => mudar(i, { days: ev.target.value })} />
-                </Field>
-              ) : null}
-              <Field label="Texto da mensagem" error={erroTexto}>
-                <Textarea name={`text.${e.step}`} rows={5} value={e.text} onChange={(ev) => mudar(i, { text: ev.target.value })} invalid={erroTexto !== undefined} />
-              </Field>
-              <div>
-                <p className="af-integration__help">Prévia com dados de exemplo</p>
-                <pre className="af-integration__url af-integration__preview">
-                  {renderMessage(e.text, exemplo)}
-                </pre>
-              </div>
-            </fieldset>
-          )
-        })}
-        <div className="af-acctform__foot">
-          <Button type="submit" variant="primary" loading={pending}>
-            Salvar régua
-          </Button>
-          <Mensagem ok={state.ok} message={state.message} />
-        </div>
-      </form>
-    </Card>
-  )
-}
-
-/** Sistema > Asaas: a conexão, os padrões da mensalidade e a régua de cobrança. A chave de API nunca volta à tela. */
+/** Sistema > Asaas: a conexão e a multa, os juros e a janela de cobrança. A chave de API nunca volta à tela. */
 export function AsaasForms({ dados, acoes }: { dados: AsaasDados; acoes: AcoesAsaas }) {
   return (
     <div className="af-keys__list">
       {dados.connected ? <Conectada dados={dados} acoes={acoes} /> : <Desconectada dados={dados} acoes={acoes} />}
       <Padroes dados={dados} acao={acoes.padroes} />
-      <Regua dados={dados} acao={acoes.regua} />
     </div>
   )
 }

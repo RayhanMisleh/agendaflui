@@ -149,12 +149,6 @@ export default async function VisaoGeralPage() {
             </h3>
             <div className="af-tiles">
               <Card>
-                <StatTile label="Para cobrar hoje" value={cobranca.queueCount} />
-              </Card>
-              <Card>
-                <StatTile label="Avaliar suspensão" value={cobranca.reviewCount} />
-              </Card>
-              <Card>
                 <StatTile label="Pagaram hoje" value={cobranca.paidToday} />
               </Card>
               <Card>

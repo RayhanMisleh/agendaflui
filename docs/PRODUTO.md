@@ -173,17 +173,24 @@ Detalhes técnicos em `docs/ARQUITETURA.md`.
   Pago vale até o pedido vencer). Fica só a auditoria, sem a conta, com um registro da exclusão (nome, identificador e quantos clientes,
   agendamentos, pedidos e meses pagos havia); o identificador fica livre para outra conta. Os eventos já enviados ao Google
   Agenda da equipe e dos clientes não são apagados, e o cliente da loja no Asaas continua lá.
-- **Cobrança** (`/cobranca`): cobra a mensalidade de cada loja pelo Asaas (PIX, boleto ou os dois; sem cartão). O admin ativa a mensalidade na aba Cobrança da loja (valor, forma, primeiro vencimento; o dia fica fixo de 1 a 28), recebe em dinheiro e desfaz, cancela e estorna. Suspender a loja não cancela a mensalidade; arquivar cancela. Seis números (a receber no mês, recebido no mês, vencido, MRR, inadimplência, próximos 7 dias;
-  quatro levam à lista de meses filtrada) e três abas: **Para cobrar hoje** (fila da régua manual, uma linha por loja, com
-  copiar mensagem, WhatsApp, marcar como enviado e pular), **Mensalidades** (um mês por linha, com busca, situação, forma e
-  vencimento na URL; clicar abre a aba Cobrança da loja) e **Avaliar suspensão** (lojas ativas com atraso a partir do prazo
-  configurado e lojas suspensas que já pagaram). A Visão geral tem um bloco Cobrança (o número "Mensalidades vencidas" conta todos os meses vencidos em aberto), a lista de Contas mostra a situação da
-  mensalidade de cada conta e uma faixa no topo do painel avisa quando o webhook do Asaas está interrompido ou com erro.
-- **Página pública de pagamento** (`/pagar/<token>` no host do app, sem sessão): o link fixo de cada loja com mensalidade. Mostra
-  só o nome da loja, o primeiro nome do dono, valor, vencimento e mês, mais PIX (QR e copia e cola) e boleto (linha digitável e
-  PDF) conforme a forma da mensalidade e a chave PIX da conta. Estados: a pagar (o mês a pagar mais antigo em destaque, os outros
+- **Cobrança** (`/cobranca`): cobra cada loja pelo Asaas por **planos**. Um plano tem nome, descrição, valor, ciclo (mensal ou anual), forma
+  (Pix, boleto, Pix ou boleto, cartão, cartão ou Pix) e fidelidade (0 a 36 meses). Três planos já vêm cadastrados (Mensal, Anual
+  mensal e Anual à vista). Na aba **Planos** o admin cria, edita, desativa e apaga (plano em uso só desativa). Editar o plano não muda
+  a cobrança já gerada: a cobrança guarda uma cópia do nome, ciclo, forma e fidelidade do momento. A conta recebe um plano no
+  assistente de criação ou na aba Cobrança da loja ("Definir depois" deixa sem). Na aba Cobrança da loja o admin escolhe o plano e
+  **gera o link de cobrança** (valor do plano ou combinado só com aquela loja, primeiro vencimento, o dia fica fixo de 1 a 28, e o
+  documento se faltar); o plano não troca depois: cancela-se a cobrança e gera-se outra. Dá para alterar o valor, receber em
+  dinheiro e desfazer, cancelar e estornar. Cancelar dentro da fidelidade avisa a data. Suspender a loja não cancela a cobrança;
+  arquivar cancela. Cobrança antiga, feita sem plano, segue funcionando e aparece como "Sem plano (cobrança antiga)". Não há régua de avisos: o admin copia o link e manda.
+  Seis números (a receber no mês, recebido no mês, vencido, MRR, inadimplência, próximos 7 dias; quatro levam à lista de meses filtrada) e
+  duas abas: **Mensalidades** (um mês por linha, com busca, situação, forma e vencimento na URL; clicar abre a aba Cobrança da loja) e
+  **Planos**. A Visão geral tem um bloco Cobrança (o número "Mensalidades vencidas" conta todos os meses vencidos em aberto), a lista de Contas mostra a situação da
+  cobrança de cada conta e uma faixa no topo do painel avisa quando o webhook do Asaas está interrompido ou com erro.
+- **Página pública de pagamento** (`/pagar/<token>` no host do app, sem sessão): o link fixo de cada loja com cobrança. Mostra
+  só o nome da loja, o primeiro nome do dono, valor, vencimento e mês (ou "Anuidade", no plano anual), mais PIX (QR e copia e cola),
+  boleto (linha digitável e PDF) e cartão (abre a fatura do Asaas; nunca recebemos dado de cartão) conforme a forma do plano e a chave PIX da conta. Estados: a pagar (o mês a pagar mais antigo em destaque, os outros
   abaixo), pago (últimos 7 dias), em dia (com "Pagar a próxima agora") e indisponível (token malformado, desconhecido, loja
-  arquivada ou sem mensalidade ativa: mesma tela). "Já paguei" e a volta para a aba conferem o mês no Asaas (sem consulta
+  arquivada ou sem cobrança ativa: mesma tela). "Já paguei" e a volta para a aba conferem o mês no Asaas (sem consulta
   periódica). O mês só conta como visto quando o cliente revela o PIX ou abre o boleto.
-- **Sistema**: execuções do agendador, avisos com falha ("tentar de novo"), e-mail de teste, **Google** (ID e segredo do cliente OAuth) e **Asaas** (chave de API, ambiente sandbox ou produção, webhook, padrões de valor, multa, juros e régua, e "Limpar dados de teste" no sandbox).
+- **Sistema**: execuções do agendador, avisos com falha ("tentar de novo"), e-mail de teste, **Google** (ID e segredo do cliente OAuth) e **Asaas** (chave de API, ambiente sandbox ou produção, webhook, multa, juros, janela de "a pagar" e aviso do Asaas, e "Limpar dados de teste" no sandbox).
 - **Auditoria** geral, **Admins** e perfil. `/vitrine`: vitrine de componentes (admin logado).

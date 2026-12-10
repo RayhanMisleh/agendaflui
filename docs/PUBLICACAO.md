@@ -149,7 +149,7 @@ A plataforma cobra a mensalidade das lojas pela conta do dono no Asaas. Não há
 1. No Asaas, gere uma chave de API (Integrações). O sandbox (`api-sandbox.asaas.com`) e a produção (`api.asaas.com`) têm contas e chaves separadas. O Asaas exige `User-Agent` nas chamadas; o app envia `AgendaFlui/0.1.0`.
 2. No painel dev, Sistema → Asaas: escolha o ambiente, cole a chave e conecte. A tela guarda a chave cifrada e mostra só os 4 últimos caracteres. Conferimos a conta e a chave PIX dela.
 3. Ao conectar, o webhook `https://<APP_HOST>/webhooks/asaas` é registrado sozinho no Asaas, com um token gerado pelo app (nada a copiar). A tela mostra o endereço e a situação do webhook; se ele for interrompido, o agendador tenta reativá-lo e o painel dev mostra uma faixa de aviso.
-4. Defina os padrões (valor, forma, multa, juros, régua) na mesma tela e ative a mensalidade de cada loja na aba Cobrança dela.
+4. Defina multa, juros e a janela de "a pagar" na mesma tela, confira os planos em Cobrança, Planos, e gere o link de cobrança de cada loja na aba Cobrança dela.
 5. O agendador precisa estar ligado (`WORKER_ENABLED=true` em ao menos uma instância): ele reprocessa eventos e faz a conciliação diária.
 
 ### Do sandbox para a produção
@@ -157,7 +157,7 @@ A plataforma cobra a mensalidade das lojas pela conta do dono no Asaas. Não há
 Comece sempre no sandbox. Antes de trocar para produção:
 
 1. Cancele ou arquive as mensalidades de teste (com mensalidade aberta não dá para desconectar).
-2. Ainda conectado ao sandbox, em Sistema → Asaas, use "Limpar dados de teste" (só aparece conectado ao sandbox). Ele apaga cobranças, mensalidades, avisos e eventos guardados aqui e não muda nada no Asaas.
+2. Ainda conectado ao sandbox, em Sistema → Asaas, use "Limpar dados de teste" (só aparece conectado ao sandbox). Ele apaga cobranças, meses e eventos guardados aqui (os planos ficam) e não muda nada no Asaas.
 3. Desconecte o Asaas.
 4. Conecte de novo com a chave de produção.
 

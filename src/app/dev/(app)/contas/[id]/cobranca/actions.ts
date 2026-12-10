@@ -1,12 +1,11 @@
 'use server'
 import { revalidatePath } from 'next/cache'
-import type { BillingMethod, BillingReminderStep } from '@/server/db/generated/client'
 import { DomainError } from '@/server/domain/errors'
 import { cancelPayment, receivePaymentInCash, refundPayment, restorePayment, undoPaymentInCash, updatePaymentDueOrValue } from '@/server/domain/platform/billing/payment-actions'
 import { businessBilling } from '@/server/domain/platform/billing/queries'
 import type { BusinessBilling, BusinessBillingPayment } from '@/server/domain/platform/billing/queries'
-import { markReminder } from '@/server/domain/platform/billing/reminder-actions'
-import { activateSubscription, cancelSubscription, changeSubscriptionValue, setRemindersPaused } from '@/server/domain/platform/billing/subscriptions'
+import { attachPlan } from '@/server/domain/platform/billing/plans'
+import { activateSubscription, cancelSubscription, changeSubscriptionValue } from '@/server/domain/platform/billing/subscriptions'
 import { erroDeCampo, feito, ler, renomear } from '@/app/_lib/campos'
 import type { FormState } from '@/app/_lib/form-state'
 import { parseMoney } from '@/ui/money'
@@ -76,26 +75,30 @@ function valorEmCentavos(v: Campos, campo = 'value'): number {
   return cents
 }
 
-const METODOS: readonly BillingMethod[] = ['PIX', 'BOLETO', 'PIX_BOLETO']
-const ETAPAS: readonly BillingReminderStep[] = ['BEFORE', 'DUE_TODAY', 'OVERDUE_1', 'OVERDUE_2', 'OVERDUE_3', 'PAID']
 const CAMPOS_DO_DOMINIO = { valueCents: 'value', firstDueDate: 'dueDate' }
 
 // ---------------------------------------------------------------- mensalidade
 
+/** Anexa o plano escolhido à conta; vazio solta o plano ("Definir depois"). */
+export const anexarPlano = porCobranca(
+  { nomes: ['version', 'planId'] },
+  (admin, v) => attachPlan(admin, v.businessId ?? '', (v.planId ?? '') === '' ? null : (v.planId ?? ''), versao(v)),
+  (r, v) => feitoNaConta(v.planId === '' ? 'Plano removido da conta.' : 'Plano salvo.', v),
+)
+
+/** Gera o link de cobrança: o plano dá ciclo, forma e fidelidade; o valor do formulário só vale se for combinado. */
 export const ativarMensalidade = porCobranca(
-  { nomes: ['version', 'value', 'dueDate', 'method', 'document'], mapa: CAMPOS_DO_DOMINIO },
+  { nomes: ['version', 'planId', 'value', 'dueDate', 'document'], mapa: CAMPOS_DO_DOMINIO },
   (admin, v) => {
-    const metodo = METODOS.find((m) => m === v.method)
-    if (metodo === undefined) throw erroDeCampo('method', 'Escolha a forma de pagamento.')
     const documento = (v.document ?? '').trim()
     return activateSubscription(
       admin,
       v.businessId ?? '',
-      { valueCents: valorEmCentavos(v), firstDueDate: v.dueDate ?? '', method: metodo, document: documento === '' ? null : documento, businessVersion: versao(v) },
+      { planId: v.planId ?? '', valueCents: valorEmCentavos(v), firstDueDate: v.dueDate ?? '', document: documento === '' ? null : documento, businessVersion: versao(v) },
       agora(),
     )
   },
-  (r, v) => feitoNaConta(r.dueDateNotice === null ? 'Mensalidade ativada.' : `Mensalidade ativada. ${r.dueDateNotice}`, v),
+  (r, v) => feitoNaConta(r.dueDateNotice === null ? 'Link de cobrança gerado.' : `Link de cobrança gerado. ${r.dueDateNotice}`, v),
 )
 
 export const alterarValor = porCobranca(
@@ -104,7 +107,7 @@ export const alterarValor = porCobranca(
     const assinatura = await assinaturaDaConta(admin, v)
     return changeSubscriptionValue(admin, assinatura.id, { valueCents: valorEmCentavos(v), applyToOpen: v.applyToOpen === 'on', version: versao(v) }, agora())
   },
-  (r, v) => feitoNaConta('Valor da mensalidade alterado.', v),
+  (r, v) => feitoNaConta('Valor da cobrança alterado.', v),
 )
 
 export const cancelarMensalidade = porCobranca(
@@ -115,19 +118,9 @@ export const cancelarMensalidade = porCobranca(
   },
   (r, v) =>
     feitoNaConta(
-      r.status === 'CANCELED' ? 'Mensalidade cancelada.' : 'Cancelamento pedido, mas o Asaas não confirmou tudo. A rotina diária tenta de novo.',
+      r.status === 'CANCELED' ? 'Cobrança cancelada.' : 'Cancelamento pedido, mas o Asaas não confirmou tudo. A rotina diária tenta de novo.',
       v,
     ),
-)
-
-export const pausarAvisos = porCobranca(
-  { nomes: ['version', 'paused'] },
-  async (admin, v) => {
-    const assinatura = await assinaturaDaConta(admin, v)
-    await setRemindersPaused(admin, assinatura.id, { paused: v.paused === 'true', version: versao(v) }, agora())
-    return v.paused === 'true'
-  },
-  (pausado, v) => feitoNaConta(pausado ? 'Avisos pausados.' : 'Avisos retomados.', v),
 )
 
 // ---------------------------------------------------------------- meses
@@ -175,15 +168,3 @@ export const desfazerDinheiro = doMes(undoPaymentInCash, 'Recebimento em dinheir
 export const estornarMes = doMes(refundPayment, 'Estorno pedido. O Asaas confirma em instantes.')
 export const cancelarMes = doMes(cancelPayment, 'Mês cancelado.')
 export const restaurarMes = doMes(restorePayment, 'Mês restaurado.')
-
-/** "Marcar como enviado": a mensagem foi copiada ou mandada pelo WhatsApp e o admin confirma que seguiu. */
-export const marcarAviso = porCobranca(
-  { nomes: ['paymentId', 'step'] },
-  async (admin, v) => {
-    const mes = await mesDaConta(admin, v)
-    const etapa = ETAPAS.find((e) => e === v.step)
-    if (etapa === undefined) throw erroDeCampo('step', 'Escolha a etapa do aviso.')
-    await markReminder(admin, mes.paymentId, { step: etapa, status: 'SENT' }, agora())
-  },
-  (r, v) => feitoNaConta('Aviso marcado como enviado.', v),
-)

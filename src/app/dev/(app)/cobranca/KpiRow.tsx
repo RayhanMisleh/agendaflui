@@ -35,7 +35,7 @@ export function KpiRow({ kpis }: { kpis: BillingKpis }) {
       </Card>
       <Card>
         <StatTile label="MRR" value={kpis.mrrCents} format="brl" size="md">
-          <p className="af-tile__note">Soma das mensalidades ativas.</p>
+          <p className="af-tile__note">Soma das cobranças ativas; a anual vale 1/12.</p>
         </StatTile>
       </Card>
       <Card>

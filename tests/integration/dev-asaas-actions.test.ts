@@ -16,12 +16,10 @@ import {
   limparSandbox,
   reativarWebhook,
   salvarPadroes,
-  salvarRegua,
   testarConexao,
   trocarChave,
 } from '@/app/dev/(app)/sistema/asaas/actions'
 import { getBillingSettings } from '@/server/domain/platform/billing/settings'
-import { DEFAULT_REMINDER_STEPS } from '@/server/domain/platform/billing/reminders'
 import type { FormState } from '@/app/_lib/form-state'
 
 // Valores inventados só para este teste.
@@ -62,7 +60,7 @@ function semChave(estado: unknown, ...proibidos: string[]): void {
   expect((estado as { values: Record<string, string> }).values).not.toHaveProperty('apiKey')
 }
 
-const PADROES = { version: '0', value: '99,00', dueDay: '10', method: 'PIX', fine: '2', interest: '1', reviewDays: '10', payableDays: '10' }
+const PADROES = { version: '0', fine: '2', interest: '1', payableDays: '10' }
 
 describe('conexão', () => {
   test('testarConexao devolve conta e PIX, sem gravar nem revalidar', async () => {
@@ -154,7 +152,7 @@ describe('padrões', () => {
   test('salva e converte multa e juros de % para pontos-base', async () => {
     const r = await salvarPadroes(ini, form({ ...PADROES, fine: '1,5', interest: '0,75', asaasNotifies: 'on' }))
     expect(r.ok).toBe(true)
-    expect(await getBillingSettings(ator())).toMatchObject({ defaultValueCents: 9900, defaultDueDay: 10, defaultMethod: 'PIX', fineBp: 150, interestMonthBp: 75, asaasNotifies: true })
+    expect(await getBillingSettings(ator())).toMatchObject({ fineBp: 150, interestMonthBp: 75, asaasNotifies: true })
   })
 
   test('asaasNotifies presente e vazio grava falso (a chave sempre vem no formulário)', async () => {
@@ -166,17 +164,11 @@ describe('padrões', () => {
   })
 
   test('dias com notação científica ou hexadecimal são recusados', async () => {
-    const a = await salvarPadroes(ini, form({ ...PADROES, reviewDays: '1e1' }))
+    const a = await salvarPadroes(ini, form({ ...PADROES, payableDays: '1e1' }))
     expect(a.ok).toBe(false)
     const b = await salvarPadroes(ini, form({ ...PADROES, payableDays: '0x10' }))
     expect(b.ok).toBe(false)
     expect(await prisma.billingSettings.count()).toBe(0)
-  })
-
-  test('campos opcionais em branco viram sem padrão', async () => {
-    const r = await salvarPadroes(ini, form({ ...PADROES, value: '', dueDay: '', method: '' }))
-    expect(r.ok).toBe(true)
-    expect(await getBillingSettings(ator())).toMatchObject({ defaultValueCents: null, defaultDueDay: null, defaultMethod: null, asaasNotifies: false })
   })
 
   test('multa 2,5: erro no campo da multa e nada gravado', async () => {
@@ -187,54 +179,11 @@ describe('padrões', () => {
     expect(await prisma.billingSettings.count()).toBe(0)
   })
 
-  test('valor e juros inválidos: erro em cada campo', async () => {
-    const r = await salvarPadroes(ini, form({ ...PADROES, value: 'abc' }))
-    expect(r.fields).toHaveProperty('value')
+  test('juros e janela inválidos: erro em cada campo', async () => {
     const j = await salvarPadroes(ini, form({ ...PADROES, interest: '1,5' }))
     expect(j.fields).toHaveProperty('interest')
-    const d = await salvarPadroes(ini, form({ ...PADROES, reviewDays: '' }))
-    expect(d.fields).toHaveProperty('reviewDays')
-  })
-})
-
-describe('régua', () => {
-  const regua = (muda: Record<string, string> = {}): FormData => {
-    const c: Record<string, string> = { version: '0' }
-    for (const s of DEFAULT_REMINDER_STEPS) {
-      c[`enabled.${s.step}`] = 'on'
-      if (s.days !== null) c[`days.${s.step}`] = String(s.days)
-      c[`text.${s.step}`] = s.text
-    }
-    return form({ ...c, ...muda })
-  }
-
-  test('salva as etapas', async () => {
-    const r = await salvarRegua(ini, regua({ 'text.PAID': 'Obrigado, {nome}!', 'days.BEFORE': '4' }))
-    expect(r.ok).toBe(true)
-    const v = await getBillingSettings(ator())
-    expect(v.reminderSteps.find((s) => s.step === 'PAID')?.text).toBe('Obrigado, {nome}!')
-    expect(v.reminderSteps.find((s) => s.step === 'BEFORE')?.days).toBe(4)
-  })
-
-  test('variável desconhecida: erro no campo do texto daquela etapa', async () => {
-    const r = await salvarRegua(ini, regua({ 'text.OVERDUE_1': 'Oi {xpto}' }))
-    expect(r.ok).toBe(false)
-    expect(r.fields['text.OVERDUE_1']).toMatch(/xpto/)
-  })
-
-  test('dias fora de ordem: erro geral; dias fora da faixa: erro no campo', async () => {
-    const geral = await salvarRegua(ini, regua({ 'days.OVERDUE_2': '1' }))
-    expect(geral.ok).toBe(false)
-    expect(Object.values(geral.fields).join(' ')).toMatch(/aumentar/)
-    const campo = await salvarRegua(ini, regua({ 'days.BEFORE': '99' }))
-    expect(campo.fields).toHaveProperty('days.BEFORE')
-  })
-
-  test('etapa desmarcada fica desligada', async () => {
-    const fd = regua()
-    fd.delete('enabled.OVERDUE_3')
-    expect((await salvarRegua(ini, fd)).ok).toBe(true)
-    expect((await getBillingSettings(ator())).reminderSteps.find((s) => s.step === 'OVERDUE_3')?.enabled).toBe(false)
+    const d = await salvarPadroes(ini, form({ ...PADROES, payableDays: '' }))
+    expect(d.fields).toHaveProperty('payableDays')
   })
 })
 
