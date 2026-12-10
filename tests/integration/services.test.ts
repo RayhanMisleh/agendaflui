@@ -45,7 +45,7 @@ describe('createService e getService', () => {
       clubOnly: false,
       active: true,
       displayOrder: 1,
-      pricingMode: 'SINGLE',
+      archived: false,
       imageUrl: null,
       pricingMode: 'SINGLE',
       prices: [],
