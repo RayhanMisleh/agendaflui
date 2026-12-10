@@ -5,11 +5,13 @@
  * de `scripts/demo-fotos/` e marca própria. O começo do dono já vem concluído. Roda em produção (`INTEGRATIONS_MODE=real`) sem chamar
  * nenhum serviço externo. Com `DEMO_LOJA=1`, `start-production.ts` o roda em segundo plano depois que o servidor sobe.
  *
- * Um cliente é o principal (o último de `DEMO_CLIENTES`): com ele o dono mostra o app. O e-mail dele vem de `DEMO_CLIENTE_EMAIL`; se a
- * pessoa já existe, ela é reutilizada sem mudar senha nem nome e só ganha o vínculo de cliente desta loja. As senhas do dono e do
- * cliente fictício vêm de `DEMO_SENHA` (nunca impressa); sem ela, são aleatórias e ninguém as conhece (no terminal, são mostradas uma vez).
+ * Um cliente é o principal (o último de `DEMO_CLIENTES`): com ele o dono mostra o app. O e-mail dele vem de `DEMO_CLIENTE_EMAIL`, que pode
+ * ser definido ou trocado a qualquer momento (o cliente principal existente passa para a pessoa nova); se a pessoa já existe, ela é
+ * reutilizada sem mudar senha nem nome e só ganha o vínculo; se não existe e o e-mail é real, nasce sem senha. As senhas do dono e do
+ * cliente fictício (`.example`) vêm de `DEMO_SENHA` (nunca impressa), aplicada também quando só foi definida depois; sem ela, são aleatórias
+ * e ninguém as conhece (no terminal, são mostradas uma vez).
  *
- * Pode rodar de novo: não duplica nada, nunca troca a senha de uma pessoa que já existia, completa o que faltar e estende a agenda até
+ * Pode rodar de novo: não duplica nada, nunca troca a senha de uma pessoa de e-mail real, completa o que faltar e estende a agenda até
  * 2 semanas à frente, concluindo as marcações que já passaram. Uma loja apagada ou arquivada por um admin nunca é recriada. A conta
  * `demo` de bancos antigos nunca é lida nem alterada. Nenhum e-mail sai para os endereços fictícios (`@vila-dos-bichos.example`):
  * o agendador e o envio de e-mails recusam o TLD `.example`.
@@ -22,13 +24,14 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import sharp from 'sharp'
 import type { Actor, TenantContext } from '../src/server/auth/actor'
 import type { PrismaClient } from '../src/server/db/generated/client'
 import { NotificationKind } from '../src/server/db/generated/enums'
-import { hashPassword, passwordSchema } from '../src/server/auth/password'
+import { hashPassword, passwordSchema, verifyPassword } from '../src/server/auth/password'
 import { DomainError } from '../src/server/domain/errors'
 import { normalizeContactPhone, searchKey } from '../src/server/domain/customers/contact'
-import { addDays, addMinutes, fromIsoInstant, minuteToInstant, todayIn } from '../src/server/time'
+import { addDays, addMinutes, fromIsoInstant, minuteToInstant, todayIn, toIsoInstant } from '../src/server/time'
 import { DEMO_MARCA, lerFoto, renderDemoBrandImages } from './demo-brand'
 import {
   DEMO_BANNERS,
@@ -70,6 +73,10 @@ const ACAO_CRIADA = 'demo.conta_criada'
 const ACAO_SECAO = 'demo.secao_concluida'
 const ACAO_AGENDA = 'demo.agenda_iniciada'
 const ACAO_MARCA = 'demo.marca_aplicada'
+const ACAO_PLANO = 'demo.plano_marcado'
+const ACAO_PRINCIPAL = 'demo.cliente_principal'
+
+const EMAIL_VALIDO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export type DemoResultado = {
   slug: string
@@ -165,6 +172,10 @@ export async function criarDemo(
     if (!ok.success) throw new Error('DEMO_SENHA não atende às regras de senha (tamanho e tipos de caractere). Nada foi alterado.')
   }
   const emailCliente = opts.emailCliente?.trim().toLowerCase() || null
+  if (emailCliente !== null && (emailCliente.length > 254 || !EMAIL_VALIDO.test(emailCliente))) throw new Error('DEMO_CLIENTE_EMAIL não é um e-mail válido. Nada foi alterado.')
+  // Só o que esta rodada enfileirar (aviso ou sincronização com o Google) é descartado no fim; o que o app marcou fica como está.
+  const inicioDaRodada = new Date(Date.now() - 60_000)
+  const tocados = new Set<string>()
   const pronto = (extra: Partial<DemoResultado>): DemoResultado => ({
     slug: DEMO_SLUG,
     jaExistia: false,
@@ -197,10 +208,12 @@ export async function criarDemo(
   const principalJaExistia = pessoaPrincipal !== null
   let senhaClienteGerada: string | null = null
   if (!pessoaPrincipal) {
-    const senha = senhaFixa ?? senhaAleatoria()
-    if (senhaFixa === null) senhaClienteGerada = senha
+    // E-mail real: a pessoa nasce sem senha (entra por "Esqueci a senha" ou pelo Google), para a senha da demo nunca abrir uma conta de verdade.
+    const ficticio = emailPrincipal.endsWith('.example')
+    const senha = ficticio ? (senhaFixa ?? senhaAleatoria()) : null
+    if (ficticio && senhaFixa === null) senhaClienteGerada = senha
     pessoaPrincipal = await prisma.user.create({
-      data: { name: clientePrincipal.nome, searchName: searchKey(clientePrincipal.nome), email: emailPrincipal, passwordHash: await hashPassword(senha), emailVerifiedAt: new Date() },
+      data: { name: clientePrincipal.nome, searchName: searchKey(clientePrincipal.nome), email: emailPrincipal, passwordHash: senha === null ? null : await hashPassword(senha), emailVerifiedAt: new Date() },
       select: { id: true, name: true },
     })
   }
@@ -233,7 +246,7 @@ export async function criarDemo(
             searchName: searchKey(DEMO_NOME),
             niche: 'PET',
             email: DEMO_CONTATO.email,
-            phone: DEMO_CONTATO.phone,
+            phone: normalizeContactPhone(DEMO_CONTATO.phone),
             addressLine: DEMO_CONTATO.addressLine,
             postalCode: DEMO_CONTATO.postalCode,
             city: DEMO_CONTATO.city,
@@ -276,6 +289,19 @@ export async function criarDemo(
     update: {},
   })
   if (senhaDonoGerada !== null || senhaClienteGerada !== null) opts.aoCriar?.({ dono: senhaDonoGerada, cliente: senhaClienteGerada })
+  // As contas fictícias (.example) não recebem e-mail, então "Esqueci a senha" não chega a elas: DEMO_SENHA, se existir, vale para elas em
+  // toda rodada (inclusive quando só foi definida depois da primeira). Uma pessoa de e-mail real nunca tem a senha trocada.
+  if (senhaFixa !== null) {
+    for (const email of [DEMO_DONO.email, emailPrincipal]) {
+      if (!email.endsWith('.example')) continue
+      const pessoa = await prisma.user.findUnique({ where: { email }, select: { id: true, passwordHash: true } })
+      if (pessoa && !(pessoa.passwordHash !== null && (await verifyPassword(pessoa.passwordHash, senhaFixa)))) {
+        await prisma.user.update({ where: { id: pessoa.id }, data: { passwordHash: await hashPassword(senhaFixa) } })
+        log(`A senha de ${email} agora é a de DEMO_SENHA.`)
+      }
+    }
+  }
+  log(`Logins: dono ${DEMO_DONO.email}; cliente principal ${emailPrincipal}${emailPrincipal.endsWith('.example') ? '' : ' (sem senha: entra por "Esqueci a senha" ou pelo Google)'}.`)
   log(jaExistia ? 'Loja já existe; conferindo o que falta.' : 'Loja criada.')
 
   const d = await dominio()
@@ -302,162 +328,120 @@ export async function criarDemo(
   }
   await d.avisos.updateNotificationSettings(ctx, emTodos(false, tipos))
 
-  const secaoFeita = async (secao: string) => (await prisma.auditLog.count({ where: { businessId, action: ACAO_SECAO, targetId: secao } })) > 0
-  const concluirSecao = async (secao: string) => {
-    await d.audit.audit(ctx, { action: ACAO_SECAO, targetType: 'demo', targetId: secao })
-    log(`Seção concluída: ${secao}.`)
+  // Marcações inventadas pelo roteiro não vão para a Google Agenda de ninguém (a pessoa do cliente principal pode ter ligado a dela):
+  // a linha da fila fica como já enviada. Roda depois de cada marcação, para o agendador não pegar a linha no meio.
+  const silenciarAgenda = async () => {
+    if (tocados.size === 0) return
+    await prisma.$executeRaw`update calendar_syncs set synced_generation = generation where business_id = ${businessId}::uuid and synced_generation < generation and appointment_id = any(${[...tocados]}::uuid[])`
   }
-  const secao = async (nome: string, corpo: () => Promise<void>) => {
-    if (await secaoFeita(nome)) return
-    relogio.t = now
-    await corpo()
-    relogio.t = now
-    await concluirSecao(nome)
-  }
+  try {
+    const secaoFeita = async (secao: string) => (await prisma.auditLog.count({ where: { businessId, action: ACAO_SECAO, targetId: secao } })) > 0
+    const concluirSecao = async (secao: string) => {
+      await d.audit.audit(ctx, { action: ACAO_SECAO, targetType: 'demo', targetId: secao })
+      log(`Seção concluída: ${secao}.`)
+    }
+    const secao = async (nome: string, corpo: () => Promise<void>) => {
+      if (await secaoFeita(nome)) return
+      relogio.t = now
+      await corpo()
+      relogio.t = now
+      await concluirSecao(nome)
+    }
 
-  // ---- 2. Configuração (avisos) -------------------------------------------------------------------
-  await secao('configuracao', async () => {
-    // Avisos para a equipe usariam os e-mails fictícios da equipe: ficam desligados para sempre. Os do cliente só são
-    // religados no fim da rodada (veja acima).
-    await d.avisos.updateNotificationSettings(ctx, {
-      STAFF_NEW_APPOINTMENT: { email: false },
-      STAFF_APPOINTMENT_CANCELED: { email: false },
-      STAFF_APPOINTMENT_RESCHEDULED: { email: false },
-      PROFESSIONAL_FREE_EARLY: { email: false },
+    // ---- 2. Configuração (avisos) -------------------------------------------------------------------
+    await secao('configuracao', async () => {
+      // Avisos para a equipe usariam os e-mails fictícios da equipe: ficam desligados para sempre. Os do cliente só são
+      // religados no fim da rodada (veja acima).
+      await d.avisos.updateNotificationSettings(ctx, {
+        STAFF_NEW_APPOINTMENT: { email: false },
+        STAFF_APPOINTMENT_CANCELED: { email: false },
+        STAFF_APPOINTMENT_RESCHEDULED: { email: false },
+        PROFESSIONAL_FREE_EARLY: { email: false },
+      })
     })
-  })
 
-  // ---- 2b. Marca (a cada rodada) ----------------------------------------------------------------------
-  // Sem mudança, nada é regravado.
-  {
-    const imagens = await renderDemoBrandImages()
-    const assinatura = createHash('sha256')
-      .update(JSON.stringify(DEMO_MARCA))
-      .update(imagens.logo)
-      .update(imagens.symbol)
-      .update(imagens.favicon)
-      .digest('hex')
-    const ultima = await prisma.auditLog.findFirst({ where: { businessId, action: ACAO_MARCA }, orderBy: { createdAt: 'desc' }, select: { metadata: true } })
-    const gravada = ultima?.metadata && typeof ultima.metadata === 'object' && !Array.isArray(ultima.metadata) ? ultima.metadata['assinatura'] : undefined
-    const atual = await prisma.businessBranding.findUniqueOrThrow({
-      where: { businessId },
-      select: { displayName: true, primaryColor: true, accentColor: true, logoUploadId: true, symbolUploadId: true, faviconUploadId: true },
-    })
-    const igual =
-      atual.displayName === DEMO_MARCA.nome &&
-      atual.primaryColor === DEMO_MARCA.primaria &&
-      atual.accentColor === DEMO_MARCA.destaque &&
-      atual.logoUploadId !== null &&
-      atual.symbolUploadId !== null &&
-      atual.faviconUploadId !== null
-    if (!igual || gravada !== assinatura) {
-      await prisma.$transaction([
-        prisma.business.update({ where: { id: businessId }, data: { name: DEMO_MARCA.nome, searchName: searchKey(DEMO_MARCA.nome), version: { increment: 1 } } }),
-        prisma.businessBranding.update({
-          where: { businessId },
-          data: { displayName: DEMO_MARCA.nome, primaryColor: DEMO_MARCA.primaria, accentColor: DEMO_MARCA.destaque, version: { increment: 1 } },
-        }),
-      ])
-      await d.marca.replaceBrandImage(ctx, 'logo', { bytes: imagens.logo })
-      await d.marca.replaceBrandImage(ctx, 'symbol', { bytes: imagens.symbol })
-      await d.marca.replaceBrandImage(ctx, 'favicon', { bytes: imagens.favicon })
-      await d.audit.audit(ctx, { action: ACAO_MARCA, targetType: 'demo', targetId: 'marca', metadata: { assinatura } })
-      log('Marca aplicada.')
-    }
-  }
-
-  // ---- 3. Catálogo e equipe ------------------------------------------------------------------------------------
-  await secao('catalogo', async () => {
-    const existentes = await ctx.db.service.findMany({ select: { id: true, name: true, imageUploadId: true } })
-    const servicos: { id: string }[] = []
-    for (const s of DEMO_SERVICOS) {
-      const achado = existentes.find((e) => e.name === s.nome)
-      const servico =
-        achado ??
-        (await d.servicos.createService(ctx, {
-          name: s.nome,
-          description: s.descricao,
-          icon: s.icone,
-          rewardPoints: pontosDoServico(s),
-          clubOnly: false,
-          pricingMode: 'BY_VARIANT' as const,
-          variantPrices: VARIANTES_DE_PRECO.map((variant, i) => ({ variant, priceCents: s.precos[i]?.priceCents ?? 0, durationMin: s.precos[i]?.durationMin ?? 30 })),
-        }))
-      servicos.push(servico)
-      if (achado === undefined || achado.imageUploadId === null) await d.servicos.setServiceImage(ctx, servico.id, await lerFoto(s.foto))
-    }
-    const jaPro = await ctx.db.professional.findMany({ select: { id: true, name: true, avatarUploadId: true } })
-    for (const p of DEMO_PROFISSIONAIS) {
-      const achado = jaPro.find((x) => x.name === p.nome)
-      let profId = achado?.id
-      if (!profId) {
-        const vinculo = await prisma.membership.findFirstOrThrow({ where: { businessId, user: { email: demoEmail(p.apelido) } } })
-        const criado = await d.profissionais.createProfessional(ctx, {
-          name: p.nome,
-          bio: p.bio,
-          commissionBps: p.comissaoBps,
-          membershipId: vinculo.id,
-          serviceIds: p.servicos.flatMap((n) => (servicos[n] ? [servicos[n].id] : [])),
-        })
-        profId = criado.id
-        await d.horarios.setWeekSchedule(ctx, criado.id, {
-          SUNDAY: [],
-          MONDAY: p.expediente.MONDAY ?? [],
-          TUESDAY: p.expediente.TUESDAY ?? [],
-          WEDNESDAY: p.expediente.WEDNESDAY ?? [],
-          THURSDAY: p.expediente.THURSDAY ?? [],
-          FRIDAY: p.expediente.FRIDAY ?? [],
-          SATURDAY: p.expediente.SATURDAY ?? [],
-        })
-      }
-      if (achado === undefined || achado.avatarUploadId === null) await d.avatar.setProfessionalAvatar(ctx, profId, await lerFoto(p.foto))
-    }
-    resumo['serviços'] = servicos.length
-  })
-
-  // ---- 4. Clientes e pets --------------------------------------------------------------------------------------
-  // Cliente com conta: a pessoa (senha aleatória que ninguém conhece) e o cliente ligado a ela (cru: ligar uma pessoa a um cliente
-  // nasce do cadastro pela loja). O principal usa a pessoa de `DEMO_CLIENTE_EMAIL` (que pode já existir e já ser cliente desta loja:
-  // então só se completa o que falta). Cliente de balcão: pela função de domínio, sem pessoa.
-  const acharCliente = async (c: (typeof DEMO_CLIENTES)[number]) =>
-    c.principal === true
-      ? ctx.db.customer.findFirst({ where: { userId: pessoaPrincipal.id }, select: { id: true, name: true } })
-      : ctx.db.customer.findFirst({ where: { name: c.nome }, select: { id: true, name: true } })
-  await secao('clientes', async () => {
-    for (const [n, c] of DEMO_CLIENTES.entries()) {
-      if (await acharCliente(c)) continue
-      const telefone = demoTelefone(n)
-      if (c.principal === true) {
-        await prisma.customer.create({
-          data: {
-            businessId,
-            name: pessoaPrincipal.name,
-            searchName: searchKey(pessoaPrincipal.name),
-            email: emailPrincipal,
-            // Telefone fictício só para o e-mail fictício: a pessoa real não ganha um número que não é dela.
-            phone: emailPrincipal.endsWith('.example') ? normalizeContactPhone(telefone) : null,
-            userId: pessoaPrincipal.id,
-            linkedAt: now,
-            origin: 'APP',
-            isClubMember: true,
-          },
-        })
-      } else if (c.conta) {
-        const email = emailDoCliente(c, null)
-        const existente = await prisma.user.findUnique({ where: { email }, select: { id: true } })
-        const pessoaId =
-          existente?.id ??
-          (await prisma.user.create({ data: { name: c.nome, searchName: searchKey(c.nome), email, passwordHash: await hashPassword(senhaAleatoria()), emailVerifiedAt: new Date() }, select: { id: true } })).id
-        await prisma.customer.create({
-          data: { businessId, name: c.nome, searchName: searchKey(c.nome), email, phone: normalizeContactPhone(telefone), userId: pessoaId, linkedAt: now, origin: 'APP', isClubMember: c.clube ?? false },
-        })
-      } else {
-        await d.clientes.createCustomer(ctx, { name: c.nome, phone: telefone, email: null, notes: null, isClubMember: c.clube ?? false })
+    // ---- 2b. Marca (a cada rodada) ----------------------------------------------------------------------
+    {
+      const imagens = await renderDemoBrandImages()
+      const assinatura = createHash('sha256')
+        .update(JSON.stringify(DEMO_MARCA))
+        .update(imagens.logo)
+        .update(imagens.symbol)
+        .update(imagens.favicon)
+        .digest('hex')
+      const ultima = await prisma.auditLog.findFirst({ where: { businessId, action: ACAO_MARCA }, orderBy: { createdAt: 'desc' }, select: { metadata: true } })
+      const gravada = ultima?.metadata && typeof ultima.metadata === 'object' && !Array.isArray(ultima.metadata) ? ultima.metadata['assinatura'] : undefined
+      // Só quando a marca do roteiro mudou (ou nunca foi aplicada): nome, cores e imagens que o dono trocou no painel não voltam.
+      if (gravada !== assinatura) {
+        await prisma.$transaction([
+          prisma.business.update({ where: { id: businessId }, data: { name: DEMO_MARCA.nome, searchName: searchKey(DEMO_MARCA.nome), version: { increment: 1 } } }),
+          prisma.businessBranding.update({
+            where: { businessId },
+            data: { displayName: DEMO_MARCA.nome, primaryColor: DEMO_MARCA.primaria, accentColor: DEMO_MARCA.destaque, version: { increment: 1 } },
+          }),
+        ])
+        await d.marca.replaceBrandImage(ctx, 'logo', { bytes: imagens.logo })
+        await d.marca.replaceBrandImage(ctx, 'symbol', { bytes: imagens.symbol })
+        await d.marca.replaceBrandImage(ctx, 'favicon', { bytes: imagens.favicon })
+        await d.audit.audit(ctx, { action: ACAO_MARCA, targetType: 'demo', targetId: 'marca', metadata: { assinatura } })
+        log('Marca aplicada.')
       }
     }
-    for (const c of DEMO_CLIENTES) {
-      const cliente = await acharCliente(c)
-      if (!cliente) continue
+
+    // ---- 3. Catálogo e equipe ------------------------------------------------------------------------------------
+    await secao('catalogo', async () => {
+      const existentes = await ctx.db.service.findMany({ select: { id: true, name: true, imageUploadId: true } })
+      const servicos: { id: string }[] = []
+      for (const s of DEMO_SERVICOS) {
+        const achado = existentes.find((e) => e.name === s.nome)
+        const servico =
+          achado ??
+          (await d.servicos.createService(ctx, {
+            name: s.nome,
+            description: s.descricao,
+            icon: s.icone,
+            rewardPoints: pontosDoServico(s),
+            clubOnly: false,
+            pricingMode: 'BY_VARIANT' as const,
+            variantPrices: VARIANTES_DE_PRECO.map((variant, i) => ({ variant, priceCents: s.precos[i]?.priceCents ?? 0, durationMin: s.precos[i]?.durationMin ?? 30 })),
+          }))
+        servicos.push(servico)
+        if (achado === undefined || achado.imageUploadId === null) await d.servicos.setServiceImage(ctx, servico.id, await lerFoto(s.foto))
+      }
+      const jaPro = await ctx.db.professional.findMany({ select: { id: true, name: true, avatarUploadId: true } })
+      for (const p of DEMO_PROFISSIONAIS) {
+        const achado = jaPro.find((x) => x.name === p.nome)
+        let profId = achado?.id
+        if (!profId) {
+          const vinculo = await prisma.membership.findFirstOrThrow({ where: { businessId, user: { email: demoEmail(p.apelido) } } })
+          const criado = await d.profissionais.createProfessional(ctx, {
+            name: p.nome,
+            bio: p.bio,
+            commissionBps: p.comissaoBps,
+            membershipId: vinculo.id,
+            serviceIds: p.servicos.flatMap((n) => (servicos[n] ? [servicos[n].id] : [])),
+          })
+          profId = criado.id
+          await d.horarios.setWeekSchedule(ctx, criado.id, {
+            SUNDAY: [],
+            MONDAY: p.expediente.MONDAY ?? [],
+            TUESDAY: p.expediente.TUESDAY ?? [],
+            WEDNESDAY: p.expediente.WEDNESDAY ?? [],
+            THURSDAY: p.expediente.THURSDAY ?? [],
+            FRIDAY: p.expediente.FRIDAY ?? [],
+            SATURDAY: p.expediente.SATURDAY ?? [],
+          })
+        }
+        if (achado === undefined || achado.avatarUploadId === null) await d.avatar.setProfessionalAvatar(ctx, profId, await lerFoto(p.foto))
+      }
+      resumo['serviços'] = servicos.length
+    })
+
+    // ---- 4. Clientes e pets --------------------------------------------------------------------------------------
+    // Cliente com conta: a pessoa (senha aleatória que ninguém conhece) e o cliente ligado a ela (cru: ligar uma pessoa a um cliente
+    // nasce do cadastro pela loja). Cliente de balcão: pela função de domínio, sem pessoa. O principal fica fora da seção e é conferido
+    // em toda rodada (veja `ligarPrincipal`): `DEMO_CLIENTE_EMAIL` pode ser definido ou trocado depois da primeira partida.
+    const petsDe = async (c: (typeof DEMO_CLIENTES)[number], cliente: { id: string }) => {
       const rows = await ctx.db.pet.findMany({ where: { customerId: cliente.id }, select: { id: true, name: true, photoUploadId: true } })
       for (const p of c.pets) {
         let pet = rows.find((r) => r.name === p.nome)
@@ -475,389 +459,476 @@ export async function criarDemo(
         if (p.foto !== undefined && pet.photoUploadId === null) await d.fotoPet.setPetPhoto(ctx, pet.id, await lerFoto(p.foto))
       }
     }
-  })
-  const clientePorIdx = await Promise.all(
-    DEMO_CLIENTES.map(async (c) => {
-      const achado = await acharCliente(c)
-      if (!achado) throw new Error(`Cliente de demonstração ausente: ${c.nome}.`)
-      return achado
-    }),
-  )
-  // Os ids dos pets de cada cliente, na ordem de `DEMO_CLIENTES[i].pets`.
-  const petsDoCliente: string[][] = []
-  for (const [i, c] of DEMO_CLIENTES.entries()) {
-    const cliente = clientePorIdx[i]
-    const rows = await ctx.db.pet.findMany({ where: { customerId: cliente?.id ?? '' }, select: { id: true, name: true } })
-    petsDoCliente.push(
-      c.pets.map((p) => {
-        const achado = rows.find((r) => r.name === p.nome)
-        if (!achado) throw new Error(`Pet de demonstração ausente: ${p.nome}.`)
-        return achado.id
-      }),
-    )
-  }
-  const profRows = await ctx.db.professional.findMany({ where: { name: { in: DEMO_PROFISSIONAIS.map((p) => p.nome) } }, select: { id: true, name: true } })
-  const profPorIdx = DEMO_PROFISSIONAIS.map((p) => {
-    const achado = profRows.find((x) => x.name === p.nome)
-    if (!achado) throw new Error(`Profissional de demonstração ausente: ${p.nome}.`)
-    return achado
-  })
-  const servRows = await ctx.db.service.findMany({ where: { name: { in: DEMO_SERVICOS.map((s) => s.nome) } }, select: { id: true, name: true } })
-  const servPorIdx = DEMO_SERVICOS.map((s) => servRows.find((x) => x.name === s.nome)?.id ?? '')
-  const principal = clientePorIdx[DEMO_CLIENTE_PRINCIPAL]
-  if (!principal) throw new Error('Cliente principal ausente.')
-  const variantesDoPrincipal = variantesDoCliente(clientePrincipal)
-  const duracaoDaVisita = (servicos: readonly number[], pet: number) =>
-    servicos.reduce((soma, n) => {
-      const s = DEMO_SERVICOS[n]
-      return soma + (s ? precoDoServico(s, variantesDoPrincipal[pet] ?? 'DOG_MEDIUM').durationMin : 0)
-    }, 0)
-
-  // ---- 5. Agenda -----------------------------------------------------------------------------------------------
-  // Roda em toda rodada: estende o plano até hoje + 14 dias, garante o histórico e o horário futuro do cliente principal e
-  // conclui o que já ficou no passado (só acrescenta).
-  let diaEncaixe = ''
-  {
-    // A âncora fica registrada na primeira rodada: uma rodada retomada refaz exatamente o mesmo plano.
-    const inicio = await prisma.auditLog.findFirst({ where: { businessId, action: ACAO_AGENDA }, select: { metadata: true } })
-    const gravada = inicio?.metadata && typeof inicio.metadata === 'object' && !Array.isArray(inicio.metadata) ? inicio.metadata['ancora'] : undefined
-    const ancora = typeof gravada === 'string' ? gravada : hoje
-    if (!inicio) await d.audit.audit(ctx, { action: ACAO_AGENDA, targetType: 'demo', targetId: 'agenda', metadata: { ancora } })
-
-    // Um feriado à frente e dois bloqueios de horário.
-    let feriado = diaDeVisita(addDays(ancora, 10), 1, [])
-    const fechamentos = await d.fechamentos.listClosures(ctx, {})
-    const jaFechado = fechamentos.find((f) => f.reason === 'Feriado municipal')
-    if (jaFechado) feriado = jaFechado.startDate
-    else await d.fechamentos.createClosure(ctx, { startDate: feriado, endDate: feriado, reason: 'Feriado municipal' })
-    const bloqueiosPlano = [
-      { profissional: 2, data: addDays(ancora, 3), startMin: 840, endMin: 960, motivo: 'Consulta médica' },
-      { profissional: 0, data: addDays(ancora, -10), startMin: 840, endMin: 1020, motivo: 'Curso de tosa' },
-    ]
-    for (const b of bloqueiosPlano) {
-      const startsAt = minuteToInstant(b.data, b.startMin, tz)
-      const dono = profPorIdx[b.profissional]
-      if (!dono) continue
-      const ja = await ctx.db.timeBlock.findFirst({ where: { professionalId: dono.id, startsAt } })
-      if (!ja) await d.bloqueios.createTimeBlock(ctx, { professionalId: dono.id, startsAt, endsAt: minuteToInstant(b.data, b.endMin, tz), reason: b.motivo })
+    const ligarPrincipal = async () => {
+      let cliente = await prisma.customer.findFirst({ where: { businessId, userId: pessoaPrincipal.id }, select: { id: true, name: true } })
+      if (!cliente) {
+        // A pessoa mudou (ou nunca foi ligada): o cliente principal que já existe passa para ela, com pets e histórico. Se ele foi
+        // anonimizado ou apagado, nasce outro.
+        const gravado = await prisma.auditLog.findFirst({ where: { businessId, action: ACAO_PRINCIPAL }, orderBy: { createdAt: 'desc' }, select: { metadata: true } })
+        const idGravado = gravado?.metadata && typeof gravado.metadata === 'object' && !Array.isArray(gravado.metadata) ? gravado.metadata['customerId'] : undefined
+        const antigo = await prisma.customer.findFirst({
+          where: { businessId, anonymizedAt: null, OR: [...(typeof idGravado === 'string' ? [{ id: idGravado }] : []), { name: clientePrincipal.nome }] },
+          select: { id: true },
+        })
+        const dados = {
+          name: pessoaPrincipal.name,
+          searchName: searchKey(pessoaPrincipal.name),
+          email: emailPrincipal,
+          // Telefone fictício só para o e-mail fictício: a pessoa real não ganha um número que não é dela.
+          phone: emailPrincipal.endsWith('.example') ? normalizeContactPhone(demoTelefone(DEMO_CLIENTE_PRINCIPAL)) : null,
+          userId: pessoaPrincipal.id,
+          linkedAt: now,
+        }
+        cliente = antigo
+          ? await prisma.customer.update({ where: { id: antigo.id }, data: dados, select: { id: true, name: true } })
+          : await prisma.customer.create({ data: { businessId, ...dados, origin: 'APP', isClubMember: true }, select: { id: true, name: true } })
+        await d.audit.audit(ctx, { action: ACAO_PRINCIPAL, targetType: 'customer', targetId: cliente.id, metadata: { customerId: cliente.id } })
+        log(antigo ? 'O cliente principal passou para a pessoa de DEMO_CLIENTE_EMAIL.' : 'Cliente principal criado.')
+      }
+      // Pets só quando ele não tem nenhum: quem renomeou ou tirou um pet pelo app não vê o de antes voltar.
+      if ((await ctx.db.pet.count({ where: { customerId: cliente.id } })) === 0) await petsDe(clientePrincipal, cliente)
     }
-
-    // As visitas do cliente principal ficam de fora do sorteio e reservadas nos horários delas.
-    const visitas = PRINCIPAL_HISTORICO.map((f) => ({ ...f, data: diaDeVisita(addDays(ancora, f.dias), -1, [feriado]), fim: f.minuto + duracaoDaVisita(f.servicos, f.pet) }))
-    // A janela do encaixe (manhã do primeiro dia útil depois da âncora) fica livre no plano; a seção "encaixe" a usa.
-    diaEncaixe = diaDoEncaixe(ancora, [feriado])
-    const reservas = [
-      ...bloqueiosPlano,
-      ...visitas.map((f) => ({ profissional: f.profissional, data: f.data, startMin: f.minuto, endMin: f.fim })),
-      { profissional: JANELA_DO_ENCAIXE.profissional, data: diaEncaixe, startMin: JANELA_DO_ENCAIXE.startMin, endMin: JANELA_DO_ENCAIXE.endMin },
-    ]
-    const plano = planejarAgenda({
-      ancora,
-      fuso: tz,
-      fechados: [feriado],
-      bloqueios: reservas,
-      ate: addDays(hoje, DIAS_FUTURO),
-      clientes: DEMO_CLIENTES.filter((c) => c.principal !== true).map((c) => ({ variantes: variantesDoCliente(c) })),
-    })
-    const existentes = await ctx.db.appointment.findMany({ select: { id: true, status: true, professionalId: true, startsAt: true } })
-    const porChave = new Map(existentes.map((a) => [`${a.professionalId}|${String(a.startsAt.getTime())}`, a]))
-    let n = 0
-    let pulados = 0
-    // Histórico do cliente principal: as visitas já concluídas pelo "agora".
-    for (const f of visitas) {
-      const prof = profPorIdx[f.profissional]
-      const petId = petsDoCliente[DEMO_CLIENTE_PRINCIPAL]?.[f.pet]
-      if (!prof || !petId) continue
-      const startsAt = minuteToInstant(f.data, f.minuto, tz)
-      if (porChave.has(`${prof.id}|${String(startsAt.getTime())}`)) continue
-      relogio.t = now
-      await d.agendamentos.bookAppointment(ctx, { customerId: principal.id, petId, professionalId: prof.id, serviceIds: f.servicos.map((i) => servPorIdx[i] ?? ''), startsAt })
-    }
-    for (const m of plano) {
-      const prof = profPorIdx[m.profissional]
-      const cliente = clientePorIdx[m.cliente]
-      const petId = petsDoCliente[m.cliente]?.[m.pet]
-      if (!prof || !cliente || !petId) continue
-      let ag: { id: string; status: string } | undefined = porChave.get(`${prof.id}|${String(m.startsAt.getTime())}`)
-      if (!ag) {
-        relogio.t = now
-        try {
-          const marcado = await d.agendamentos.bookAppointment(ctx, {
-            customerId: cliente.id,
-            petId,
-            professionalId: prof.id,
-            serviceIds: m.servicos.map((i) => servPorIdx[i] ?? ''),
-            startsAt: m.startsAt,
+    await ligarPrincipal()
+    const acharCliente = async (c: (typeof DEMO_CLIENTES)[number]) =>
+      c.principal === true
+        ? ctx.db.customer.findFirst({ where: { userId: pessoaPrincipal.id }, select: { id: true, name: true } })
+        : ctx.db.customer.findFirst({ where: { name: c.nome }, select: { id: true, name: true } })
+    await secao('clientes', async () => {
+      for (const [n, c] of DEMO_CLIENTES.entries()) {
+        if (c.principal === true || (await acharCliente(c))) continue
+        const telefone = demoTelefone(n)
+        if (c.conta) {
+          const email = emailDoCliente(c, null)
+          const existente = await prisma.user.findUnique({ where: { email }, select: { id: true } })
+          const pessoaId =
+            existente?.id ??
+            (await prisma.user.create({ data: { name: c.nome, searchName: searchKey(c.nome), email, passwordHash: await hashPassword(senhaAleatoria()), emailVerifiedAt: new Date() }, select: { id: true } })).id
+          await prisma.customer.create({
+            data: { businessId, name: c.nome, searchName: searchKey(c.nome), email, phone: normalizeContactPhone(telefone), userId: pessoaId, linkedAt: now, origin: 'APP', isClubMember: c.clube ?? false },
           })
-          ag = { id: marcado.id, status: 'CONFIRMED' }
-        } catch (e) {
-          // O horário foi tomado por outro (por exemplo, o do cliente principal numa rodada anterior): fica de fora.
-          if (e instanceof DomainError) {
-            pulados += 1
-            continue
-          }
-          throw e
+        } else {
+          await d.clientes.createCustomer(ctx, { name: c.nome, phone: telefone, email: null, notes: null, isClubMember: c.clube ?? false })
         }
       }
-      const desfecho = desfechoDe(m, now)
-      if (ag.status === 'CONFIRMED' || ag.status === 'PENDING') {
-        if (desfecho === 'concluir') {
-          relogio.t = antes(m.endsAt, now)
-          await d.agendamentos.completeAppointment(ctx, ag.id)
-        } else if (desfecho === 'faltar') {
-          relogio.t = antes(addMinutes(m.startsAt, 15), now)
-          await d.agendamentos.markNoShow(ctx, ag.id)
-        } else if (desfecho === 'cancelar') {
-          relogio.t = antes(addMinutes(m.startsAt, -180), now)
-          await d.agendamentos.cancelAppointment(ctx, ag.id, { reason: n % 2 === 0 ? 'Cliente avisou que não poderá comparecer.' : 'Pet com sinais de resfriado; remarcar depois.' })
-        }
+      for (const c of DEMO_CLIENTES) {
+        const cliente = c.principal === true ? null : await acharCliente(c)
+        if (cliente) await petsDe(c, cliente)
       }
-      n += 1
-    }
-    if (pulados > 0) log(`${String(pulados)} horário(s) do plano já estavam ocupados e ficaram de fora.`)
-
-    // O cliente principal sempre tem UM horário futuro próximo: se o anterior já passou, marca o próximo no primeiro horário livre.
-    const futuro = await ctx.db.appointment.count({ where: { customerId: principal.id, status: { in: ['PENDING', 'CONFIRMED'] }, startsAt: { gt: now } } })
-    if (futuro === 0) {
-      const prof = profPorIdx[PRINCIPAL_FUTURO.profissional]
-      const petId = petsDoCliente[DEMO_CLIENTE_PRINCIPAL]?.[PRINCIPAL_FUTURO.pet]
-      let marcado = false
-      let dia = diaDeVisita(addDays(hoje, 1), 1, [feriado])
-      for (let tentativa = 0; tentativa < 6 && !marcado && prof && petId; tentativa += 1) {
-        for (const minuto of PRINCIPAL_FUTURO.horarios) {
-          try {
-            relogio.t = now
-            await d.agendamentos.bookAppointment(ctx, {
-              customerId: principal.id,
-              petId,
-              professionalId: prof.id,
-              serviceIds: PRINCIPAL_FUTURO.servicos.map((i) => servPorIdx[i] ?? ''),
-              startsAt: minuteToInstant(dia, minuto, tz),
-            })
-            marcado = true
-            break
-          } catch (e) {
-            if (!(e instanceof DomainError)) throw e
-          }
-        }
-        dia = diaDeVisita(addDays(dia, 1), 1, [feriado])
-      }
-      if (!marcado) log('Não foi achado horário livre para o próximo horário do cliente principal.')
-    }
-
-    // O que já passou e ainda está aberto (as visitas do cliente principal, o futuro de uma rodada anterior) termina concluído.
-    const vencidos = await ctx.db.appointment.findMany({ where: { status: { in: ['PENDING', 'CONFIRMED'] }, endsAt: { lte: now } }, orderBy: { endsAt: 'asc' }, select: { id: true, endsAt: true } })
-    for (const a of vencidos) {
-      relogio.t = antes(a.endsAt, now)
-      await d.agendamentos.completeAppointment(ctx, a.id)
-    }
-    relogio.t = now
-  }
-
-  // ---- 5b. Encaixe ----------------------------------------------------------------------------------------------
-  // Um só, no futuro: o atendimento normal da Fernanda às 10:00 e, por cima dele, o encaixe das 10:30 (a equipe confirma o conflito,
-  // como a tela faz). Só roda quando o dia ainda não passou.
-  await secao('encaixe', async () => {
-    const fernanda = profPorIdx[JANELA_DO_ENCAIXE.profissional]
-    if (!fernanda || diaEncaixe <= hoje) {
-      log('O dia do encaixe já passou: nenhum encaixe foi criado.')
-      return
-    }
-    const cliente = (indice: number) => {
-      const c = clientePorIdx[indice]
-      const pet = petsDoCliente[indice]?.[0]
-      if (!c || !pet) throw new Error('Cliente do encaixe ausente.')
-      return { customerId: c.id, petId: pet }
-    }
-    await d.agendamentos.bookAppointment(ctx, {
-      ...cliente(3),
-      professionalId: fernanda.id,
-      serviceIds: [servPorIdx[0] ?? ''],
-      startsAt: minuteToInstant(diaEncaixe, JANELA_DO_ENCAIXE.startMin, tz),
     })
-    await confirmando((acknowledged) =>
-      d.agendamentos.bookAppointment(ctx, {
-        ...cliente(8),
-        professionalId: fernanda.id,
-        serviceIds: [servPorIdx[4] ?? ''],
-        startsAt: minuteToInstant(diaEncaixe, JANELA_DO_ENCAIXE.startMin + 30, tz),
-        ...(acknowledged ? { acknowledged } : {}),
-      }),
-    )
-  })
-
-  // ---- 6. Fidelidade ------------------------------------------------------------------------------------------
-  await secao('fidelidade', async () => {
-    const existentes = await ctx.db.prize.findMany({ select: { id: true, name: true, imageUploadId: true } })
-    const premios: { id: string; costPoints: number }[] = []
-    for (const p of DEMO_PREMIOS) {
-      const achado = existentes.find((e) => e.name === p.nome)
-      const premio = achado ?? (await d.premios.createPrize(ctx, { name: p.nome, description: p.descricao, costPoints: p.pontos, stock: p.estoque, active: true }))
-      premios.push({ id: premio.id, costPoints: p.pontos })
-      if (achado === undefined || achado.imageUploadId === null) await d.premios.setPrizeImage(ctx, premio.id, await lerFoto(p.foto))
-    }
-    const cfg = await d.fidelidade.getLoyaltySettings(ctx)
-    if (!cfg.rankingEnabled) await d.fidelidade.updateLoyaltySettings(ctx, cfg.version, { rankingEnabled: true })
-
-    // Quem mais pontuou (menos o cliente principal) resgata primeiro; se faltar saldo, a equipe soma o que falta (pela função de domínio).
-    const saldos = await ctx.db.loyaltyTransaction.groupBy({ by: ['customerId'], where: { customerId: { not: principal.id } }, _sum: { points: true } })
-    const ordem = [...saldos].sort((a, b) => (b._sum.points ?? 0) - (a._sum.points ?? 0)).map((s) => s.customerId)
-    const jaResgatado = await ctx.db.prizeRedemption.findMany({ where: { customerId: { not: principal.id } }, orderBy: { createdAt: 'asc' }, select: { id: true, status: true, customerId: true } })
-    for (const [k, r] of DEMO_RESGATES.entries()) {
-      const premio = premios[r.premio]
-      if (!premio) continue
-      relogio.t = antes(minuteToInstant(addDays(hoje, -r.diasAtras), 600 + k * 17, tz), now)
-      let resgate = jaResgatado[k]
-      if (!resgate) {
-        const clienteId = ordem[k] ?? clientePorIdx[k]?.id
-        if (!clienteId) continue
-        const saldo = await d.ledger.getBalance(ctx.db, clienteId)
-        if (saldo < premio.costPoints) await d.ledger.adjustPoints(ctx, { customerId: clienteId, points: premio.costPoints - saldo, reason: 'Bônus de boas-vindas' })
-        const feito = await d.resgates.redeemPrize(ctx, { prizeId: premio.id, customerId: clienteId })
-        resgate = { id: feito.redemption.id, status: 'PENDING', customerId: clienteId }
-      }
-      if (resgate.status === 'PENDING' && r.fim === 'entregue') await d.resgates.deliverRedemption(ctx, resgate.id)
-      if (resgate.status === 'PENDING' && r.fim === 'cancelado') await d.resgates.cancelRedemption(ctx, resgate.id, { reason: 'Cliente desistiu do prêmio.' })
-    }
-
-    // O cliente principal: pontos extras com histórico, um prêmio já retirado e saldo acima de 200.
-    for (const b of PRINCIPAL_PONTOS) {
-      if ((await ctx.db.loyaltyTransaction.count({ where: { customerId: principal.id, reason: b.motivo } })) > 0) continue
-      relogio.t = antes(minuteToInstant(addDays(hoje, -b.diasAtras), 560, tz), now)
-      await d.ledger.adjustPoints(ctx, { customerId: principal.id, points: b.pontos, reason: b.motivo })
-    }
-    const premioDele = premios[PRINCIPAL_RESGATE.premio]
-    if (premioDele && (await ctx.db.prizeRedemption.count({ where: { customerId: principal.id } })) === 0) {
-      relogio.t = antes(minuteToInstant(addDays(hoje, -PRINCIPAL_RESGATE.diasAtras), 650, tz), now)
-      const feito = await d.resgates.redeemPrize(ctx, { prizeId: premioDele.id, customerId: principal.id })
-      relogio.t = antes(addMinutes(relogio.t, 90), now)
-      await d.resgates.deliverRedemption(ctx, feito.redemption.id)
-    }
-    const saldo = await d.ledger.getBalance(ctx.db, principal.id)
-    if (saldo < PRINCIPAL_SALDO_MINIMO) {
-      relogio.t = now
-      await d.ledger.adjustPoints(ctx, { customerId: principal.id, points: PRINCIPAL_SALDO_MINIMO - saldo, reason: 'Bônus de fidelidade' })
-    }
-  })
-
-  // ---- 7. Banners ---------------------------------------------------------------------------------------------
-  await secao('banners', async () => {
-    const existentes = await ctx.db.banner.findMany({ select: { id: true, title: true, imageUploadId: true } })
-    for (const b of DEMO_BANNERS) {
-      const achado = existentes.find((e) => e.title === b.titulo)
-      if (achado && achado.imageUploadId !== null) continue
-      const id = achado?.id ?? (await d.banners.createBanner(ctx, { title: b.titulo, linkUrl: null, startsOn: null, endsOn: null, active: false })).id
-      await d.banners.setBannerImage(ctx, id, await lerFoto(b.foto))
-      await d.banners.updateBanner(ctx, id, { active: true })
-    }
-  })
-
-  // ---- 8. Loja -------------------------------------------------------------------------------------
-  await secao('loja', async () => {
-    // Retirada no balcão e entrega (CEP de origem em Curitiba). O Mercado Pago não é ligado: a demonstração não chama serviço externo.
-    const cfgLoja = await d.loja.getStoreSettings(ctx)
-    if (cfgLoja.pickupInstructions === null) {
-      await d.loja.updateStoreSettings(ctx, cfgLoja.version, {
-        pickupEnabled: true,
-        pickupInstructions: 'Retire no balcão, de segunda a sábado, das 8h às 18h. Leve o número do pedido.',
-        shippingEnabled: true,
-        originPostalCode: DEMO_CONTATO.postalCode,
-        defaultPackage: cfgLoja.defaultPackage,
-        paymentWindowMin: cfgLoja.paymentWindowMin,
-      })
-    }
-    const cats = await ctx.db.productCategory.findMany({ select: { id: true, name: true } })
-    const categorias: { id: string }[] = []
-    for (const nome of DEMO_CATEGORIAS) categorias.push(cats.find((c) => c.name === nome) ?? (await d.categorias.createCategory(ctx, { name: nome })))
-    const prods = await ctx.db.product.findMany({ select: { id: true, name: true, images: { select: { id: true } } } })
-    for (const p of DEMO_PRODUTOS) {
-      const achado = prods.find((x) => x.name === p.nome)
-      if (achado && achado.images.length > 0) continue
-      const id =
-        achado?.id ??
-        (
-          await d.produtos.createProduct(ctx, {
-            categoryId: categorias[p.categoria]?.id ?? null,
-            name: p.nome,
-            description: p.descricao,
-            priceCents: p.centavos,
-            promoPriceCents: p.promocao ?? null,
-            stock: p.estoque,
-            weightGrams: p.gramas,
-            lengthCm: null,
-            heightCm: null,
-            widthCm: null,
-            active: true,
-          })
-        ).id
-      await d.produtos.addProductImage(ctx, id, await lerFoto(p.foto))
-    }
-  })
-
-  // ---- 9. Pedidos ---------------------------------------------------------------------------------------------
-  // Pagamento: `createOrder` não chama provedor nenhum; o pagamento aprovado entra por `applyPayment`, o mesmo caminho do
-  // webhook, com o pagamento montado aqui (como a consulta ao Mercado Pago o devolveria). Nenhum `integrations()` é usado.
-  // Roda em toda rodada e casa cada pedido do plano com o que já existe pelo cliente e pelos itens (não pela posição): só o que falta é criado.
-  {
-    const prods = await ctx.db.product.findMany({ select: { id: true, name: true } })
-    const existentes = await ctx.db.order.findMany({
-      orderBy: { number: 'asc' },
-      select: { id: true, customerId: true, status: true, fulfillmentStatus: true, totalCents: true, items: { select: { productId: true, quantity: true } } },
-    })
-    const assinaturaDeItens = (itens: { productId: string | null; quantity: number }[]): string =>
-      itens.map((i) => `${i.productId ?? '-'}x${String(i.quantity)}`).sort().join(',')
-    const usados = new Set<string>()
-    for (const p of DEMO_PEDIDOS) {
-      relogio.t = antes(minuteToInstant(addDays(hoje, -p.diasAtras), p.minuto, tz), now)
-      const cliente = clientePorIdx[p.cliente]
-      if (!cliente) continue
-      const linhas = p.linhas.map((l) => ({ productId: prods.find((x) => x.name === DEMO_PRODUTOS[l.produto]?.nome)?.id ?? '', quantity: l.qtd }))
-      const quero = assinaturaDeItens(linhas)
-      let pedido: { id: string; status: string; fulfillmentStatus: string; totalCents: number } | undefined = existentes.find(
-        (o) => !usados.has(o.id) && o.customerId === cliente.id && assinaturaDeItens(o.items) === quero,
-      )
-      if (pedido) usados.add(pedido.id)
-      if (!pedido) {
-        const criado = await d.pedidos.createOrder(await doCliente(cliente), { lines: linhas, delivery: { method: 'PICKUP' }, note: null })
-        pedido = { id: criado.order.id, status: 'AWAITING_PAYMENT', fulfillmentStatus: 'PENDING', totalCents: criado.order.totalCents }
-        usados.add(pedido.id)
-      }
-      if (p.fim === 'cancelado') {
-        if (pedido.status === 'AWAITING_PAYMENT') await d.pedidos.cancelOrder(await doCliente(cliente), pedido.id, { reason: 'Mudei de ideia.' })
+    // O que alguém renomeou ou apagou pelo app (cliente, pet, profissional, serviço) fica de fora do roteiro, com uma linha no log.
+    const clientePorIdx = await Promise.all(DEMO_CLIENTES.map((c) => acharCliente(c)))
+    // Os ids dos pets de cada cliente, na ordem de `DEMO_CLIENTES[i].pets`.
+    const petsDoCliente: (string | undefined)[][] = []
+    for (const [i, c] of DEMO_CLIENTES.entries()) {
+      const cliente = clientePorIdx[i]
+      if (!cliente) {
+        log(`Cliente de demonstração ausente (fica de fora): ${c.nome}.`)
+        petsDoCliente.push(c.pets.map(() => undefined))
         continue
       }
-      if (pedido.status === 'AWAITING_PAYMENT') {
-        relogio.t = antes(addMinutes(relogio.t, 10), now)
-        await d.pagamentos.applyPayment(sistema, pedido.id, {
-          id: `demo-${pedido.id}`,
-          status: 'approved',
-          statusDetail: 'accredited',
-          amountCents: pedido.totalCents,
-          currency: 'BRL',
-          externalReference: pedido.id,
-          approvedAt: relogio.t,
-        })
-        pedido = { ...pedido, status: 'PAID' }
-      }
-      if (pedido.status !== 'PAID') continue
-      relogio.t = antes(addMinutes(relogio.t, 60), now)
-      if (p.fim === 'cancelado_pago') {
-        await d.pedidos.cancelOrder(ctx, pedido.id, { reason: 'Cliente desistiu da compra.' })
-      } else if (p.fim === 'entregue') {
-        if (pedido.fulfillmentStatus === 'PENDING') await d.pedidos.advanceFulfillment(ctx, pedido.id, { to: 'READY_FOR_PICKUP' })
-        if (pedido.fulfillmentStatus !== 'DELIVERED') await d.pedidos.advanceFulfillment(ctx, pedido.id, { to: 'DELIVERED' })
-      } else if (p.fim === 'pronto' && pedido.fulfillmentStatus === 'PENDING') {
-        await d.pedidos.advanceFulfillment(ctx, pedido.id, { to: 'READY_FOR_PICKUP' })
-      }
+      const rows = await ctx.db.pet.findMany({ where: { customerId: cliente.id }, select: { id: true, name: true } })
+      petsDoCliente.push(
+        c.pets.map((p) => {
+          const achado = rows.find((r) => r.name === p.nome)
+          if (!achado) log(`Pet de demonstração ausente (fica de fora): ${p.nome}.`)
+          return achado?.id
+        }),
+      )
     }
-    relogio.t = now
-  }
+    const profRows = await ctx.db.professional.findMany({ where: { name: { in: DEMO_PROFISSIONAIS.map((p) => p.nome) } }, select: { id: true, name: true } })
+    const profPorIdx = DEMO_PROFISSIONAIS.map((p) => {
+      const achado = profRows.find((x) => x.name === p.nome)
+      if (!achado) log(`Profissional de demonstração ausente (fica de fora): ${p.nome}.`)
+      return achado
+    })
+    const servRows = await ctx.db.service.findMany({ where: { name: { in: DEMO_SERVICOS.map((s) => s.nome) } }, select: { id: true, name: true } })
+    const servPorIdx = DEMO_SERVICOS.map((s) => servRows.find((x) => x.name === s.nome)?.id ?? '')
+    const principal = clientePorIdx[DEMO_CLIENTE_PRINCIPAL]
+    if (!principal) throw new Error('Cliente principal ausente.')
+    const variantesDoPrincipal = variantesDoCliente(clientePrincipal)
+    const duracaoDaVisita = (servicos: readonly number[], pet: number) =>
+      servicos.reduce((soma, n) => {
+        const s = DEMO_SERVICOS[n]
+        return soma + (s ? precoDoServico(s, variantesDoPrincipal[pet] ?? 'DOG_MEDIUM').durationMin : 0)
+      }, 0)
 
-  // ---- 10. Fila de avisos (cru) ---------------------------------------------------------------------------------
-  // Rede de segurança: com os avisos desligados nada deveria estar na fila, mas uma rodada interrompida pode ter deixado linhas.
-  // Só depois disso os avisos ao cliente voltam a ligar.
-  await prisma.notification.updateMany({ where: { businessId, status: 'PENDING' }, data: { status: 'SKIPPED', skipReason: 'demonstracao' } })
-  await d.avisos.updateNotificationSettings(ctx, emTodos(true, tiposDoCliente))
+    // ---- 5. Agenda -----------------------------------------------------------------------------------------------
+    // Roda em toda rodada: estende o plano até hoje + 14 dias, garante o histórico e o horário futuro do cliente principal e
+    // conclui o que já ficou no passado (só acrescenta).
+    let diaEncaixe = ''
+    {
+      // A âncora fica registrada na primeira rodada: uma rodada retomada refaz exatamente o mesmo plano.
+      const inicio = await prisma.auditLog.findFirst({ where: { businessId, action: ACAO_AGENDA }, select: { metadata: true } })
+      const gravada = inicio?.metadata && typeof inicio.metadata === 'object' && !Array.isArray(inicio.metadata) ? inicio.metadata['ancora'] : undefined
+      const ancora = typeof gravada === 'string' ? gravada : hoje
+      if (!inicio) await d.audit.audit(ctx, { action: ACAO_AGENDA, targetType: 'demo', targetId: 'agenda', metadata: { ancora } })
+
+      // Um feriado à frente e dois bloqueios de horário.
+      let feriado = diaDeVisita(addDays(ancora, 10), 1, [])
+      const fechamentos = await d.fechamentos.listClosures(ctx, {})
+      const jaFechado = fechamentos.find((f) => f.reason === 'Feriado municipal')
+      if (jaFechado) feriado = jaFechado.startDate
+      else await d.fechamentos.createClosure(ctx, { startDate: feriado, endDate: feriado, reason: 'Feriado municipal' })
+      const bloqueiosPlano = [
+        { profissional: 2, data: addDays(ancora, 3), startMin: 840, endMin: 960, motivo: 'Consulta médica' },
+        { profissional: 0, data: addDays(ancora, -10), startMin: 840, endMin: 1020, motivo: 'Curso de tosa' },
+      ]
+      for (const b of bloqueiosPlano) {
+        const startsAt = minuteToInstant(b.data, b.startMin, tz)
+        const dono = profPorIdx[b.profissional]
+        if (!dono) continue
+        const ja = await ctx.db.timeBlock.findFirst({ where: { professionalId: dono.id, startsAt } })
+        if (!ja) await d.bloqueios.createTimeBlock(ctx, { professionalId: dono.id, startsAt, endsAt: minuteToInstant(b.data, b.endMin, tz), reason: b.motivo })
+      }
+
+      // As visitas do cliente principal ficam de fora do sorteio e reservadas nos horários delas.
+      const visitas = PRINCIPAL_HISTORICO.map((f) => ({ ...f, data: diaDeVisita(addDays(ancora, f.dias), -1, [feriado]), fim: f.minuto + duracaoDaVisita(f.servicos, f.pet) }))
+      // A janela do encaixe (manhã do primeiro dia útil depois da âncora) fica livre no plano; a seção "encaixe" a usa.
+      diaEncaixe = diaDoEncaixe(ancora, [feriado])
+      const reservas = [
+        ...bloqueiosPlano,
+        ...visitas.map((f) => ({ profissional: f.profissional, data: f.data, startMin: f.minuto, endMin: f.fim })),
+        { profissional: JANELA_DO_ENCAIXE.profissional, data: diaEncaixe, startMin: JANELA_DO_ENCAIXE.startMin, endMin: JANELA_DO_ENCAIXE.endMin },
+      ]
+      const plano = planejarAgenda({
+        ancora,
+        fuso: tz,
+        fechados: [feriado],
+        bloqueios: reservas,
+        ate: addDays(hoje, DIAS_FUTURO),
+        clientes: DEMO_CLIENTES.filter((c) => c.principal !== true).map((c) => ({ variantes: variantesDoCliente(c) })),
+      })
+      const existentes = await ctx.db.appointment.findMany({ select: { id: true, status: true, professionalId: true, startsAt: true } })
+      const porChave = new Map(existentes.map((a) => [`${a.professionalId}|${String(a.startsAt.getTime())}`, a]))
+      // Até onde o plano já foi marcado numa rodada anterior: um horário dessa parte que não está mais lá foi remarcado ou tirado pelo app e
+      // não volta. Sem o marcador (primeira rodada, ou uma que parou no meio) vale o plano inteiro, sem duplicar o que já existe.
+      const plano0 = await prisma.auditLog.findFirst({ where: { businessId, action: ACAO_PLANO }, orderBy: { createdAt: 'desc' }, select: { metadata: true } })
+      const ateGravado = plano0?.metadata && typeof plano0.metadata === 'object' && !Array.isArray(plano0.metadata) ? plano0.metadata['ate'] : undefined
+      const marcadoAte = typeof ateGravado === 'string' ? fromIsoInstant(ateGravado).getTime() : null
+      let n = 0
+      let pulados = 0
+      // Histórico do cliente principal: as visitas já concluídas pelo "agora".
+      for (const f of marcadoAte === null ? visitas : []) {
+        const prof = profPorIdx[f.profissional]
+        const petId = petsDoCliente[DEMO_CLIENTE_PRINCIPAL]?.[f.pet]
+        if (!prof || !petId) continue
+        const startsAt = minuteToInstant(f.data, f.minuto, tz)
+        if (porChave.has(`${prof.id}|${String(startsAt.getTime())}`)) continue
+        relogio.t = now
+        const feita = await d.agendamentos.bookAppointment(ctx, { customerId: principal.id, petId, professionalId: prof.id, serviceIds: f.servicos.map((i) => servPorIdx[i] ?? ''), startsAt })
+        tocados.add(feita.id)
+      }
+      await silenciarAgenda()
+      for (const m of plano) {
+        const prof = profPorIdx[m.profissional]
+        const cliente = clientePorIdx[m.cliente]
+        const petId = petsDoCliente[m.cliente]?.[m.pet]
+        if (!prof || !cliente || !petId) continue
+        let ag: { id: string; status: string } | undefined = porChave.get(`${prof.id}|${String(m.startsAt.getTime())}`)
+        if (!ag) {
+          if (marcadoAte !== null && m.startsAt.getTime() <= marcadoAte) continue
+          relogio.t = now
+          try {
+            const marcado = await d.agendamentos.bookAppointment(ctx, {
+              customerId: cliente.id,
+              petId,
+              professionalId: prof.id,
+              serviceIds: m.servicos.map((i) => servPorIdx[i] ?? ''),
+              startsAt: m.startsAt,
+            })
+            ag = { id: marcado.id, status: 'CONFIRMED' }
+            tocados.add(marcado.id)
+          } catch (e) {
+            // O horário foi tomado por outro (por exemplo, o do cliente principal numa rodada anterior): fica de fora.
+            if (e instanceof DomainError) {
+              pulados += 1
+              continue
+            }
+            throw e
+          }
+        }
+        tocados.add(ag.id)
+        if (n % 20 === 19) await silenciarAgenda()
+        const desfecho = desfechoDe(m, now)
+        if (ag.status === 'CONFIRMED' || ag.status === 'PENDING') {
+          if (desfecho === 'concluir') {
+            relogio.t = antes(m.endsAt, now)
+            await d.agendamentos.completeAppointment(ctx, ag.id)
+          } else if (desfecho === 'faltar') {
+            relogio.t = antes(addMinutes(m.startsAt, 15), now)
+            await d.agendamentos.markNoShow(ctx, ag.id)
+          } else if (desfecho === 'cancelar') {
+            relogio.t = antes(addMinutes(m.startsAt, -180), now)
+            await d.agendamentos.cancelAppointment(ctx, ag.id, { reason: n % 2 === 0 ? 'Cliente avisou que não poderá comparecer.' : 'Pet com sinais de resfriado; remarcar depois.' })
+          }
+        }
+        n += 1
+      }
+      if (pulados > 0) log(`${String(pulados)} horário(s) do plano já estavam ocupados e ficaram de fora.`)
+      await d.audit.audit(ctx, { action: ACAO_PLANO, targetType: 'demo', targetId: 'agenda', metadata: { ate: toIsoInstant(minuteToInstant(addDays(hoje, DIAS_FUTURO), 1439, tz)) } })
+      await silenciarAgenda()
+
+      // O cliente principal sempre tem UM horário futuro próximo: se o anterior já passou, marca o próximo no primeiro horário livre.
+      const futuro = await ctx.db.appointment.count({ where: { customerId: principal.id, status: { in: ['PENDING', 'CONFIRMED'] }, startsAt: { gt: now } } })
+      if (futuro === 0) {
+        const prof = profPorIdx[PRINCIPAL_FUTURO.profissional]
+        const petId = petsDoCliente[DEMO_CLIENTE_PRINCIPAL]?.[PRINCIPAL_FUTURO.pet]
+        let marcado = false
+        let dia = diaDeVisita(addDays(hoje, 1), 1, [feriado])
+        for (let tentativa = 0; tentativa < 6 && !marcado && prof && petId; tentativa += 1) {
+          for (const minuto of PRINCIPAL_FUTURO.horarios) {
+            try {
+              relogio.t = now
+              const feita = await d.agendamentos.bookAppointment(ctx, {
+                customerId: principal.id,
+                petId,
+                professionalId: prof.id,
+                serviceIds: PRINCIPAL_FUTURO.servicos.map((i) => servPorIdx[i] ?? ''),
+                startsAt: minuteToInstant(dia, minuto, tz),
+              })
+              tocados.add(feita.id)
+              marcado = true
+              break
+            } catch (e) {
+              if (!(e instanceof DomainError)) throw e
+            }
+          }
+          dia = diaDeVisita(addDays(dia, 1), 1, [feriado])
+        }
+        if (!marcado) log('Não foi achado horário livre para o próximo horário do cliente principal.')
+      }
+
+      // O que já passou e ainda está aberto (as visitas do cliente principal, o futuro de uma rodada anterior) termina concluído.
+      const vencidos = await ctx.db.appointment.findMany({ where: { status: { in: ['PENDING', 'CONFIRMED'] }, endsAt: { lte: now } }, orderBy: { endsAt: 'asc' }, select: { id: true, endsAt: true } })
+      for (const a of vencidos) {
+        relogio.t = antes(a.endsAt, now)
+        await d.agendamentos.completeAppointment(ctx, a.id)
+        tocados.add(a.id)
+      }
+      await silenciarAgenda()
+      relogio.t = now
+    }
+
+    // ---- 5b. Encaixe ----------------------------------------------------------------------------------------------
+    // Um só, no futuro: o atendimento normal da Fernanda às 10:00 e, por cima dele, o encaixe das 10:30 (a equipe confirma o conflito,
+    // como a tela faz). Só roda quando o dia ainda não passou.
+    await secao('encaixe', async () => {
+      const fernanda = profPorIdx[JANELA_DO_ENCAIXE.profissional]
+      if (!fernanda || diaEncaixe <= hoje) {
+        log('O dia do encaixe já passou: nenhum encaixe foi criado.')
+        return
+      }
+      const cliente = (indice: number) => {
+        const c = clientePorIdx[indice]
+        const pet = petsDoCliente[indice]?.[0]
+        return c && pet ? { customerId: c.id, petId: pet } : null
+      }
+      const normal = cliente(3)
+      const encaixe = cliente(8)
+      if (!normal || !encaixe) {
+        log('Falta um cliente do encaixe: nenhum encaixe foi criado.')
+        return
+      }
+      const horaNormal = minuteToInstant(diaEncaixe, JANELA_DO_ENCAIXE.startMin, tz)
+      const horaEncaixe = minuteToInstant(diaEncaixe, JANELA_DO_ENCAIXE.startMin + 30, tz)
+      // Uma rodada que parou entre os dois já deixou o normal marcado; uma janela tomada por outro (ou já feita) não derruba a partida.
+      const jaMarcado = (startsAt: Date) => ctx.db.appointment.findFirst({ where: { professionalId: fernanda.id, startsAt, status: { in: ['PENDING', 'CONFIRMED'] } }, select: { id: true } })
+      try {
+        if (!(await jaMarcado(horaNormal))) tocados.add((await d.agendamentos.bookAppointment(ctx, { ...normal, professionalId: fernanda.id, serviceIds: [servPorIdx[0] ?? ''], startsAt: horaNormal })).id)
+        if (!(await jaMarcado(horaEncaixe))) {
+          const feito = await confirmando((acknowledged) =>
+            d.agendamentos.bookAppointment(ctx, {
+              ...encaixe,
+              professionalId: fernanda.id,
+              serviceIds: [servPorIdx[4] ?? ''],
+              startsAt: horaEncaixe,
+              ...(acknowledged ? { acknowledged } : {}),
+            }),
+          )
+          tocados.add(feito.id)
+        }
+      } catch (e) {
+        if (!(e instanceof DomainError)) throw e
+        log('A janela do encaixe está ocupada: o encaixe ficou de fora.')
+      }
+      await silenciarAgenda()
+    })
+
+    // ---- 6. Fidelidade ------------------------------------------------------------------------------------------
+    await secao('fidelidade', async () => {
+      const existentes = await ctx.db.prize.findMany({ select: { id: true, name: true, imageUploadId: true } })
+      const premios: { id: string; costPoints: number }[] = []
+      for (const p of DEMO_PREMIOS) {
+        const achado = existentes.find((e) => e.name === p.nome)
+        const premio = achado ?? (await d.premios.createPrize(ctx, { name: p.nome, description: p.descricao, costPoints: p.pontos, stock: p.estoque, active: true }))
+        premios.push({ id: premio.id, costPoints: p.pontos })
+        if (achado === undefined || achado.imageUploadId === null) await d.premios.setPrizeImage(ctx, premio.id, await lerFoto(p.foto))
+      }
+      const cfg = await d.fidelidade.getLoyaltySettings(ctx)
+      if (!cfg.rankingEnabled) await d.fidelidade.updateLoyaltySettings(ctx, cfg.version, { rankingEnabled: true })
+
+      // Quem mais pontuou (menos o cliente principal) resgata primeiro; se faltar saldo, a equipe soma o que falta (pela função de domínio).
+      const saldos = await ctx.db.loyaltyTransaction.groupBy({ by: ['customerId'], where: { customerId: { not: principal.id } }, _sum: { points: true } })
+      const ordem = [...saldos].sort((a, b) => (b._sum.points ?? 0) - (a._sum.points ?? 0)).map((s) => s.customerId)
+      const jaResgatado = await ctx.db.prizeRedemption.findMany({ where: { customerId: { not: principal.id } }, orderBy: { createdAt: 'asc' }, select: { id: true, status: true, customerId: true } })
+      for (const [k, r] of DEMO_RESGATES.entries()) {
+        const premio = premios[r.premio]
+        if (!premio) continue
+        relogio.t = antes(minuteToInstant(addDays(hoje, -r.diasAtras), 600 + k * 17, tz), now)
+        let resgate = jaResgatado[k]
+        if (!resgate) {
+          const clienteId = ordem[k] ?? clientePorIdx[k]?.id
+          if (!clienteId) continue
+          const saldo = await d.ledger.getBalance(ctx.db, clienteId)
+          if (saldo < premio.costPoints) await d.ledger.adjustPoints(ctx, { customerId: clienteId, points: premio.costPoints - saldo, reason: 'Bônus de boas-vindas' })
+          const feito = await d.resgates.redeemPrize(ctx, { prizeId: premio.id, customerId: clienteId })
+          resgate = { id: feito.redemption.id, status: 'PENDING', customerId: clienteId }
+        }
+        if (resgate.status === 'PENDING' && r.fim === 'entregue') await d.resgates.deliverRedemption(ctx, resgate.id)
+        if (resgate.status === 'PENDING' && r.fim === 'cancelado') await d.resgates.cancelRedemption(ctx, resgate.id, { reason: 'Cliente desistiu do prêmio.' })
+      }
+
+      // O cliente principal: pontos extras com histórico, um prêmio já retirado e saldo acima de 200.
+      for (const b of PRINCIPAL_PONTOS) {
+        if ((await ctx.db.loyaltyTransaction.count({ where: { customerId: principal.id, reason: b.motivo } })) > 0) continue
+        relogio.t = antes(minuteToInstant(addDays(hoje, -b.diasAtras), 560, tz), now)
+        await d.ledger.adjustPoints(ctx, { customerId: principal.id, points: b.pontos, reason: b.motivo })
+      }
+      const premioDele = premios[PRINCIPAL_RESGATE.premio]
+      if (premioDele && (await ctx.db.prizeRedemption.count({ where: { customerId: principal.id } })) === 0) {
+        relogio.t = antes(minuteToInstant(addDays(hoje, -PRINCIPAL_RESGATE.diasAtras), 650, tz), now)
+        const feito = await d.resgates.redeemPrize(ctx, { prizeId: premioDele.id, customerId: principal.id })
+        relogio.t = antes(addMinutes(relogio.t, 90), now)
+        await d.resgates.deliverRedemption(ctx, feito.redemption.id)
+      }
+      const saldo = await d.ledger.getBalance(ctx.db, principal.id)
+      if (saldo < PRINCIPAL_SALDO_MINIMO) {
+        relogio.t = now
+        await d.ledger.adjustPoints(ctx, { customerId: principal.id, points: PRINCIPAL_SALDO_MINIMO - saldo, reason: 'Bônus de fidelidade' })
+      }
+    })
+
+    // ---- 7. Banners ---------------------------------------------------------------------------------------------
+    await secao('banners', async () => {
+      const existentes = await ctx.db.banner.findMany({ select: { id: true, title: true, imageUploadId: true } })
+      for (const b of DEMO_BANNERS) {
+        const achado = existentes.find((e) => e.title === b.titulo)
+        if (achado && achado.imageUploadId !== null) continue
+        const id = achado?.id ?? (await d.banners.createBanner(ctx, { title: b.titulo, linkUrl: null, startsOn: null, endsOn: null, active: false })).id
+        await d.banners.setBannerImage(ctx, id, await lerFoto(b.foto))
+        await d.banners.updateBanner(ctx, id, { active: true })
+      }
+    })
+
+    // ---- 8. Loja -------------------------------------------------------------------------------------
+    await secao('loja', async () => {
+      // Retirada no balcão e entrega (CEP de origem em Curitiba). O Mercado Pago não é ligado: a demonstração não chama serviço externo.
+      const cfgLoja = await d.loja.getStoreSettings(ctx)
+      if (cfgLoja.pickupInstructions === null) {
+        await d.loja.updateStoreSettings(ctx, cfgLoja.version, {
+          pickupEnabled: true,
+          pickupInstructions: 'Retire no balcão, de segunda a sábado, das 8h às 18h. Leve o número do pedido.',
+          shippingEnabled: true,
+          originPostalCode: DEMO_CONTATO.postalCode,
+          defaultPackage: cfgLoja.defaultPackage,
+          paymentWindowMin: cfgLoja.paymentWindowMin,
+        })
+      }
+      const cats = await ctx.db.productCategory.findMany({ select: { id: true, name: true } })
+      const categorias: { id: string }[] = []
+      for (const nome of DEMO_CATEGORIAS) categorias.push(cats.find((c) => c.name === nome) ?? (await d.categorias.createCategory(ctx, { name: nome })))
+      const prods = await ctx.db.product.findMany({ select: { id: true, name: true, images: { select: { id: true } } } })
+      for (const p of DEMO_PRODUTOS) {
+        const achado = prods.find((x) => x.name === p.nome)
+        if (achado && achado.images.length > 0) continue
+        const id =
+          achado?.id ??
+          (
+            await d.produtos.createProduct(ctx, {
+              categoryId: categorias[p.categoria]?.id ?? null,
+              name: p.nome,
+              description: p.descricao,
+              priceCents: p.centavos,
+              promoPriceCents: p.promocao ?? null,
+              stock: p.estoque,
+              weightGrams: p.gramas,
+              lengthCm: null,
+              heightCm: null,
+              widthCm: null,
+              active: true,
+            })
+          ).id
+        await d.produtos.addProductImage(ctx, id, await lerFoto(p.foto))
+      }
+    })
+
+    // ---- 9. Pedidos ---------------------------------------------------------------------------------------------
+    // Pagamento: `createOrder` não chama provedor nenhum; o pagamento aprovado entra por `applyPayment`, o mesmo caminho do
+    // webhook, com o pagamento montado aqui (como a consulta ao Mercado Pago o devolveria). Nenhum `integrations()` é usado.
+    // Roda em toda rodada e casa cada pedido do plano com o que já existe pelo cliente e pelos itens (não pela posição): só o que falta é criado.
+    {
+      const prods = await ctx.db.product.findMany({ select: { id: true, name: true } })
+      const existentes = await ctx.db.order.findMany({
+        orderBy: { number: 'asc' },
+        select: { id: true, customerId: true, status: true, fulfillmentStatus: true, totalCents: true, items: { select: { productId: true, quantity: true } } },
+      })
+      const assinaturaDeItens = (itens: { productId: string | null; quantity: number }[]): string =>
+        itens.map((i) => `${i.productId ?? '-'}x${String(i.quantity)}`).sort().join(',')
+      const usados = new Set<string>()
+      for (const p of DEMO_PEDIDOS) {
+        relogio.t = antes(minuteToInstant(addDays(hoje, -p.diasAtras), p.minuto, tz), now)
+        const cliente = clientePorIdx[p.cliente]
+        if (!cliente) continue
+        const linhas = p.linhas.map((l) => ({ productId: prods.find((x) => x.name === DEMO_PRODUTOS[l.produto]?.nome)?.id ?? '', quantity: l.qtd }))
+        const quero = assinaturaDeItens(linhas)
+        let pedido: { id: string; status: string; fulfillmentStatus: string; totalCents: number } | undefined = existentes.find(
+          (o) => !usados.has(o.id) && o.customerId === cliente.id && assinaturaDeItens(o.items) === quero,
+        )
+        if (pedido) usados.add(pedido.id)
+        if (!pedido) {
+          const criado = await d.pedidos.createOrder(await doCliente(cliente), { lines: linhas, delivery: { method: 'PICKUP' }, note: null })
+          pedido = { id: criado.order.id, status: 'AWAITING_PAYMENT', fulfillmentStatus: 'PENDING', totalCents: criado.order.totalCents }
+          usados.add(pedido.id)
+        }
+        if (p.fim === 'cancelado') {
+          if (pedido.status === 'AWAITING_PAYMENT') await d.pedidos.cancelOrder(await doCliente(cliente), pedido.id, { reason: 'Mudei de ideia.' })
+          continue
+        }
+        if (pedido.status === 'AWAITING_PAYMENT') {
+          relogio.t = antes(addMinutes(relogio.t, 10), now)
+          await d.pagamentos.applyPayment(sistema, pedido.id, {
+            id: `demo-${pedido.id}`,
+            status: 'approved',
+            statusDetail: 'accredited',
+            amountCents: pedido.totalCents,
+            currency: 'BRL',
+            externalReference: pedido.id,
+            approvedAt: relogio.t,
+          })
+          pedido = { ...pedido, status: 'PAID' }
+        }
+        if (pedido.status !== 'PAID') continue
+        relogio.t = antes(addMinutes(relogio.t, 60), now)
+        if (p.fim === 'cancelado_pago') {
+          await d.pedidos.cancelOrder(ctx, pedido.id, { reason: 'Cliente desistiu da compra.' })
+        } else if (p.fim === 'entregue') {
+          if (pedido.fulfillmentStatus === 'PENDING') await d.pedidos.advanceFulfillment(ctx, pedido.id, { to: 'READY_FOR_PICKUP' })
+          if (pedido.fulfillmentStatus !== 'DELIVERED') await d.pedidos.advanceFulfillment(ctx, pedido.id, { to: 'DELIVERED' })
+        } else if (p.fim === 'pronto' && pedido.fulfillmentStatus === 'PENDING') {
+          await d.pedidos.advanceFulfillment(ctx, pedido.id, { to: 'READY_FOR_PICKUP' })
+        }
+      }
+      relogio.t = now
+    }
+
+  } finally {
+    // ---- 10. Fim da rodada, inclusive quando ela falha (cru) ------------------------------------------------------
+    // Descarta só o que esta rodada enfileirou (o que o app marcou antes dela fica), deixa de fora do Google Agenda as marcações
+    // inventadas por ela e só então religa os avisos ao cliente. Se a rodada parar no meio, os avisos nunca ficam desligados.
+    await prisma.notification.updateMany({ where: { businessId, status: 'PENDING', createdAt: { gte: inicioDaRodada } }, data: { status: 'SKIPPED', skipReason: 'demonstracao' } })
+    await silenciarAgenda()
+    await d.avisos.updateNotificationSettings(ctx, emTodos(true, tiposDoCliente))
+  }
 
   resumo['clientes'] = await ctx.db.customer.count()
   resumo['agendamentos'] = await ctx.db.appointment.count()
@@ -882,6 +953,9 @@ async function main(): Promise<void> {
   // Em segundo plano (partida de produção) as senhas nunca são mostradas, e tudo no log leva o prefixo `[demo]`.
   const emSegundoPlano = process.argv.includes('--em-segundo-plano')
   const log = (t: string) => console.log(`[demo] ${t}`)
+  // Segundo plano ao lado do servidor: um fio só e sem cache no tratamento das fotos, para não passar de uns 200 MB de memória.
+  sharp.concurrency(1)
+  sharp.cache(false)
   // Depois do `.env`: os módulos leem o ambiente ao serem carregados.
   const { prisma } = await import('../src/server/db/client')
   const { default: pg } = await import('pg')

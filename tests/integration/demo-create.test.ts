@@ -2,7 +2,8 @@ import { beforeAll, describe, expect, test, vi } from 'vitest'
 import { criarDemo, type DemoResultado, type DemoSenhas } from '../../scripts/demo-create'
 import { DEMO_CLIENTES, DEMO_DONO, DEMO_PREMIOS, DEMO_PRODUTOS, DEMO_PROFISSIONAIS, DEMO_SERVICOS, DEMO_SLUG, demoEmail } from '../../scripts/demo-data'
 import { prisma } from '@/server/db/client'
-import { hashPassword } from '@/server/auth/password'
+import { formatPhone } from '@/server/domain/customers/contact'
+import { hashPassword, verifyPassword } from '@/server/auth/password'
 import { variantOfPet } from '@/server/niches'
 import { resetDb } from '../setup/db'
 import { invariantesDoEncaixe } from '../setup/encaixe'
@@ -48,7 +49,7 @@ describe('conta, catálogo e equipe', () => {
   test('loja de Curitiba, nicho PET, módulos ligados, começo concluído', async () => {
     const conta = await prisma.business.findUniqueOrThrow({ where: { id: businessId }, include: { settings: true, modules: true, onboarding: true, branding: true } })
     expect(conta).toMatchObject({ niche: 'PET', name: 'Vila dos Bichos Pet Shop', status: 'ACTIVE', city: 'Curitiba', state: 'PR' })
-    expect(conta.phone).toMatch(/^\(41\) \d{4}-\d{4}$/)
+    expect(formatPhone(conta.phone ?? '')).toMatch(/^\(41\) \d{4}-\d{4}$/)
     expect(conta.addressLine).toBeTruthy()
     expect(conta.settings?.nicheOptions).toEqual({ servesCats: true })
     expect(conta.modules).toMatchObject({ loyalty: true, banners: true, store: true })
@@ -284,7 +285,6 @@ describe('pessoa que já existe e senha fixa', () => {
     await criarDemo(prisma, { now: AGORA, emailCliente: 'marina@exemplo.test' })
     expect(await prisma.customer.count({ where: { businessId: loja.id, userId: real.id } })).toBe(1)
     // O dono nasceu com a senha de DEMO_SENHA (o hash confere), sem imprimir nada.
-    const { verifyPassword } = await import('@/server/auth/password')
     const dono = await prisma.user.findUniqueOrThrow({ where: { email: DEMO_DONO.email } })
     expect(await verifyPassword(dono.passwordHash ?? '', 'Senha-Da-Demo-42')).toBe(true)
   }, MUITO * 2)
@@ -295,3 +295,71 @@ describe('pessoa que já existe e senha fixa', () => {
     expect(await prisma.business.count()).toBe(0)
   })
 })
+
+describe('o que o dono muda pelo app e o que se define depois', () => {
+  test('DEMO_CLIENTE_EMAIL e DEMO_SENHA definidos depois, e e-mail inválido recusado antes de gravar', async () => {
+    await resetDb()
+    await criarDemo(prisma, { now: AGORA })
+    const loja = await prisma.business.findUniqueOrThrow({ where: { slug: DEMO_SLUG } })
+    const antes = await contar2(loja.id)
+    // E-mail inválido: nada é gravado.
+    await expect(criarDemo(prisma, { now: AGORA, emailCliente: 'nao-e-email' })).rejects.toThrow(/DEMO_CLIENTE_EMAIL/)
+    expect(await prisma.user.count()).toBe(antes.pessoas)
+    // E-mail real definido depois: o cliente principal (com pets e histórico) passa para a pessoa nova, que nasce sem senha.
+    const principal = await prisma.customer.findFirstOrThrow({ where: { businessId: loja.id, email: EMAIL_PRINCIPAL } })
+    const aoCriar = vi.fn()
+    const r = await criarDemo(prisma, { now: AGORA, emailCliente: 'real@empresa.test', senha: 'Senha-Da-Demo-42', aoCriar })
+    expect(aoCriar).not.toHaveBeenCalled()
+    expect(r.clientePrincipalCriado).toBe(true)
+    const pessoa = await prisma.user.findUniqueOrThrow({ where: { email: 'real@empresa.test' } })
+    expect(pessoa.passwordHash).toBeNull()
+    const depois = await prisma.customer.findUniqueOrThrow({ where: { id: principal.id } })
+    expect(depois).toMatchObject({ userId: pessoa.id, email: 'real@empresa.test', phone: null })
+    const agora = await contar2(loja.id)
+    expect(agora).toEqual({ ...antes, pessoas: antes.pessoas + 1 })
+    // DEMO_SENHA definida depois vale para o dono fictício; a pessoa de e-mail real continua sem senha.
+    const dono = await prisma.user.findUniqueOrThrow({ where: { email: DEMO_DONO.email } })
+    expect(await verifyPassword(dono.passwordHash ?? '', 'Senha-Da-Demo-42')).toBe(true)
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: pessoa.id } })).passwordHash).toBeNull()
+    // Os avisos ao cliente continuam ligados e nada ficou na fila.
+    const n = (await prisma.businessSettings.findUniqueOrThrow({ where: { businessId: loja.id } })).notifications as Record<string, { email: boolean }>
+    expect(n['APPOINTMENT_CONFIRMED']?.email).toBe(true)
+  }, MUITO * 3)
+
+  test('pet renomeado, horário remarcado, aviso e marca do app: a partida seguinte não falha nem desfaz', async () => {
+    await resetDb()
+    await criarDemo(prisma, { now: AGORA })
+    const loja = await prisma.business.findUniqueOrThrow({ where: { slug: DEMO_SLUG } })
+    const businessId = loja.id
+    await prisma.pet.updateMany({ where: { businessId, name: 'Thor' }, data: { name: 'Trovão' } })
+    // Um horário confirmado no futuro, de outro cliente, é remarcado para a noite, sem conflito.
+    const alvo = await prisma.appointment.findFirstOrThrow({ where: { businessId, status: 'CONFIRMED', startsAt: { gt: AGORA }, customerId: { not: (await prisma.customer.findFirstOrThrow({ where: { businessId, email: EMAIL_PRINCIPAL } })).id } }, orderBy: { startsAt: 'asc' } })
+    await prisma.appointment.update({ where: { id: alvo.id }, data: { startsAt: new Date(alvo.startsAt.getTime() + 13 * 3_600_000), endsAt: new Date(alvo.endsAt.getTime() + 13 * 3_600_000) } })
+    // Um aviso que o app enfileirou antes da partida, e uma marca trocada pelo dono.
+    const principal = await prisma.customer.findFirstOrThrow({ where: { businessId, email: EMAIL_PRINCIPAL } })
+    const aviso = await prisma.notification.create({
+      data: { businessId, kind: 'APPOINTMENT_REMINDER_24H', channel: 'EMAIL', customerId: principal.id, scheduledFor: new Date(AGORA.getTime() + 3_600_000), dedupeKey: 'teste-aviso-do-app', createdAt: new Date(Date.now() - 3_600_000) },
+    })
+    await prisma.businessBranding.update({ where: { businessId }, data: { primaryColor: '#7C3AED' } })
+    const total = await prisma.appointment.count({ where: { businessId } })
+    const linhas: string[] = []
+    await criarDemo(prisma, { now: AGORA, log: (t) => linhas.push(t) })
+    expect(linhas.join('\n')).toMatch(/Pet de demonstração ausente \(fica de fora\): Thor/)
+    expect(await prisma.appointment.count({ where: { businessId } })).toBe(total)
+    expect((await prisma.notification.findUniqueOrThrow({ where: { id: aviso.id } })).status).toBe('PENDING')
+    expect((await prisma.businessBranding.findUniqueOrThrow({ where: { businessId } })).primaryColor).toBe('#7C3AED')
+    const n = (await prisma.businessSettings.findUniqueOrThrow({ where: { businessId } })).notifications as Record<string, { email: boolean }>
+    expect(n['APPOINTMENT_CONFIRMED']?.email).toBe(true)
+    // Nenhuma marcação da demo fica pendente de envio ao Google Agenda.
+    expect(await prisma.calendarSync.count({ where: { businessId, syncedGeneration: { lt: prisma.calendarSync.fields.generation } } })).toBe(0)
+  }, MUITO * 2)
+})
+
+async function contar2(businessId: string) {
+  return {
+    clientes: await prisma.customer.count({ where: { businessId } }),
+    pets: await prisma.pet.count({ where: { businessId } }),
+    agendamentos: await prisma.appointment.count({ where: { businessId } }),
+    pessoas: await prisma.user.count(),
+  }
+}

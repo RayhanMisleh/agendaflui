@@ -78,13 +78,17 @@ A loja fictícia "Vila dos Bichos Pet Shop" (identificador `vila-dos-bichos`, Cu
   (`pg_try_advisory_lock`) impede duas instâncias de criarem juntas: a segunda registra no log e sai.
 - **No terminal do contêiner**: `npm run demo:create`. Se não houver `DEMO_SENHA`, as senhas geradas aparecem uma única vez, só no terminal.
 
+Os logins são `eduardo.bittencourt@vila-dos-bichos.example` (dono) e `camila.duarte@vila-dos-bichos.example` (cliente principal, a menos que
+`DEMO_CLIENTE_EMAIL` esteja definido); toda partida os escreve numa linha `[demo] Logins: ...`, sem senha. Como o `.example` não recebe e-mail, "Esqueci a
+senha" não chega a eles: a senha é a de `DEMO_SENHA`.
+
 Variáveis (todas opcionais):
 
 | Variável | O que faz |
 |---|---|
 | `DEMO_LOJA` | `1` liga a criação na partida. Qualquer outro valor desliga. |
-| `DEMO_SENHA` | Senha do dono da loja e do cliente fictício (precisa cumprir as regras de senha; nunca é impressa). Sem ela, as senhas são aleatórias e ninguém as conhece. |
-| `DEMO_CLIENTE_EMAIL` | E-mail do cliente principal, com quem o dono mostra o app. Se a pessoa já existe, é reutilizada sem mudar senha, nome nem nada dela: só ganha o vínculo de cliente desta loja (e os pets e o histórico que faltarem). Sem ela, um e-mail fictício. |
+| `DEMO_SENHA` | Senha do dono da loja e do cliente fictício (precisa cumprir as regras de senha; nunca é impressa). Pode ser definida ou trocada depois da primeira partida: a partida seguinte a aplica ao dono e ao cliente `.example` quando a senha deles for outra. Sem ela, as senhas são aleatórias e ninguém as conhece. |
+| `DEMO_CLIENTE_EMAIL` | E-mail do cliente principal, com quem o dono mostra o app (precisa ser um e-mail válido). Pode ser definido ou trocado depois da primeira partida: o cliente principal, com pets e histórico, passa para essa pessoa. Se a pessoa já existe, é reutilizada sem mudar senha, nome nem nada dela: só ganha o vínculo de cliente desta loja. Se não existe, nasce sem senha (entra por "Esqueci a senha" ou pelo Google), nunca com a `DEMO_SENHA`. Sem a variável, um e-mail fictício. |
 
 O roteiro cria marca própria (logo, símbolo, paleta verde-azulada), endereço e telefone fictícios de Curitiba, retirada e entrega, módulos ligados,
 6 serviços por porte com foto, 4 profissionais com foto, 14 clientes (8 com conta e 6 de balcão) com pets de todos os portes e três gatos, agenda de
@@ -92,14 +96,19 @@ O roteiro cria marca própria (logo, símbolo, paleta verde-azulada), endereço 
 ficam em `scripts/demo-fotos/` (origem e licença de cada uma em `CREDITOS.md`) e vão na imagem do contêiner; a gravação usa o `STORAGE_DIR` do servidor, com o mesmo
 usuário. O cliente principal tem 3 pets com foto, mais de 200 pontos com histórico, visitas concluídas, **um** horário futuro próximo e dois pedidos.
 O começo do dono já vem concluído. Não chama nenhum serviço externo (os pagamentos entram pelo mesmo caminho do webhook e o Mercado Pago não é ligado)
-e funciona com `INTEGRATIONS_MODE=real`.
+e funciona com `INTEGRATIONS_MODE=real`. A compra na vitrine vai só até "Finalizar": sem as credenciais do Mercado Pago (e do Frenet, para entrega) ligadas na
+loja, o botão fica desativado e só há retirada. Para mostrar a compra completa, ligue as credenciais de teste dela nas integrações da loja. Os pedidos do
+histórico já vêm pagos. Na primeira partida, deixe uns 512 MB de memória livres no contêiner (o tratamento das fotos passa de 300 MB por alguns segundos).
 
 Todo e-mail fictício termina em `@vila-dos-bichos.example`: o TLD `.example` é reservado e nunca recebe correio, e o agendador e o envio de e-mails de
 acesso recusam esses endereços (aviso descartado com o motivo `undeliverable`), inclusive os avisos gerados depois. Os avisos para a equipe ficam desligados
 e a equipe tem senhas que ninguém conhece. Se algum e-mail da equipe já for ativo em outra loja, o roteiro para com uma mensagem clara e não grava nada.
 
-Rodar de novo não duplica nada: completa o que faltar se a rodada anterior caiu no meio, estende a agenda até 2 semanas à frente, conclui as marcações que já
-passaram e marca outro horário futuro para o cliente principal se o anterior já passou. Uma loja apagada ou arquivada por um admin nunca é recriada (a
+Rodar de novo não duplica nada: completa o que faltar se a rodada anterior caiu no meio, estende a agenda até 2 semanas à frente (um horário que o dono
+remarcou ou tirou não volta), conclui as marcações que já passaram e marca outro horário futuro para o cliente principal se o anterior já passou. Cliente, pet ou
+profissional renomeado ou apagado pelo app fica de fora do roteiro, com uma linha no log. A marca (nome, cores, imagens) só é reaplicada quando a do roteiro
+muda, mas os avisos ao cliente são religados em toda partida (ficam desligados durante ela, e voltam ao fim mesmo se ela falhar). Só os avisos enfileirados
+pela própria partida são descartados, e as marcações inventadas por ela não vão para a Google Agenda de ninguém, nem para a de quem ligou a dela como cliente principal. Uma loja apagada ou arquivada por um admin nunca é recriada (a
 auditoria de criação sobrevive à exclusão e é o marcador; o log diz que a loja foi apagada). Contas antigas com o identificador `demo` nunca são lidas nem alteradas.
 
 ## Backup e restauração
