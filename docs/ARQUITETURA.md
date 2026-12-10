@@ -168,6 +168,11 @@ e sem cobrança ligada (`plan_in_use`). `activateSubscription` recebe o `planId`
 documento; o plano dá ciclo, forma e fidelidade, que ficam copiados na cobrança, e vira o plano da conta. A forma vira o tipo do Asaas em
 `asaasBillingType` (cartão ou Pix é `UNDEFINED`); o ciclo vai ao Asaas na criação da assinatura. A fidelidade (`commitment_months` a partir do primeiro vencimento) só serve para avisar no cancelamento.
 
+**Teste grátis** (`billing/trial.ts`; as contas de data em `billing/trial-dates.ts`, usadas também pelas telas). `businesses.trial_ends_on` é o dia
+em que a cobrança começa, no calendário de São Paulo (nulo: sem teste). `changeTrial` dá, estende, muda, encerra e retira: relê o admin, trava `billing`,
+confere a versão da conta, recusa com cobrança aberta e audita (`billing.trial_*`). `activateSubscription` recusa vencimento antes do fim do teste e
+confere de novo sob a trava, na reserva. `currentTrial` diz se o teste ainda interessa: valendo, ou acabado sem cobrança aberta nem cancelada depois do fim dele.
+
 **Chave e segredos.** A chave de API é gravada só pelo admin (`billing/settings.ts`), cifrada com AAD `platform:asaas:api_key`; a
 tela vê só os 4 últimos caracteres. Texto puro só pelo leitor restrito `domain/platform/asaas-secrets.ts`, que só
 `src/server/domain/platform/billing/**` importa, e também por `billing/creds.ts` (`credsOrThrow`), com a mesma regra (ESLint e `tests/unit/asaas-secrets-imports.test.ts`). O `authToken` do webhook é

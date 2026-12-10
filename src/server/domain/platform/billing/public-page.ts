@@ -10,6 +10,7 @@ import { fineInterestText } from './money'
 import { parsePixExpiry } from './pix-expiry'
 import { daysOverdue, OPEN_STATUSES, PAID_STATUSES, payableBucket } from './status'
 import { applyPayment } from './sync'
+import { trialView } from './trial-dates'
 
 /*
  * Página pública de pagamento (spec 8): `/pagar/<token>`, sem sessão. O token (32 hex) é a única credencial; token malformado,
@@ -48,13 +49,16 @@ export type PublicPayment = {
   unavailable: boolean
 }
 
+/** A loja ainda está no teste grátis. `firstDueDate`: o primeiro vencimento, enquanto nada foi pago. */
+export type PublicTrial = { lastFreeDay: string; firstDueDate: string | null }
+
 export type PublicPage =
   | { state: 'indisponivel' }
-  | { state: 'em_dia'; businessName: string; nextDueDate: string | null; nextPaymentId: string | null }
+  | { state: 'em_dia'; businessName: string; nextDueDate: string | null; nextPaymentId: string | null; trial: PublicTrial | null }
   | { state: 'pago'; businessName: string; valueCents: number; paidDay: string }
   /** O mês em destaque está em análise de risco (cartão): sem QR nem botões de pagamento, só a conferência. */
   | { state: 'em_analise'; businessName: string; paymentId: string; month: string; valueCents: number; yearly: boolean }
-  | { state: 'pagar'; businessName: string; ownerFirstName: string | null; main: PublicPayment; others: PublicPayment[] }
+  | { state: 'pagar'; businessName: string; ownerFirstName: string | null; main: PublicPayment; others: PublicPayment[]; trial: PublicTrial | null }
 
 const INDISPONIVEL: PublicPage = { state: 'indisponivel' }
 
@@ -209,6 +213,7 @@ type Loaded = {
   open: BillingPayment[]
   recentPaid: BillingPayment | null
   windowDays: number
+  trial: PublicTrial | null
 }
 
 async function load(token: string, now: Date): Promise<Loaded | null> {
@@ -221,6 +226,7 @@ async function load(token: string, now: Date): Promise<Loaded | null> {
         select: {
           name: true,
           status: true,
+          trialEndsOn: true,
           memberships: { where: { role: 'OWNER', active: true }, orderBy: { createdAt: 'asc' }, take: 1, select: { user: { select: { name: true } } } },
         },
       },
@@ -237,6 +243,9 @@ async function load(token: string, now: Date): Promise<Loaded | null> {
     }),
     prisma.billingSettings.findUnique({ where: { id: 1 }, select: { payableWindowDays: true } }),
   ])
+  const endsOn = customer.business.trialEndsOn
+  const trial = endsOn === null ? null : trialView(dbDateToLocal(endsOn), todayIn(TZ, now))
+  const anyPaid = trial?.state === 'active' && (await prisma.billingPayment.count({ where: { subscriptionId: sub.id, status: { in: [...PAID_STATUSES] } } })) > 0
   return {
     businessName: customer.business.name,
     ownerFirstName: firstName(customer.business.memberships[0]?.user.name),
@@ -244,6 +253,7 @@ async function load(token: string, now: Date): Promise<Loaded | null> {
     open,
     recentPaid: paid,
     windowDays: settings?.payableWindowDays ?? DEFAULT_WINDOW_DAYS,
+    trial: trial?.state === 'active' ? { lastFreeDay: trial.lastFreeDay, firstDueDate: anyPaid || open[0] === undefined ? null : dbDateToLocal(open[0].dueDate) } : null,
   }
 }
 
@@ -273,13 +283,14 @@ export async function resolvePublicPage(token: string, now: Date, focus: { payme
       ownerFirstName: data.ownerFirstName,
       main: await detailed(main, data.sub, today, creds, now),
       others: others.map((p) => summary(p, data.sub, today)),
+      trial: data.trial,
     }
   }
   if (data.recentPaid !== null && data.recentPaid.paidAt !== null) {
     return { state: 'pago', businessName: data.businessName, valueCents: data.recentPaid.valueCents, paidDay: todayIn(TZ, data.recentPaid.paidAt) }
   }
   const next = upcoming[0]
-  return { state: 'em_dia', businessName: data.businessName, nextDueDate: next ? dbDateToLocal(next.dueDate) : null, nextPaymentId: next?.id ?? null }
+  return { state: 'em_dia', businessName: data.businessName, nextDueDate: next ? dbDateToLocal(next.dueDate) : null, nextPaymentId: next?.id ?? null, trial: data.trial }
 }
 
 /** O cliente revelou o PIX ou abriu o boleto: registra a primeira visualização do mês (só mês do token e em aberto). */

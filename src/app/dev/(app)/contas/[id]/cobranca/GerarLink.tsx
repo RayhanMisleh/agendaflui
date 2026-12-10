@@ -4,6 +4,7 @@ import type { PlanView } from '@/server/domain/platform/billing/plans'
 import { maskDocument } from '@/shared/masks'
 import { adjustDueDate, dueDateAdjustedNotice, isLocalDate } from '@/server/time'
 import { Button, Card, ChoiceCard, EmptyHint, Field, FormErrors, Input, MoneyField } from '@/ui/components'
+import { formatLocalDate } from '@/ui/format'
 import { formatMoneyInput } from '@/ui/money'
 import { resumoDoPlano } from '../../../_lib/planos'
 import { estadoInicial } from '../forms'
@@ -21,6 +22,8 @@ export type DadosLink = {
   attachedPlanId: string | null
   /** Primeiro vencimento sugerido (`AAAA-MM-DD`), ou vazio. */
   suggestedDueDate: string
+  /** Em teste grátis: o dia em que a cobrança começa (o primeiro vencimento não vem antes). */
+  trialEndsOn: string | null
 }
 
 /** Aviso de dia útil para a data digitada, ou `null` (data incompleta, no passado ou já em dia útil). */
@@ -84,7 +87,7 @@ export function GerarLink({ dados, anexar, ativar }: { dados: DadosLink; anexar:
           <EmptyHint>Este plano está desativado. Escolha outro para gerar o link.</EmptyHint>
         </Card>
       ) : (
-        <Cobranca key={`${plano.id}-${plano.version}`} dados={dados} plano={plano} acao={ativar} />
+        <Cobranca key={`${plano.id}-${plano.version}-${dados.suggestedDueDate}`} dados={dados} plano={plano} acao={ativar} />
       )}
     </>
   )
@@ -95,7 +98,8 @@ function Cobranca({ dados, plano, acao }: { dados: DadosLink; plano: PlanView; a
   const [state, formAction, pending] = useActionState(comAviso, estadoInicial({ version: String(dados.businessVersion), planId: plano.id, planVersion: String(plano.version) }))
   const [vencimento, setVencimento] = useState(dados.suggestedDueDate)
   const [documento, setDocumento] = useState('')
-  const aviso = avisoDeDiaUtil(vencimento)
+  // Antes do fim do teste o servidor recusa a data: não faz sentido falar do dia útil dela.
+  const aviso = dados.trialEndsOn !== null && vencimento < dados.trialEndsOn ? null : avisoDeDiaUtil(vencimento)
   return (
     <Card as="section" aria-labelledby="ativar-titulo">
       <h2 id="ativar-titulo" className="af-section__title">
@@ -116,8 +120,8 @@ function Cobranca({ dados, plano, acao }: { dados: DadosLink; plano: PlanView; a
         <Field label="Valor (R$)" hint="Vem do plano. Mude só se combinou outro valor com esta loja." error={state.fields.value}>
           <MoneyField name="value" defaultValue={formatMoneyInput(plano.valueCents)} />
         </Field>
-        <Field label="Primeiro vencimento" hint="O dia dele vira o dia fixo da cobrança (de 1 a 28)." error={state.fields.dueDate}>
-          <Input type="date" name="dueDate" value={vencimento} onChange={(e) => setVencimento(e.target.value)} />
+        <Field label="Primeiro vencimento" hint={`${dados.trialEndsOn === null ? '' : `A partir de ${formatLocalDate(dados.trialEndsOn)}, quando o teste grátis acaba. `}O dia dele vira o dia fixo da cobrança (de 1 a 28).`} error={state.fields.dueDate}>
+          <Input type="date" name="dueDate" min={dados.trialEndsOn ?? undefined} value={vencimento} onChange={(e) => setVencimento(e.target.value)} />
         </Field>
         </div>
         {aviso ? (

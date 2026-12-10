@@ -7,7 +7,7 @@ import type { BusinessBilling } from '@/server/domain/platform/billing/queries'
 import { formatDateTime } from '@/server/time'
 import { Button, Card, Checkbox, ConfirmDialog, CopyButton, EmptyHint, Field, LinkButton, MoneyField, StatusDot } from '@/ui/components'
 import type { StateTone } from '@/ui/components'
-import { formatLocalDate, formatMoney } from '@/ui/format'
+import { formatLocalDate, formatMoney, shortDate } from '@/ui/format'
 import { formatMoneyInput } from '@/ui/money'
 import { estadoInicial } from '../forms'
 import type { AcaoConta } from '../forms'
@@ -32,17 +32,19 @@ const LINHAS_VISIVEIS = 8
 
 const plural = (n: number, um: string, varios: string): string => `${n} ${n === 1 ? um : varios}`
 
-/** "Em dia", "vence em X dias" ou "vencida há X dias". */
+/** "Em dia", "vence em X dias", "vencida há X dias", "em teste até DD/MM" ou "teste acabou". */
 export function textoDaSituacao(s: BusinessBilling['situation']): string {
   if (s.kind === 'overdue') return `Vencida há ${plural(s.days ?? 0, 'dia', 'dias')}`
   if (s.kind === 'due_soon') {
     if (s.days === 0) return 'Vence hoje'
     return `Vence em ${plural(s.days ?? 0, 'dia', 'dias')}`
   }
+  if (s.kind === 'trial') return `Em teste até ${shortDate(s.lastFreeDay)}`
+  if (s.kind === 'trial_ended') return 'Teste acabou'
   return s.kind === 'ok' ? 'Em dia' : 'Sem cobrança'
 }
 
-export const TOM_DA_SITUACAO: Record<BusinessBilling['situation']['kind'], StateTone> = { ok: 'success', due_soon: 'warning', overdue: 'danger', none: 'neutral' }
+export const TOM_DA_SITUACAO: Record<BusinessBilling['situation']['kind'], StateTone> = { ok: 'success', due_soon: 'warning', overdue: 'danger', none: 'neutral', trial: 'success', trial_ended: 'warning' }
 
 function CamposValor({ mensalidade, fields }: { mensalidade: Mensalidade; fields: Record<string, string> }) {
   const [emAberto, setEmAberto] = useState(true)

@@ -1,8 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react'
-import { CircleAlert, CircleCheck, CreditCard, FileText, QrCode } from 'lucide-react'
-import type { PublicPage, PublicPayment } from '@/server/domain/platform/billing/public-page'
+import { CircleAlert, CircleCheck, CreditCard, FileText, Gift, QrCode } from 'lucide-react'
+import type { PublicPage, PublicPayment, PublicTrial } from '@/server/domain/platform/billing/public-page'
 import { Button, Card, CopyButton } from '@/ui/components'
 import { jaPaguei, recarregar, revelouPagamento, verMes, type Resposta } from './actions'
 
@@ -22,6 +22,18 @@ function Vencimento({ p }: { p: PublicPayment }) {
       Vence em {data(p.dueDate)}
       {p.daysOverdue > 0 ? <strong className="af-pagar__late"> · vencida há {p.daysOverdue} {p.daysOverdue === 1 ? 'dia' : 'dias'}</strong> : null}
     </p>
+  )
+}
+
+/** Ainda no teste grátis: até quando, e quando vence a primeira cobrança. */
+function Teste({ t }: { t: PublicTrial }) {
+  return (
+    <div className="af-pagar__trial">
+      <Gift size={20} aria-hidden="true" />
+      <p>
+        <strong>Teste grátis até {data(t.lastFreeDay)}.</strong> {t.firstDueDate === null ? null : `A primeira cobrança vence em ${data(t.firstDueDate)}.`}
+      </p>
+    </div>
   )
 }
 
@@ -255,13 +267,20 @@ export function PaginaPagamento({ token, inicial }: Props) {
           <CircleCheck size={20} aria-hidden="true" /> Tudo certo
         </p>
         <h1 className="af-pagar__title">{page.businessName}</h1>
-        <p>{page.nextDueDate !== null ? `Próxima mensalidade em ${data(page.nextDueDate)}.` : 'Não há mensalidade a pagar agora.'}</p>
+        {page.trial !== null ? <Teste t={page.trial} /> : null}
+        <p>{page.trial !== null && page.trial.firstDueDate !== null ? 'Você não precisa pagar nada agora.' : page.nextDueDate !== null ? `Próxima mensalidade em ${data(page.nextDueDate)}.` : 'Não há mensalidade a pagar agora.'}</p>
         {proximo !== null ? (
           <Button
             loading={pendente}
-            onClick={() => iniciar(async () => receber(await verMes(token, proximo), 'botao'))}
+            onClick={() =>
+              iniciar(async () => {
+                // Só abre o mês: ninguém disse que pagou, então não há "ainda não vimos o pagamento".
+                const r = await verMes(token, proximo)
+                receber(r, r.limited ? 'botao' : 'silencioso')
+              })
+            }
           >
-            Pagar a próxima agora
+            {page.trial !== null && page.trial.firstDueDate !== null ? 'Pagar a primeira já' : 'Pagar a próxima agora'}
           </Button>
         ) : null}
         {aviso !== null ? <p role="status">{aviso}</p> : null}
@@ -277,6 +296,7 @@ export function PaginaPagamento({ token, inicial }: Props) {
         <p className="af-pagar__hello">{saudacao}</p>
         <h1 className="af-pagar__title">{main.yearly ? 'Anuidade' : 'Mensalidade'} de {main.month}</h1>
         <p className="af-pagar__store">{page.businessName}</p>
+        {page.trial !== null ? <Teste t={page.trial} /> : null}
         <p className="af-pagar__value" data-testid="valor">
           {brl(main.valueCents)}
         </p>

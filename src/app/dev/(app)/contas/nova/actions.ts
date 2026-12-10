@@ -6,6 +6,7 @@ import { createBusiness, validateNewBusiness } from '@/server/domain/platform/bu
 import { getCustomization, updateBrand, updateModules, updateRulesAsAdmin, validateAccountSetup } from '@/server/domain/platform/customization'
 import type { BrandInput } from '@/server/domain/platform/customization'
 import type { SchedulingRules } from '@/server/domain/settings/scheduling-rules'
+import type { NewTrial } from '@/server/domain/platform/billing/trial'
 import { adminAction } from '../../_lib/action'
 import type { PlatformAdminActor } from '../../_lib/action'
 import { renomear } from '@/app/_lib/campos'
@@ -17,7 +18,7 @@ function vazio(valor: string): boolean {
   return valor.trim() === ''
 }
 
-const ROTULO_DOMINIO: Record<string, string> = { 'owner.name': 'ownerName', 'owner.email': 'ownerEmail' }
+const ROTULO_DOMINIO: Record<string, string> = { 'owner.name': 'ownerName', 'owner.email': 'ownerEmail', 'trial.period': 'trial', 'trial.lastFreeDay': 'trialDate' }
 
 function dadosDaConta(v: WizardData) {
   return {
@@ -29,6 +30,8 @@ function dadosDaConta(v: WizardData) {
     niche: 'PET' as const,
     nicheOptions: { servesCats: v.servesCats },
     ...(vazio(v.planId) ? {} : { planId: v.planId }),
+    // Quem valida o período é o domínio; a data só vale com "Outro período".
+    trial: { period: v.trial as NewTrial['period'], lastFreeDay: v.trialDate },
     owner: { name: v.ownerName, email: v.ownerEmail },
   }
 }
@@ -133,6 +136,7 @@ async function executar(admin: PlatformAdminActor, v: WizardData): Promise<Wizar
     emailSent: criada.emailSent,
     customerLinkUrl: customerLinkUrl(criada.business.slug),
     pendencias: falhas.map((f) => (f.motivo ? `${PENDENCIA[f.codigo]}: ${f.motivo}` : `${PENDENCIA[f.codigo]}.`)),
+    trialEndsOn: criada.trialEndsOn,
     faltou: falhas.map((f) => f.codigo),
   }
 }

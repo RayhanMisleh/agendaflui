@@ -28,6 +28,7 @@ import { THEME_WARNING_TEXT } from '@/shared/theme/derive'
 import { ACCENT_FIELD_LABEL, PRIMARY_FIELD_LABEL, SIDEBAR_FIELD_LABEL } from '@/shared/theme/labels'
 import type { FormState } from '@/app/_lib/form-state'
 import type { PlanView } from '@/server/domain/platform/billing/plans'
+import { PeriodoDoTeste, fraseDoTeste, inicioDaCobranca } from '../../_lib/PeriodoDoTeste'
 import { resumoDoPlano } from '../../_lib/planos'
 import type { LimitesDeRegras } from '../[id]/FormsConta'
 import { criarConta } from './actions'
@@ -53,6 +54,8 @@ const ROTULOS: Record<string, string> = {
   customerChangeWindowMin: 'Prazo para o cliente mudar',
   bufferMin: 'Intervalo entre atendimentos',
   planId: 'Plano',
+  trial: 'Teste grátis',
+  trialDate: 'Último dia grátis',
   ownerName: 'Nome do dono',
   ownerEmail: 'E-mail do dono',
 }
@@ -64,13 +67,13 @@ type Estado = FormState<WizardData>
  * envia tudo de uma vez; com JavaScript mostra uma etapa por vez, com o trilho no alto e a prévia da marca ao lado.
  * Os campos são controlados (o estado sobrevive a erro de validação) e a conta só é criada no envio final.
  */
-export function Wizard({ initial, grades, limites, planos }: { initial: Estado; planos: PlanView[] } & LimitesDeRegras) {
+export function Wizard({ initial, grades, limites, planos, hoje }: { initial: Estado; planos: PlanView[]; hoje: string } & LimitesDeRegras) {
   // "Criar outra conta" troca a chave e o assistente recomeça do zero (estado, ação e campos).
   const [rodada, setRodada] = useState(0)
-  return <AssistenteDeConta key={rodada} initial={initial} grades={grades} limites={limites} planos={planos} onAgain={() => setRodada((r) => r + 1)} />
+  return <AssistenteDeConta key={rodada} initial={initial} grades={grades} limites={limites} planos={planos} hoje={hoje} onAgain={() => setRodada((r) => r + 1)} />
 }
 
-function AssistenteDeConta({ initial, grades, limites, planos, onAgain }: { initial: Estado; planos: PlanView[]; onAgain: () => void } & LimitesDeRegras) {
+function AssistenteDeConta({ initial, grades, limites, planos, hoje, onAgain }: { initial: Estado; planos: PlanView[]; hoje: string; onAgain: () => void } & LimitesDeRegras) {
   const [state, formAction, pending] = useActionState(criarConta, initial)
   const hidratado = useHydrated()
   const [v, setV] = useState<WizardValues>(() => pickValues(initial.values))
@@ -131,6 +134,7 @@ function AssistenteDeConta({ initial, grades, limites, planos, onAgain }: { init
   const comPrevia = !hidratado || step === 1
   const ultima = step === STEPS.length - 1
   const rotulosErro = ROTULOS
+  const cobrancaEm = inicioDaCobranca(v.trial, v.trialDate, hoje, hoje)
 
   return (
     <Card className="af-wizard">
@@ -287,6 +291,22 @@ function AssistenteDeConta({ initial, grades, limites, planos, onAgain }: { init
                 {erro('planId')}
               </p>
             ) : null}
+            <div className="af-wizard__bloco">
+              <h3 className="af-section__title">Teste grátis</h3>
+              <p className="af-wizard__help">Um tempo sem pagar antes da primeira cobrança. O plano pode ficar para quando o cliente decidir.</p>
+              <PeriodoDoTeste
+                periodo={v.trial}
+                onPeriodo={(valor) => set('trial', valor)}
+                data={v.trialDate}
+                onData={(valor) => set('trialDate', valor)}
+                nomes={{ periodo: 'trial', data: 'trialDate' }}
+                erros={{ periodo: erro('trial'), data: erro('trialDate') }}
+                hoje={hoje}
+                inicio={hoje}
+                comSemTeste
+                dataSempre={!hidratado}
+              />
+            </div>
           </Etapa>
 
           <Etapa i={6} step={step} hidratado={hidratado} tituloRef={tituloRef} titulo="Dono da conta" ajuda="Quem manda na conta. Se o e-mail já tem cadastro, a pessoa é vinculada sem trocar a senha e recebe um aviso de acesso novo. Senão, recebe o convite para definir a senha.">
@@ -309,6 +329,8 @@ function AssistenteDeConta({ initial, grades, limites, planos, onAgain }: { init
               <dd>Pet shop · Gatos: {v.servesCats ? 'sim' : 'não'}</dd>
               <dt>Plano</dt>
               <dd>{planos.find((p) => p.id === v.planId)?.name ?? 'Definir depois'}</dd>
+              <dt>Teste grátis</dt>
+              <dd>{v.trial === 'none' ? 'Sem teste' : cobrancaEm === null ? 'Falta escolher o último dia grátis' : fraseDoTeste(cobrancaEm)}</dd>
               <dt>Módulos</dt>
               <dd>{[v.loyalty && 'Fidelidade', v.banners && 'Banners', v.store && 'Loja'].filter(Boolean).join(', ') || 'Só a agenda'}</dd>
             </dl>
@@ -412,6 +434,12 @@ function Concluida({ result, onAgain }: { result: WizardResult; onAgain: () => v
             ? `Enviamos para ${result.ownerEmail} o convite para definir a senha.`
             : `O convite para ${result.ownerEmail} não saiu por e-mail. Reenvie o convite na página da conta.`}
       </p>
+
+      {result.trialEndsOn === null ? null : (
+        <p className="af-teste__frase">
+          <strong>Teste grátis.</strong> {fraseDoTeste(result.trialEndsOn)}
+        </p>
+      )}
 
       <div className="af-done__row">
         <label htmlFor="link-clientes" className="af-done__label">

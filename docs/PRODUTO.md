@@ -205,12 +205,19 @@ Detalhes técnicos em `docs/ARQUITETURA.md`.
   duas abas: **Mensalidades** (um mês por linha, com busca, situação, forma e vencimento na URL; clicar abre a aba Cobrança da loja) e
   **Planos**. A Visão geral tem um bloco Cobrança (o número "Mensalidades vencidas" conta todos os meses vencidos em aberto), a lista de Contas mostra a situação da
   cobrança de cada conta e uma faixa no topo do painel avisa quando o webhook do Asaas está interrompido ou com erro.
+- **Teste grátis**: ao criar a conta (etapa Plano) ou na aba Cobrança, o admin escolhe sem teste, 7 dias, 15 dias, 1 mês (de calendário)
+  ou outro período (o último dia grátis, até 1 ano à frente). O último dia grátis é a véspera do dia em que a cobrança começa. Na aba Cobrança
+  dá para dar, estender (soma ao fim do teste que vale), mudar, encerrar e retirar o teste, também em conta que já existe, enquanto não houver cobrança
+  aberta; com o link gerado o teste não muda (cancela-se a cobrança e gera-se outra). O link pode ser gerado durante o teste: o primeiro
+  vencimento vem preenchido com o dia em que a cobrança começa (dia 29, 30 ou 31 vira o dia 1 seguinte) e não pode ser antes dele. O fim do
+  teste não bloqueia a loja nem cobra sozinho: a lista de Contas mostra "Em teste até DD/MM" ou "Teste acabou", e a Visão geral lista os testes que
+  acabam nos próximos 7 dias e os que acabaram sem cobrança, com o contato do dono. O plano pode ficar para depois.
 - **Página pública de pagamento** (`/pagar/<token>` no host do app, sem sessão): o link fixo de cada loja com cobrança. Mostra
   só o nome da loja, o primeiro nome do dono, valor, vencimento e mês (ou "Anuidade", no plano anual), mais PIX (QR e copia e cola),
   boleto (linha digitável e PDF) e cartão (abre a fatura do Asaas; nunca recebemos dado de cartão) conforme a forma do plano e a chave PIX da conta. Estados: a pagar (o mês a pagar mais antigo em destaque, os outros
   abaixo), pago (últimos 7 dias), em dia (com "Pagar a próxima agora") e indisponível (token malformado, desconhecido, loja
   arquivada ou sem cobrança ativa: mesma tela). "Já paguei" e a volta para a aba conferem o mês no Asaas (sem consulta
-  periódica). O mês só conta como visto quando o cliente revela o PIX ou abre o boleto.
+  periódica). Durante o teste grátis a página diz até quando ele vai e quando vence a primeira cobrança. O mês só conta como visto quando o cliente revela o PIX ou abre o boleto.
 - **Auditoria** (abas Registros, `/auditoria`, e Sistema, `/auditoria/sistema`): registros de todas as contas com filtros; e o estado do sistema (fila de avisos, falhas recentes com "tentar de novo", banco de dados e execuções do agendador).
 - **Configurações** (aba Integrações, `/configuracoes`, com a situação de cada uma): **Google** (`/configuracoes/google`: ID e segredo do cliente OAuth) e **Asaas** (`/configuracoes/asaas`: chave de API, ambiente sandbox ou produção, webhook, multa, juros, janela de "a pagar" e aviso do Asaas, e "Limpar dados de teste" no sandbox).
 - **Admins** e Meu perfil (`/perfil`). `/vitrine`: vitrine de componentes (admin logado). Menu: Visão geral, Contas, Cobrança, Admins, Auditoria, Configurações.

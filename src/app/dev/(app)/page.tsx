@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { ArrowRight, Plus } from 'lucide-react'
 import { requirePlatformAdmin } from '@/server/auth/guards'
 import { billingKpis, billingOverview } from '@/server/domain/platform/billing/queries'
+import { trialsToWatch } from '@/server/domain/platform/billing/trial'
 import { getOverview } from '@/server/domain/platform/metrics'
 import { formatBrl } from '@/server/notifications/render'
 import { Card, EmptyState, LinkButton, StatNumber, StatTile } from '@/ui/components'
@@ -12,6 +13,7 @@ import { ShellPage } from '@/ui/shells'
 import { HorariosNota } from './_lib/HorariosNota'
 import { quando } from './_lib/format'
 import { QuietTable } from './QuietTable'
+import { TestesTable } from './TestesTable'
 
 export const metadata: Metadata = { title: 'Visão geral | Agenda Flui' }
 
@@ -33,10 +35,20 @@ async function cobrancaDoDia(admin: Awaited<ReturnType<typeof requirePlatformAdm
   }
 }
 
+/** Os testes grátis para acompanhar; se a consulta falhar, o bloco some e o resto continua. */
+async function testesParaVer(admin: Awaited<ReturnType<typeof requirePlatformAdmin>>, agora: Date) {
+  try {
+    return await trialsToWatch(admin, agora)
+  } catch (err) {
+    console.error(JSON.stringify({ level: 'error', event: 'trials_overview_failed', error: err instanceof Error ? err.name : 'unknown' }))
+    return []
+  }
+}
+
 export default async function VisaoGeralPage() {
   const admin = await requirePlatformAdmin()
   const agora = new Date()
-  const [o, cobranca] = await Promise.all([getOverview(admin, agora), cobrancaDoDia(admin, agora)])
+  const [o, cobranca, testes] = await Promise.all([getOverview(admin, agora), cobrancaDoDia(admin, agora), testesParaVer(admin, agora)])
   const total = o.accounts.active + o.accounts.suspended + o.accounts.archived
   const criar = (
     <LinkButton href="/contas/nova" variant="primary" icon={<Plus size={18} />}>
@@ -147,6 +159,18 @@ export default async function VisaoGeralPage() {
                 <StatTile size="md" label="Mensalidades vencidas" value={cobranca.overdueToday} />
               </Card>
             </div>
+          </section>
+        )}
+
+        {testes.length === 0 ? null : (
+          <section aria-labelledby="vg-testes" className="af-overview__section">
+            <h3 id="vg-testes" className="af-section__title">
+              Testes grátis
+            </h3>
+            <p className="af-section__help">Os que acabam nos próximos 7 dias e os que acabaram sem cobrança: fale com o dono e gere o link.</p>
+            <Card className="af-listpanel">
+              <TestesTable testes={testes} />
+            </Card>
           </section>
         )}
 

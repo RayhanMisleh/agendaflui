@@ -28,6 +28,9 @@ export type WizardValues = {
   autoConfirm: boolean
   // Plano de cobrança (vazio: definir depois)
   planId: string
+  // Teste grátis: `none` ou o período; a data é o último dia grátis e só vale com `date`
+  trial: string
+  trialDate: string
   // Dono
   ownerName: string
   ownerEmail: string
@@ -44,6 +47,8 @@ export type WizardResult = {
   customerLinkUrl: string
   /** Passos depois da criação que falharam, em texto para a pessoa. */
   pendencias: string[]
+  /** O dia em que a cobrança começa (`AAAA-MM-DD`); `null` sem teste grátis. */
+  trialEndsOn: string | null
 }
 
 /** Valores do formulário mais o resultado da criação (só existe depois que a conta foi criada). */
@@ -71,6 +76,8 @@ export const EMPTY_VALUES: WizardValues = {
   bufferMin: '0',
   autoConfirm: true,
   planId: '',
+  trial: 'none',
+  trialDate: '',
   ownerName: '',
   ownerEmail: '',
 }
@@ -87,7 +94,7 @@ export const STEPS: ReadonlyArray<{ id: StepId; label: string; fields: readonly 
     label: 'Regras',
     fields: ['slotStepMin', 'minLeadMin', 'maxAdvanceDays', 'customerChangeWindowMin', 'bufferMin', 'autoConfirm'],
   },
-  { id: 'plano', label: 'Plano', fields: ['planId'] },
+  { id: 'plano', label: 'Plano', fields: ['planId', 'trial', 'trialDate'] },
   { id: 'dono', label: 'Dono', fields: ['ownerName', 'ownerEmail'] },
 ]
 

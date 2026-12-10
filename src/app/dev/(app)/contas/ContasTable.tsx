@@ -66,6 +66,7 @@ const COLUNAS: DataColumn<ContaLinha>[] = [
     key: 'mensalidade',
     header: 'Mensalidade',
     nowrap: true,
+    wide: true,
     cell: (c) => (c.mensalidade === null ? 'Sem dado' : <StatusDot tone={TOM_DA_SITUACAO[c.mensalidade.kind]} label={textoDaSituacao(c.mensalidade)} />),
   },
   {

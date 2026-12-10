@@ -36,7 +36,7 @@ function mes(o: Partial<PublicPayment> = {}): PublicPayment {
     ...o,
   }
 }
-const pagar = (main: PublicPayment, others: PublicPayment[] = []): PublicPage => ({ state: 'pagar', businessName: 'Pet Feliz', ownerFirstName: 'Maria', main, others })
+const pagar = (main: PublicPayment, others: PublicPayment[] = []): PublicPage => ({ state: 'pagar', businessName: 'Pet Feliz', ownerFirstName: 'Maria', main, others, trial: null })
 const pago: PublicPage = { state: 'pago', businessName: 'Pet Feliz', valueCents: 9900, paidDay: '2026-12-07' }
 
 function visibilidade(estado: 'visible' | 'hidden') {
@@ -213,7 +213,7 @@ describe('outros estados', () => {
 
   test('em dia: próxima mensalidade e o botão de pagar adiantado', async () => {
     acoes.verMes.mockResolvedValue({ limited: false, page: pagar(mes({ paymentId: 'p9' })) })
-    render(<PaginaPagamento token={TOKEN} inicial={{ state: 'em_dia', businessName: 'Pet Feliz', nextDueDate: '2027-01-10', nextPaymentId: 'p9' }} />)
+    render(<PaginaPagamento token={TOKEN} inicial={{ state: 'em_dia', businessName: 'Pet Feliz', nextDueDate: '2027-01-10', nextPaymentId: 'p9', trial: null }} />)
     expect(screen.getByText('Próxima mensalidade em 10/01/2027.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Pagar a próxima agora' }))
     await waitFor(() => expect(acoes.verMes).toHaveBeenCalledWith(TOKEN, 'p9'))
@@ -237,7 +237,7 @@ describe('outros estados', () => {
   })
 
   test('em dia sem próxima: sem botão', () => {
-    render(<PaginaPagamento token={TOKEN} inicial={{ state: 'em_dia', businessName: 'Pet Feliz', nextDueDate: null, nextPaymentId: null }} />)
+    render(<PaginaPagamento token={TOKEN} inicial={{ state: 'em_dia', businessName: 'Pet Feliz', nextDueDate: null, nextPaymentId: null, trial: null }} />)
     expect(screen.queryByRole('button')).toBeNull()
   })
 
@@ -245,4 +245,11 @@ describe('outros estados', () => {
     render(<PaginaPagamento token={TOKEN} inicial={null} />)
     expect(screen.getByText('Muitos acessos agora')).toBeTruthy()
   })
+})
+
+test('em teste grátis: diz até quando e quando vence a primeira cobrança', () => {
+  render(<PaginaPagamento token={TOKEN} inicial={{ state: 'em_dia', businessName: 'Pet Feliz', nextDueDate: '2027-01-11', nextPaymentId: 'p9', trial: { lastFreeDay: '2027-01-09', firstDueDate: '2027-01-11' } }} />)
+  expect(screen.getByText('Teste grátis até 09/01/2027.')).toBeTruthy()
+  expect(screen.getByText(/A primeira cobrança vence em 11\/01\/2027/)).toBeTruthy()
+  expect(screen.getByText('Você não precisa pagar nada agora.')).toBeTruthy()
 })

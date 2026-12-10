@@ -98,6 +98,13 @@ function checkDueDate(firstDueDate: string, now: Date): void {
   if (firstDueDate < todayIn(PLATFORM_TIME_ZONE, now)) throw fieldError('firstDueDate', 'O vencimento não pode ser no passado.')
 }
 
+/** Durante o teste grátis nada vence: o primeiro vencimento é o dia em que a cobrança começa, ou depois. */
+function checkTrial(trialEndsOn: Date | null, firstDueDate: string): void {
+  if (trialEndsOn === null) return
+  const start = dbDateToLocal(trialEndsOn)
+  if (firstDueDate < start) throw fieldError('firstDueDate', `A conta está em teste grátis. Escolha um vencimento a partir de ${start.split('-').reverse().join('/')}.`)
+}
+
 /** CPF/CNPJ numérico e válido; CNPJ alfanumérico tem motivo próprio (o Asaas ainda não o aceita). */
 function checkedDocument(raw: string): string {
   const d = normalizarDocumento(raw)
@@ -119,8 +126,9 @@ async function reserve(actor: PlatformAdminActor, business: Business, i: { plan:
       }
       // O plano que a tela mostrou ainda é o mesmo: ciclo, forma e fidelidade vêm dele, e uma edição no meio mudaria a cobrança.
       if ((await tx.billingPlan.count({ where: { id: i.plan.id, version: i.planVersion, active: true } })) !== 1) throw conflito()
-      const current = await tx.business.findUnique({ where: { id: business.id }, select: { status: true } })
+      const current = await tx.business.findUnique({ where: { id: business.id }, select: { status: true, trialEndsOn: true } })
       if (current?.status !== 'ACTIVE') throw invalidState('Só uma conta ativa pode ter mensalidade.')
+      checkTrial(current.trialEndsOn, i.firstDueDate)
       const open = await tx.billingSubscription.findFirst({ where: { businessId: business.id, status: { in: ['CREATING', 'ACTIVE', 'CANCEL_FAILED'] } }, select: { status: true } })
       if (open !== null) throw new DomainError('conflict', open.status === 'CANCEL_FAILED' ? MSG_JA_ATIVA_PENDENTE : MSG_JA_ATIVA, { reason: 'billing_already_active' })
       const settings = await tx.billingSettings.findUnique({ where: { id: 1 }, select: { fineBp: true, interestMonthBp: true } })
@@ -359,6 +367,7 @@ export async function activateSubscription(
   const found = idOk ? await prisma.business.findUnique({ where: { id: businessId } }) : null
   if (found === null) throw new DomainError('not_found', 'Conta não encontrada.')
   if (found.status !== 'ACTIVE') throw invalidState('Só uma conta ativa pode ter mensalidade.')
+  checkTrial(found.trialEndsOn, i.firstDueDate)
 
   let document: string
   let business = found

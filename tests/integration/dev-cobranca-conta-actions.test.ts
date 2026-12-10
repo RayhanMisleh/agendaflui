@@ -22,6 +22,7 @@ import {
   cancelarMes,
   desfazerDinheiro,
   estornarMes,
+  mudarTeste,
   receberEmDinheiro,
   restaurarMes,
 } from '@/app/dev/(app)/contas/[id]/cobranca/actions'
@@ -76,6 +77,18 @@ describe('plano da conta', () => {
     const b = await makeBusiness()
     const r = await anexarPlano(b.id, ini, form({ version: '99', planId: planoId }))
     expect(r.message).toBe(MSG_CONFLITO)
+  })
+})
+
+describe('teste grátis', () => {
+  test('dar, encerrar e retirar pela ação; erro do período marca o campo do formulário', async () => {
+    const b = await makeBusiness()
+    const ok = await mudarTeste(b.id, ini, form({ version: '1', trial: 'month', trialDate: '' }))
+    expect(ok.message).toBe('Teste grátis salvo. A cobrança começa em 07/01/2027.')
+    expect((await mudarTeste(b.id, ini, form({ version: '1', trial: 'end' }))).message).toBe(MSG_CONFLITO)
+    expect((await mudarTeste(b.id, ini, form({ version: '2', trial: 'date', trialDate: '' }))).fields).toHaveProperty('trialDate')
+    expect((await mudarTeste(b.id, ini, form({ version: '2', trial: 'end' }))).message).toBe('Teste grátis encerrado.')
+    expect((await mudarTeste(b.id, ini, form({ version: '3', trial: 'none' }))).message).toBe('Teste grátis retirado.')
   })
 })
 
