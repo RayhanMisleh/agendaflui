@@ -13,6 +13,7 @@ pet-2 e pet-4 foram recortados de novo, centrados no rosto do pet. `produto-mant
 | banner-1.webp | Pexels | https://www.pexels.com/photo/5206554/ | Blue Orchid Creations Photography (https://www.pexels.com/@blue-orchid-creations-photography-3485708/) | Pexels License |
 | banner-2.webp | Pexels | https://www.pexels.com/photo/15130483/ | Sharon Snider (https://www.pexels.com/@sharon-snider-2339082/) | Pexels License |
 | banner-3.webp | Pexels | https://www.pexels.com/photo/17186345/ | honggyu kim (https://www.pexels.com/@honggyu-kim-582278127/) | Pexels License |
+| capa.webp | Pexels | https://www.pexels.com/photo/13062569/ | Makiko Fujimoto (https://www.pexels.com/@makiko-fujimoto-283680117/) | Pexels License |
 | servico-banho.webp | Pexels | https://www.pexels.com/photo/13062569/ | Makiko Fujimoto (https://www.pexels.com/@makiko-fujimoto-283680117/) | Pexels License |
 | servico-banho-tosa.webp | Pexels | https://www.pexels.com/photo/19145895/ | Goochie Poochie Grooming (https://www.pexels.com/@goochie-poochie/) | Pexels License |
 | servico-tosa-higienica.webp | Pexels | https://www.pexels.com/photo/6816866/ | Gustavo Fring (https://www.pexels.com/@gustavo-fring/) | Pexels License |

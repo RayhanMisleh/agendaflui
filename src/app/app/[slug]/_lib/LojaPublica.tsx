@@ -2,17 +2,12 @@ import { MapPin, MessageCircle, Phone } from 'lucide-react'
 import type { StorePerson } from '@/server/auth/customer-access'
 import type { Storefront } from '@/server/domain/storefront/storefront'
 import { Avatar, Bubbles, LinkButton } from '@/ui/components'
+import { cx } from '@/ui/components/cx'
 import { formatMoney } from '@/ui/format'
 import { ServiceIcon } from '@/ui/service-icon'
 import { FeitoCom } from '@/ui/shells'
 import { LOJA_DESATIVADA } from './mensagens'
 import { UsarMinhaConta } from './UsarMinhaConta'
-
-/** "R$ 50,00" ou "a partir de R$ 50,00" (o preço muda com o porte). */
-export function precoDoServico(from: Storefront['services'][number]['from']): string | null {
-  if (!from) return null
-  return `${from.varies ? 'a partir de ' : ''}${formatMoney(from.cents)}`
-}
 
 export type LojaPublicaVisit =
   | { kind: 'anonymous' }
@@ -34,7 +29,8 @@ export function LojaPublica(p: {
   const { brand, storefront: s, visit } = p
   const agendar = `/${p.slug}/agendar`
   const voltaOuAgendar = p.volta ?? agendar
-  const logo = brand.logoUrl ?? brand.symbolUrl
+  // O símbolo é quadrado e cabe no círculo; o logo, quase sempre largo, só entra sem ele.
+  const logo = brand.symbolUrl ?? brand.logoUrl
   const blocked = visit.kind === 'visitor' && visit.blocked
   return (
     <main id="conteudo" tabIndex={-1} className="af-cl-public" aria-labelledby="loja-nome">
@@ -98,7 +94,7 @@ export function LojaPublica(p: {
             <ul className="af-cl-services__list">
               {s.services.map((v) => (
                 <li key={v.id} className="af-cl-service">
-                  <span className="af-cl-service__icon">
+                  <span className={cx('af-cl-service__icon', v.imageUrl && 'af-cl-service__icon--photo')}>
                     {v.imageUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element -- a foto vem do armazenamento da conta; sem otimização aqui
                       <img src={v.imageUrl} alt="" className="af-cl-service__photo" />
@@ -115,7 +111,8 @@ export function LojaPublica(p: {
                     <span className="af-cl-service__meta">{v.durationLabel}</span>
                   </span>
                   <span className="af-cl-service__price">
-                    {precoDoServico(v.from)}
+                    {v.from?.varies ? <span className="af-cl-service__from">a partir de </span> : null}
+                    {v.from ? formatMoney(v.from.cents) : null}
                   </span>
                 </li>
               ))}

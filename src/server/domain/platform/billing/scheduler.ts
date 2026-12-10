@@ -133,7 +133,8 @@ async function openDailyGate(now: Date): Promise<string | null> {
     if (today !== null) return null
     const row = await tx.schedulerRun.create({ data: { kind: 'billing_daily', startedAt: now, ok: true, summary: '' }, select: { id: true } })
     return row.id
-  })
+    // Logo depois da partida o banco pode estar ocupado: espera a conexão mais que os 2 s padrão.
+  }, { maxWait: 10_000 })
 }
 
 type Tally = BillingDailyResult

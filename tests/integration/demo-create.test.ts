@@ -59,6 +59,7 @@ describe('conta, catálogo e equipe', () => {
     expect(conta.branding?.logoUploadId).not.toBeNull()
     expect(conta.branding?.symbolUploadId).not.toBeNull()
     expect(conta.branding?.faviconUploadId).not.toBeNull()
+    expect(conta.branding?.loginImageUploadId).not.toBeNull()
     const loja = await prisma.storeSettings.findUniqueOrThrow({ where: { businessId } })
     expect(loja).toMatchObject({ pickupEnabled: true, shippingEnabled: true, originPostalCode: '80230010' })
   })

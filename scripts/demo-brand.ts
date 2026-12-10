@@ -23,9 +23,9 @@ async function png(svg: Buffer, largura: number, altura: number): Promise<Uint8A
   return new Uint8Array(bytes)
 }
 
-/** Logo (1200 × 400), símbolo (512 × 512) e favicon (64 × 64) em PNG, dentro dos limites de `src/server/storage/images.ts`. */
-export async function renderDemoBrandImages(): Promise<{ logo: Uint8Array; symbol: Uint8Array; favicon: Uint8Array }> {
+/** Logo (1200 × 400), símbolo (512 × 512) e favicon (64 × 64) em PNG, e a foto de capa (entrada e página pública), dentro dos limites de `src/server/storage/images.ts`. */
+export async function renderDemoBrandImages(): Promise<{ logo: Uint8Array; symbol: Uint8Array; favicon: Uint8Array; loginImage: Uint8Array }> {
   const [logo, simbolo] = await Promise.all([readFile(arquivo('logo.svg')), readFile(arquivo('simbolo.svg'))])
   const [logoPng, symbolPng, faviconPng] = await Promise.all([png(logo, 1200, 400), png(simbolo, 512, 512), png(simbolo, 64, 64)])
-  return { logo: logoPng, symbol: symbolPng, favicon: faviconPng }
+  return { logo: logoPng, symbol: symbolPng, favicon: faviconPng, loginImage: (await lerFoto('capa')).bytes }
 }

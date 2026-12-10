@@ -90,7 +90,7 @@ Variáveis (todas opcionais):
 | `DEMO_SENHA` | Senha do dono da loja e do cliente fictício (precisa cumprir as regras de senha; nunca é impressa). Pode ser definida ou trocada depois da primeira partida: a partida seguinte a aplica ao dono e ao cliente `.example` quando a senha deles for outra. Sem ela, as senhas são aleatórias e ninguém as conhece. |
 | `DEMO_CLIENTE_EMAIL` | E-mail do cliente principal, com quem o dono mostra o app (precisa ser um e-mail válido). Pode ser definido ou trocado depois da primeira partida: o cliente principal, com pets e histórico, passa para essa pessoa. Se a pessoa já existe, é reutilizada sem mudar senha, nome nem nada dela: só ganha o vínculo de cliente desta loja. Se não existe, nasce sem senha (entra por "Esqueci a senha" ou pelo Google), nunca com a `DEMO_SENHA`. Sem a variável, um e-mail fictício. |
 
-O roteiro cria marca própria (logo, símbolo, paleta verde-azulada), endereço e telefone fictícios de Curitiba, retirada e entrega, módulos ligados,
+O roteiro cria marca própria (logo, símbolo, foto de capa, paleta verde-azulada), endereço e telefone fictícios de Curitiba, retirada e entrega, módulos ligados,
 6 serviços por porte com foto, 4 profissionais com foto, 14 clientes (8 com conta e 6 de balcão) com pets de todos os portes e três gatos, agenda de
 4 semanas atrás a 2 semanas à frente (com um encaixe e sempre com horário livre), fidelidade, 3 banners e a loja com 14 produtos com foto. As fotos
 ficam em `scripts/demo-fotos/` (origem e licença de cada uma em `CREDITOS.md`) e vão na imagem do contêiner; a gravação usa o `STORAGE_DIR` do servidor, com o mesmo

@@ -368,6 +368,7 @@ export async function criarDemo(
         .update(imagens.logo)
         .update(imagens.symbol)
         .update(imagens.favicon)
+        .update(imagens.loginImage)
         .digest('hex')
       const ultima = await prisma.auditLog.findFirst({ where: { businessId, action: ACAO_MARCA }, orderBy: { createdAt: 'desc' }, select: { metadata: true } })
       const gravada = ultima?.metadata && typeof ultima.metadata === 'object' && !Array.isArray(ultima.metadata) ? ultima.metadata['assinatura'] : undefined
@@ -383,6 +384,7 @@ export async function criarDemo(
         await d.marca.replaceBrandImage(ctx, 'logo', { bytes: imagens.logo })
         await d.marca.replaceBrandImage(ctx, 'symbol', { bytes: imagens.symbol })
         await d.marca.replaceBrandImage(ctx, 'favicon', { bytes: imagens.favicon })
+        await d.marca.replaceBrandImage(ctx, 'loginImage', { bytes: imagens.loginImage })
         await d.audit.audit(ctx, { action: ACAO_MARCA, targetType: 'demo', targetId: 'marca', metadata: { assinatura } })
         log('Marca aplicada.')
       }
