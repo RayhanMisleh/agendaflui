@@ -87,7 +87,7 @@ export function EnderecoForm({ slug, endereco, nomeInicial = '', primeiro = fals
               <Input name="street" autoComplete="address-line1" required maxLength={120} value={c.street} onChange={mudar('street')} invalid={Boolean(f['street'])} />
             </Field>
             <div className="af-cl-form__pair">
-              <Field label="Número" error={f['number']}>
+              <Field label="Número" hint="Ou S/N" error={f['number']}>
                 <Input name="number" required maxLength={10} value={c.number} onChange={mudar('number')} invalid={Boolean(f['number'])} />
               </Field>
               <Field label="Complemento" hint="Opcional" error={f['complement']}>
