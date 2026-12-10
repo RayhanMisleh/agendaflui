@@ -52,6 +52,8 @@ export type PublicPage =
   | { state: 'indisponivel' }
   | { state: 'em_dia'; businessName: string; nextDueDate: string | null; nextPaymentId: string | null }
   | { state: 'pago'; businessName: string; valueCents: number; paidDay: string }
+  /** O mês em destaque está em análise de risco (cartão): sem QR nem botões de pagamento, só a conferência. */
+  | { state: 'em_analise'; businessName: string; paymentId: string; month: string; valueCents: number; yearly: boolean }
   | { state: 'pagar'; businessName: string; ownerFirstName: string | null; main: PublicPayment; others: PublicPayment[] }
 
 const INDISPONIVEL: PublicPage = { state: 'indisponivel' }
@@ -121,8 +123,19 @@ async function detailed(row: BillingPayment, sub: BillingSubscription, today: st
   const base = summary(row, sub, today)
   const pix = acceptsPix(sub.method)
   const boleto = acceptsBoleto(sub.method)
-  const card = acceptsCard(sub.method) && row.invoiceUrl !== null
   let unavailable = false
+  // Cartão sem fatura gravada: relê o mês no Asaas (a fatura costuma chegar depois); sem ela, a tela pede para tentar de novo.
+  let invoiceUrl = row.invoiceUrl
+  if (acceptsCard(sub.method) && invoiceUrl === null && creds !== null) {
+    try {
+      await applyPayment(row.asaasPaymentId, { creds, eventType: null, clock: () => now })
+      invoiceUrl = (await prisma.billingPayment.findUnique({ where: { id: row.id }, select: { invoiceUrl: true } }))?.invoiceUrl ?? null
+    } catch (err) {
+      if (!(err instanceof IntegrationError)) throw err
+      unavailable = true
+    }
+  }
+  const card = acceptsCard(sub.method) && invoiceUrl !== null
   let pixPayload = row.pixPayload
   let pixExpiresAt = row.pixExpiresAt
   let field = row.identificationField
@@ -179,7 +192,7 @@ async function detailed(row: BillingPayment, sub: BillingSubscription, today: st
     hasPix: pix && (pixReady || unavailable || !(boletoReady || card)),
     hasBoleto: boleto && (boletoReady || unavailable || !(pixReady || card)),
     hasCard: card,
-    cardUrl: card ? row.invoiceUrl : null,
+    cardUrl: card ? invoiceUrl : null,
     pixPayload,
     pixQrSvg: pixPayload === null ? null : await QRCode.toString(pixPayload, { type: 'svg', margin: 1 }),
     identificationField: field,
@@ -247,6 +260,10 @@ export async function resolvePublicPage(token: string, now: Date, focus: { payme
 
   const chosen = focus.paymentId !== undefined && UUID.test(focus.paymentId) ? data.open.find((p) => p.id === focus.paymentId) : undefined
   const main = chosen ?? payable[0]
+  if (main?.status === 'IN_ANALYSIS') {
+    const p = summary(main, data.sub, today)
+    return { state: 'em_analise', businessName: data.businessName, paymentId: p.paymentId, month: p.month, valueCents: p.valueCents, yearly: p.yearly }
+  }
   if (main !== undefined) {
     const creds = await readAsaasCreds()
     const others = chosen === undefined ? payable.slice(1) : []
@@ -286,8 +303,8 @@ export async function recordPublicView(token: string, paymentId: string, now: Da
  */
 export async function checkPublicPayment(token: string, now: Date, focus: { paymentId?: string } = {}): Promise<PublicPage> {
   const page = await resolvePublicPage(token, now, focus)
-  if (page.state !== 'pagar') return page
-  const row = await prisma.billingPayment.findUnique({ where: { id: page.main.paymentId }, select: { asaasPaymentId: true } })
+  if (page.state !== 'pagar' && page.state !== 'em_analise') return page
+  const row = await prisma.billingPayment.findUnique({ where: { id: page.state === 'pagar' ? page.main.paymentId : page.paymentId }, select: { asaasPaymentId: true } })
   const creds = await readAsaasCreds()
   if (row === null || creds === null) return page
   try {

@@ -110,9 +110,27 @@ describe('estados e indisponível', () => {
     const com = pagar(await resolvePublicPage(token, NOW))
     expect(com.main).toMatchObject({ yearly: false, hasCard: true, hasPix: false, hasBoleto: false, unavailable: false })
     await prisma.billingPayment.update({ where: { id: c.paymentId }, data: { invoiceUrl: null } })
+    c.fake.setPayment(c.asaasPaymentId, { invoiceUrl: null })
     const sem = pagar(await resolvePublicPage(token, NOW))
     expect(sem.main).toMatchObject({ hasCard: false, cardUrl: null })
     expect(sem.main.unavailable).toBe(true)
+  })
+
+  test('só cartão sem a fatura gravada: a página relê o mês no Asaas e acha a fatura', async () => {
+    await prisma.billingSubscription.update({ where: { id: c.subscriptionId }, data: { method: 'CREDIT_CARD' } })
+    await prisma.billingPayment.update({ where: { id: c.paymentId }, data: { invoiceUrl: null } })
+    const p = pagar(await resolvePublicPage(token, NOW))
+    expect(p.main).toMatchObject({ hasCard: true, unavailable: false })
+    expect(p.main.cardUrl).toContain('https://asaas.fake/i/')
+  })
+
+  test('mês em análise de risco: estado próprio, sem Pix nem cartão, e "Já paguei" confere o mês', async () => {
+    await prisma.billingPayment.update({ where: { id: c.paymentId }, data: { status: 'IN_ANALYSIS' } })
+    c.fake.setPayment(c.asaasPaymentId, { status: 'AWAITING_RISK_ANALYSIS' })
+    const page = await resolvePublicPage(token, NOW)
+    expect(page).toEqual({ state: 'em_analise', businessName: c.business.name, paymentId: c.paymentId, month: 'dez/2026', valueCents: 9900, yearly: false })
+    expect((await checkPublicPayment(token, NOW)).state).toBe('em_analise')
+    expect(chamadas('getPix')).toHaveLength(0)
   })
 
   test('cobrança antiga sem plano continua abrindo (Pix, mensal)', async () => {

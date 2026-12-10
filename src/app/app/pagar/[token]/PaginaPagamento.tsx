@@ -42,8 +42,10 @@ function Metodos({ token, p, onRetry, retrying }: { token: string; p: PublicPaym
       </Button>
     </div>
   )
+  const semForma = !p.hasPix && !p.hasBoleto && !(p.hasCard && p.cardUrl !== null)
   return (
     <div className="af-pagar__methods">
+      {semForma ? <section aria-label="Forma de pagamento" className="af-pagar__method">{tentar}</section> : null}
       {p.hasPix ? (
         <section aria-label="PIX" className="af-pagar__method">
           {p.pixPayload === null && !p.unavailable ? (
@@ -145,9 +147,8 @@ export function PaginaPagamento({ token, inicial }: Props) {
 
   const principal = useRef<{ id: string; mes: string } | null>(null)
   const ultimaConferencia = useRef(0)
-  const emDestaque = page?.state === 'pagar' ? page.main : null
-  const destaqueId = emDestaque?.paymentId
-  const destaqueMes = emDestaque?.month
+  const destaqueId = page?.state === 'pagar' ? page.main.paymentId : page?.state === 'em_analise' ? page.paymentId : undefined
+  const destaqueMes = page?.state === 'pagar' ? page.main.month : page?.state === 'em_analise' ? page.month : undefined
   useEffect(() => {
     principal.current = destaqueId === undefined || destaqueMes === undefined ? null : { id: destaqueId, mes: destaqueMes }
   }, [destaqueId, destaqueMes])
@@ -171,7 +172,7 @@ export function PaginaPagamento({ token, inicial }: Props) {
   // Voltou para a aba (por exemplo, do app do banco): confere uma vez, no máximo a cada 20 s. Nunca de tempos em tempos.
   const estado = page?.state
   useEffect(() => {
-    if (estado !== 'pagar') return
+    if (estado !== 'pagar' && estado !== 'em_analise') return
     const aoVoltar = (): void => {
       const atual = principal.current
       if (document.visibilityState !== 'visible' || ocupado.current || atual === null) return
@@ -214,6 +215,35 @@ export function PaginaPagamento({ token, inicial }: Props) {
         <p>
           Recebemos {brl(page.valueCents)} em {data(page.paidDay)}. Não precisa fazer mais nada.
         </p>
+      </Card>
+    )
+  }
+  if (page.state === 'em_analise') {
+    return (
+      <Card>
+        <p className="af-pagar__ok">
+          <CircleAlert size={20} aria-hidden="true" /> Pagamento em análise
+        </p>
+        <h1 className="af-pagar__title">{page.yearly ? 'Anuidade' : 'Mensalidade'} de {page.month}</h1>
+        <p className="af-pagar__store">{page.businessName}</p>
+        <p className="af-pagar__value">{brl(page.valueCents)}</p>
+        <p>Recebemos o seu pagamento e ele está em análise. Não pague de novo. Quando for aprovado, esta página avisa.</p>
+        <Button
+          variant="ghost"
+          loading={pendente}
+          onClick={() =>
+            iniciar(async () => {
+              ultimaConferencia.current = Date.now()
+              const r = await jaPaguei(token, page.paymentId)
+              if (r.limited) return setAviso('Aguarde alguns segundos e tente de novo.')
+              setPage(r.page)
+              setAviso(r.page.state === 'em_analise' ? 'Ainda em análise. Pode levar alguns minutos.' : null)
+            })
+          }
+        >
+          Conferir de novo
+        </Button>
+        {aviso !== null ? <p role="status">{aviso}</p> : null}
       </Card>
     )
   }
