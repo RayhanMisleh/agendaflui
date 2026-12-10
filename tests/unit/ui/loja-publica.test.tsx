@@ -19,7 +19,7 @@ const loja: Storefront = {
   rules: { changeWindowMin: 120, changeWindowLabel: 'até 2 h antes' },
 }
 const marca: { name: string; logoUrl: string | null; symbolUrl: string | null; loginImageUrl: string | null } = { name: 'Focinho Feliz', logoUrl: null, symbolUrl: null, loginImageUrl: null }
-const pessoa = { userId: 'u1', name: 'Marina Souza', email: 'marina@exemplo.test', phone: '(11) 98888-7777' }
+const pessoa = { userId: 'u1', name: 'Marina Souza', email: 'marina@exemplo.test', phone: '(11) 98888-7777', avatarUrl: null }
 
 function ver(visit: LojaPublicaVisit, o: { volta?: string | null; brand?: typeof marca } = {}) {
   return render(<LojaPublica slug="loja-a" brand={o.brand ?? marca} storefront={loja} visit={visit} volta={o.volta ?? null} />)

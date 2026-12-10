@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 
-export type ClienteSkeletonVariant = 'inicio' | 'lista' | 'detalhe' | 'fluxo' | 'grade'
+export type ClienteSkeletonVariant = 'inicio' | 'lista' | 'detalhe' | 'fluxo' | 'grade' | 'perfil'
 
 function Bloco({ w, h, className }: { w?: string; h?: string; className?: string }) {
   const style = { '--w': w, '--h': h } as CSSProperties
@@ -57,6 +57,19 @@ function Corpo({ variant }: { variant: ClienteSkeletonVariant }) {
               <Bloco key={i} h="5rem" className="af-skel--card" />
             ))}
           </div>
+        </>
+      )
+    case 'perfil':
+      return (
+        <>
+          <div className="af-cl-me af-cl-skel__me">
+            <Bloco w="7.5rem" h="7.5rem" className="af-skel--round" />
+            <Bloco w="11rem" h="1.75rem" />
+            <Bloco w="14rem" />
+            <Bloco w="8rem" h="2.25rem" />
+          </div>
+          <Bloco h="10.75rem" className="af-skel--card" />
+          <Bloco h="3.25rem" />
         </>
       )
     case 'grade':

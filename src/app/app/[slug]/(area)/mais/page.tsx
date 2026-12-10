@@ -3,14 +3,16 @@ import Link from 'next/link'
 import { ChevronRight, ExternalLink, LogOut } from 'lucide-react'
 import { requireCustomer } from '@/server/auth/guards'
 import { getPersonAccount } from '@/server/auth/person-account'
-import { Avatar, SubmitButton } from '@/ui/components'
+import { FotoDaPessoa } from '@/app/_lib/FotoDaPessoa'
+import { um } from '@/app/_lib/params'
+import { SubmitButton } from '@/ui/components'
 import { ClientePagina, maisItems, type MaisItem } from '@/ui/shells'
 import { metadataDaLoja } from '../../_lib/loja'
 import { sairDaLoja } from './actions'
 
-type Props = { params: Promise<{ slug: string }> }
+type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({ params }: Pick<Props, 'params'>): Promise<Metadata> {
   return metadataDaLoja((await params).slug, 'Mais')
 }
 
@@ -35,10 +37,10 @@ function Linha({ item }: { item: MaisItem }) {
 }
 
 /**
- * Mais: quem está entrando e um menu só (Histórico de horários, Minha conta, Trocar de loja com duas ou mais, Abrir painel para a
+ * Mais: a foto da pessoa (com o envio), o nome e o e-mail, e um menu só (Histórico de horários, Minha conta, Trocar de loja com duas ou mais, Abrir painel para a
  * equipe, Suporte). No pé, Sair (de volta à entrada da loja) e o aviso dos termos.
  */
-export default async function MaisPage({ params }: Props) {
+export default async function MaisPage({ params, searchParams }: Props) {
   const { slug } = await params
   const visit = await requireCustomer(slug, `/${slug}/mais`)
   const conta = await getPersonAccount(visit.person.userId, visit.store.businessId)
@@ -61,11 +63,7 @@ export default async function MaisPage({ params }: Props) {
       }
     >
       <div className="af-cl-me">
-        <Avatar name={visit.person.name} size="lg" />
-        <div className="af-cl-me__who">
-          <p className="af-cl-me__name">{visit.person.name}</p>
-          <p className="af-cl-me__email">{visit.person.email}</p>
-        </div>
+        <FotoDaPessoa pessoa={visit.person} destino={`/${slug}/mais`} codigo={um((await searchParams).foto)} />
       </div>
       <nav aria-label="Mais opções" className="af-cl-menu-group">
         <ul className="af-cl-menu">

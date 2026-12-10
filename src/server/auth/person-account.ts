@@ -9,6 +9,7 @@ import { emailSchema, personNameSchema } from '@/server/domain/platform/schemas'
 import { isSafeRecipient } from '@/server/notifications/channels/types'
 import { deliverAccessMail } from '@/server/notifications/deliver-mail'
 import { renderEmailChangeCode } from '@/server/notifications/render-account'
+import { uploadUrl } from '@/server/storage/images'
 import { emailChangeUnlinksGoogle } from '@/shared/person'
 import { formatDateTime, toIsoInstant } from '@/server/time'
 import { AuthError } from './actor'
@@ -41,6 +42,7 @@ export type PersonAccountView = {
   email: string
   phone: string | null
   phoneLabel: string | null
+  avatarUrl: string | null
   hasPassword: boolean
   google: { email: string; linkedAt: Date } | null
   googleAvailable: boolean
@@ -57,7 +59,7 @@ const precisaDeSenha = (mensagem: string): DomainError => new DomainError('confl
 
 /** Lê a pessoa, a equipe e as lojas dela para a tela. `customerBusinessId` é a última loja usada (marca a atual). */
 export async function getPersonAccount(userId: string, customerBusinessId: string | null): Promise<PersonAccountView> {
-  const pessoa = await prisma.user.findUnique({ where: { id: userId } })
+  const pessoa = await prisma.user.findUnique({ where: { id: userId }, include: { avatar: { select: { path: true } } } })
   if (!pessoa) throw new DomainError('not_found', 'Conta não encontrada.')
   const [clientes, vinculo, googleAvailable, agenda] = await Promise.all([
     prisma.customer.findMany({
@@ -84,6 +86,7 @@ export async function getPersonAccount(userId: string, customerBusinessId: strin
     email: pessoa.email,
     phone: pessoa.phone,
     phoneLabel: pessoa.phone ? formatPhone(pessoa.phone) : null,
+    avatarUrl: uploadUrl(pessoa.avatar),
     hasPassword: pessoa.passwordHash !== null,
     google:
       pessoa.googleSub !== null && pessoa.googleEmail !== null && pessoa.googleLinkedAt !== null

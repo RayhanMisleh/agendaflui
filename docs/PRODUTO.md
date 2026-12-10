@@ -22,7 +22,7 @@ Termos fixos em todas as contas (`src/shared/terms.ts`): "Profissional/Profissio
     cliente (a última usada ou a ligação mais recente); sem nenhuma, a tela "sem loja".
   - `/painel/**`: painel do negócio. `/painel/comecar`: começo do dono.
   - `/<slug>/**`: área do cliente da loja (grupos de rota `(acesso)` para entrar e cadastrar, `(area)` para o resto).
-  - `/conta`: Minha conta (nome, e-mail, senha, Google, Google Agenda, avisos).
+  - `/conta`: Minha conta (foto, nome, e-mail, senha, Google, Google Agenda, avisos).
 - `DEV_HOST` (produção: `dev.agendaflui.com.br`): painel dev.
 - `LEGACY_PAINEL_HOST` (opcional): só redireciona (308) o endereço antigo do painel para o `APP_HOST`.
 - Nomes de rota do sistema não podem ser slug de loja (`src/shared/reserved-slugs.ts`, espelhado num CHECK do banco).
@@ -75,7 +75,7 @@ Menu conforme capacidade e módulos (`src/ui/shells/painel-nav.ts`):
 - **Serviços**: catálogo com foto (envio no painel; aparece nos cartões da cascata, e sem foto vale a arte do ícone), preço e tempo (único ou por animal e porte), pontos de fidelidade por serviço.
 - **Fidelidade, Banners, Loja**: só com o módulo ligado.
 - **Relatórios** (ou "Meus números" para o profissional), com exportação CSV.
-- **Configurações**: negócio, aparência (marca), agenda (regras), animais, fechamentos (feriados), avisos.
+- **Configurações**: negócio, aparência (a logo, que se troca tocando ou arrastando, e as cores com a prévia), agenda (regras), animais, fechamentos (feriados), avisos.
 - **Começar** (`/painel/comecar`): passos do primeiro acesso do dono: loja, marca, animais, serviços (com sugestões do
   nicho), expediente, equipe (opcional) e link da loja (QR e compartilhar).
 
@@ -131,7 +131,8 @@ Menu conforme capacidade e módulos (`src/ui/shells/painel-nav.ts`):
   para quem não é: "X é só para quem é do Clube"). Remarcar (`/<slug>/horarios/<id>/remarcar`) usa a mesma cascata só com
   profissional, dia e horário; com um profissional que não faz mais o serviço, mostra o bloco do profissional com o aviso.
 - **Horários**: lista, detalhe, remarcar e cancelar dentro do prazo (fora do prazo, mostra o telefone da loja).
-- **Mais**: quem está entrando e um menu só: Histórico de horários (abre em Anteriores; Próximos continua na aba), Minha conta,
+- **Mais**: a foto da pessoa no centro, com o botão de câmera para enviar, trocar ou remover, o nome e o e-mail logo abaixo, e um
+  menu só: Histórico de horários (abre em Anteriores; Próximos continua na aba), Minha conta,
   Trocar de loja (2+ lojas), Abrir painel (equipe) e Suporte (`agendaflui.com.br/#duvidas`, nova aba). No pé: **Sair** (largura
   cheia; volta à entrada da loja, `/<slug>/entrar`), "Feito com Agenda Flui" e o aviso dos Termos de uso e da Política de
   privacidade (site do Agenda Flui). Prêmios e pets moram no Início; a preferência de e-mail gravada continua valendo, sem tela.

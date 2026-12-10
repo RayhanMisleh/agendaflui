@@ -2,6 +2,7 @@ import 'server-only'
 import { prisma } from '@/server/db/client'
 import { tenantDb } from '@/server/db/tenant'
 import { DomainError } from '@/server/domain/errors'
+import { uploadUrl } from '@/server/storage/images'
 import type { RequestInfo, TenantContext } from './actor'
 import { createGuestContext } from './guest-context'
 import { needsPetQuiz } from './pet-onboarding'
@@ -17,7 +18,7 @@ import { findOpenStore, storeRelation, type StoreRef } from './store-join'
 
 export type OpenStore = StoreRef & { timeZone: string }
 
-export type StorePerson = { userId: string; name: string; email: string; phone: string | null }
+export type StorePerson = { userId: string; name: string; email: string; phone: string | null; avatarUrl: string | null }
 
 export type StoreVisit =
   | { kind: 'unavailable' }
@@ -43,9 +44,9 @@ export async function resolveStoreVisit(i: { token: string | undefined; slug: st
   const session = await getPersonSession(i.token, i.now)
   if (!session || session.kind !== 'person') return { kind: 'anonymous', store, ctx: guest }
 
-  const pessoa = await prisma.user.findUnique({ where: { id: session.user.id }, select: { id: true, name: true, email: true, phone: true } })
+  const pessoa = await prisma.user.findUnique({ where: { id: session.user.id }, select: { id: true, name: true, email: true, phone: true, avatar: { select: { path: true } } } })
   if (!pessoa) return { kind: 'anonymous', store, ctx: guest }
-  const person: StorePerson = { userId: pessoa.id, name: pessoa.name, email: pessoa.email, phone: pessoa.phone }
+  const person: StorePerson = { userId: pessoa.id, name: pessoa.name, email: pessoa.email, phone: pessoa.phone, avatarUrl: uploadUrl(pessoa.avatar) }
   const [ligado, vinculo] = await Promise.all([
     prisma.customer.findUnique({
       where: { businessId_userId: { businessId: store.businessId, userId: pessoa.id } },

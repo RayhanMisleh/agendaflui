@@ -8,7 +8,7 @@ const INICIAL: EstadoLoja = { error: null }
 
 /**
  * A pessoa tem sessão mas ainda não é cliente: escolher usar a conta aqui é o que a torna cliente da loja. Diz o que a loja vai
- * ver (nome, e-mail e telefone) antes do botão; `volta` é para onde segue depois (o Agendar, por exemplo).
+ * ver (nome, e-mail, telefone e, se houver, a foto) antes do botão; `volta` é para onde segue depois (o Agendar, por exemplo).
  */
 export function UsarMinhaConta({
   slug,
@@ -18,7 +18,7 @@ export function UsarMinhaConta({
 }: {
   slug: string
   volta?: string | null
-  person?: { name: string; email: string; phone: string | null }
+  person?: { name: string; email: string; phone: string | null; avatarUrl: string | null }
   label?: string
 }) {
   const [state, formAction, pending] = useActionState(usarMinhaConta, INICIAL)
@@ -29,7 +29,7 @@ export function UsarMinhaConta({
       <h2 id="usar-conta-titulo" className="af-cl-join__title">
         Usar minha conta nesta loja
       </h2>
-      <p className="af-cl-join__text">A loja vai ver seu nome, e-mail e telefone.</p>
+      <p className="af-cl-join__text">{person?.avatarUrl ? 'A loja vai ver seu nome, e-mail, telefone e foto.' : 'A loja vai ver seu nome, e-mail e telefone.'}</p>
       {person ? (
         <dl className="af-cl-join__facts">
           <div>

@@ -56,6 +56,18 @@
     gap: 0.875rem;
     padding: 1.25rem;
   }
+  /* Esqueleto do cartão da foto: o círculo e o nome, no centro. */
+  .af-conta__me {
+    justify-items: center;
+  }
+  .af-conta__photo {
+    width: 7.5rem;
+    height: 7.5rem;
+  }
+  .af-conta__who {
+    width: 11rem;
+    height: 1.5rem;
+  }
   .af-conta__head {
     display: flex;
     flex-wrap: wrap;
