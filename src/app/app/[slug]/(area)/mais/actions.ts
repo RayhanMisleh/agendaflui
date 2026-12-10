@@ -1,6 +1,6 @@
 'use server'
 import { redirect } from 'next/navigation'
-import { erroDeCampo, feito, ler, type Campos } from '@/app/_lib/campos'
+import { erroDeCampo, ler, type Campos } from '@/app/_lib/campos'
 import type { FormState } from '@/app/_lib/form-state'
 import { AuthError } from '@/server/auth/actor'
 import { APP_COOKIE, clearSessionCookie, readCookie, readStoreVisit } from '@/server/auth/guards'
@@ -8,7 +8,6 @@ import { logout } from '@/server/auth/session'
 import { deleteStoreAccount } from '@/server/auth/store-leave'
 import { DomainError } from '@/server/domain/errors'
 import { clienteAction } from '../../_lib/acao'
-import { atualizarLoja } from '../../_lib/revalidar'
 
 /*
  * Ações de Mais. O cliente e a pessoa vêm sempre da sessão (`clienteAction`): nenhum id é lido do formulário. Excluir apaga a

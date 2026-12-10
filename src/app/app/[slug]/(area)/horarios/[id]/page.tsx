@@ -61,7 +61,7 @@ export default async function HorarioPage({ params, searchParams }: Props) {
             <dt>Serviços</dt>
             <dd>
               {a.items.map((i) => (
-                <span key={i.serviceId} className="af-cl-flow__line">
+                <span key={i.serviceId} className="af-cl-casc__line">
                   <span>{i.name}</span>
                   <span className="af-tabular">{formatMoney(i.priceCents)}</span>
                 </span>

@@ -893,12 +893,6 @@
     border-radius: var(--radius-card);
     background-color: var(--surface);
   }
-  .af-cl-menu__detail {
-    flex: none;
-    color: var(--ink-muted);
-    font-size: var(--text-small);
-    font-weight: 600;
-  }
 
   /* ---- Início ----
    * Ordem fixa: saudação, banners, prêmios, próximo horário, pets, serviços. Um só elemento chama a atenção (os cartões de
