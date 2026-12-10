@@ -253,7 +253,6 @@ model PlatformAdmin {
   impersonations       Session[]
   supportHandoffs      SupportHandoff[]
   billingSubscriptions BillingSubscription[]
-  billingReminders     BillingReminder[]
 
   @@map("platform_admins")
 }
@@ -313,36 +312,38 @@ model SchedulerRun {
 }
 
 model Business {
-  id          String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  id            String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   /// O CHECK `businesses_slug_not_reserved` (só no SQL) recusa os nomes de `RESERVED_SLUGS` (rotas do sistema).
-  slug        String         @unique
-  name        String
-  document    String?
-  email       String?
-  phone       String?
-  addressLine String?        @map("address_line")
-  city        String?
-  state       String?
-  postalCode  String?        @map("postal_code")
-  timezone    String         @default("America/Sao_Paulo")
-  status      BusinessStatus @default(ACTIVE)
+  slug          String         @unique
+  name          String
+  document      String?
+  email         String?
+  phone         String?
+  addressLine   String?        @map("address_line")
+  city          String?
+  state         String?
+  postalCode    String?        @map("postal_code")
+  timezone      String         @default("America/Sao_Paulo")
+  status        BusinessStatus @default(ACTIVE)
   /// Nicho da conta; nulo = conta sem nicho (agenda genérica, sem pets).
-  niche       Niche?
+  niche         Niche?
   /// Controle de edição: cada gravação pelo painel dev exige a versão lida e a incrementa.
-  version     Int            @default(1)
+  version       Int            @default(1)
   /// Nome sem acentos e em minúsculas, para a busca da lista de contas.
-  searchName  String         @default("") @map("search_name")
-  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  searchName    String         @default("") @map("search_name")
+  /// O plano de cobrança anexado à conta (nulo: nenhum); se o plano for apagado, volta a nulo.
+  billingPlanId String?        @map("billing_plan_id") @db.Uuid
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   branding             BusinessBranding?
   modules              BusinessModules?
   settings             BusinessSettings?
   integrations         BusinessIntegration?
+  billingPlan          BillingPlan?          @relation(fields: [billingPlanId], references: [id], onDelete: SetNull)
   billingCustomer      BillingCustomer?
   billingSubscriptions BillingSubscription[]
   billingPayments      BillingPayment[]
-  billingReminders     BillingReminder[]
   memberships          Membership[]
   sessions             Session[]             @relation("SessionActiveBusiness")
   customerSessions     Session[]             @relation("SessionCustomerBusiness")
@@ -1465,8 +1466,17 @@ enum BillingMethod {
   PIX
   BOLETO
   PIX_BOLETO
+  CREDIT_CARD
+  PIX_CARD
 
   @@map("billing_method")
+}
+
+enum BillingCycle {
+  MONTHLY
+  YEARLY
+
+  @@map("billing_cycle")
 }
 
 enum BillingSubscriptionStatus {
@@ -1494,24 +1504,6 @@ enum BillingPaymentStatus {
   @@map("billing_payment_status")
 }
 
-enum BillingReminderStep {
-  BEFORE
-  DUE_TODAY
-  OVERDUE_1
-  OVERDUE_2
-  OVERDUE_3
-  PAID
-
-  @@map("billing_reminder_step")
-}
-
-enum BillingReminderStatus {
-  SENT
-  SKIPPED
-
-  @@map("billing_reminder_status")
-}
-
 enum BillingEventSource {
   WEBHOOK
   SYNTHETIC
@@ -1520,41 +1512,57 @@ enum BillingEventSource {
 }
 
 /// Cobrança da mensalidade das lojas pelo Asaas, uma linha só (CHECKs `billing_settings_single_row`, `billing_settings_fine_bp_check`,
-/// `billing_settings_interest_month_bp_check`, `billing_settings_default_due_day_check`, `billing_settings_default_value_check`,
-/// `billing_settings_suspension_review_days_check` e `billing_settings_payable_window_days_check`: só no SQL).
+/// `billing_settings_interest_month_bp_check` e `billing_settings_payable_window_days_check`: só no SQL).
 /// A chave da API fica selada (secret-box, AAD `platform:asaas:api_key`); só `domain/platform/asaas-secrets.ts` abre.
 /// Modelo de PLATAFORMA: `tenantDb` o recusa.
 model BillingSettings {
-  id                   Int                @id @default(1)
-  environment          AsaasEnvironment   @default(SANDBOX)
-  apiKeyEnc            String?            @map("api_key_enc")
-  apiKeyLast4          String?            @map("api_key_last4") @db.VarChar(4)
-  accountName          String?            @map("account_name")
-  asaasAccountId       String?            @map("asaas_account_id")
+  id                Int                @id @default(1)
+  environment       AsaasEnvironment   @default(SANDBOX)
+  apiKeyEnc         String?            @map("api_key_enc")
+  apiKeyLast4       String?            @map("api_key_last4") @db.VarChar(4)
+  accountName       String?            @map("account_name")
+  asaasAccountId    String?            @map("asaas_account_id")
   /// Nulo: não foi possível conferir a chave PIX.
-  pixKeyOk             Boolean?           @map("pix_key_ok")
-  verifiedAt           DateTime?          @map("verified_at") @db.Timestamptz(3)
-  webhookId            String?            @map("webhook_id")
+  pixKeyOk          Boolean?           @map("pix_key_ok")
+  verifiedAt        DateTime?          @map("verified_at") @db.Timestamptz(3)
+  webhookId         String?            @map("webhook_id")
   /// SHA-256 em hex do `authToken` gerado por nós.
-  webhookTokenHash     String?            @map("webhook_token_hash")
-  webhookStatus        AsaasWebhookStatus @default(DISCONNECTED) @map("webhook_status")
+  webhookTokenHash  String?            @map("webhook_token_hash")
+  webhookStatus     AsaasWebhookStatus @default(DISCONNECTED) @map("webhook_status")
   /// Código curto, nunca texto do provedor.
-  webhookError         String?            @map("webhook_error")
-  asaasNotifies        Boolean            @default(false) @map("asaas_notifies")
-  defaultValueCents    Int?               @map("default_value_cents")
-  defaultDueDay        Int?               @map("default_due_day")
-  defaultMethod        BillingMethod?     @map("default_method")
-  fineBp               Int                @default(0) @map("fine_bp")
-  interestMonthBp      Int                @default(0) @map("interest_month_bp")
-  suspensionReviewDays Int                @default(10) @map("suspension_review_days")
-  payableWindowDays    Int                @default(10) @map("payable_window_days")
-  /// Etapas fixas da régua manual, validadas por Zod no domínio.
-  reminderSteps        Json               @default("[]") @map("reminder_steps")
-  version              Int                @default(1)
-  createdAt            DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt            DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  webhookError      String?            @map("webhook_error")
+  asaasNotifies     Boolean            @default(false) @map("asaas_notifies")
+  fineBp            Int                @default(0) @map("fine_bp")
+  interestMonthBp   Int                @default(0) @map("interest_month_bp")
+  payableWindowDays Int                @default(10) @map("payable_window_days")
+  version           Int                @default(1)
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("billing_settings")
+}
+
+/// Plano de cobrança: valor, ciclo, forma e fidelidade que a ativação copia para a cobrança. O índice único `billing_plans_name_key`
+/// (sobre `lower(name)`) e os CHECKs `billing_plans_value_check` e `billing_plans_commitment_check` só existem no SQL.
+/// Modelo de PLATAFORMA: `tenantDb` o recusa.
+model BillingPlan {
+  id               String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name             String
+  description      String?
+  valueCents       Int           @map("value_cents")
+  cycle            BillingCycle
+  method           BillingMethod
+  commitmentMonths Int           @default(0) @map("commitment_months")
+  active           Boolean       @default(true)
+  displayOrder     Int           @default(0) @map("display_order")
+  version          Int           @default(1)
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  businesses    Business[]
+  subscriptions BillingSubscription[]
+
+  @@map("billing_plans")
 }
 
 /// O customer do Asaas de cada loja (1:1 com Business). `publicToken` é o código do link fixo `/pagar/<token>`.
@@ -1574,7 +1582,7 @@ model BillingCustomer {
 }
 
 /// Assinatura mensal de uma loja. O índice único parcial `billing_subscriptions_one_open_key` (uma `CREATING` ou `ACTIVE` por loja)
-/// e o CHECK `billing_subscriptions_value_check` só existem no SQL.
+/// e os CHECKs `billing_subscriptions_value_check` e `billing_subscriptions_commitment_check` só existem no SQL.
 /// Modelo de PLATAFORMA: `tenantDb` o recusa.
 model BillingSubscription {
   /// Gerado antes do POST ao Asaas e enviado como `externalReference`.
@@ -1587,7 +1595,11 @@ model BillingSubscription {
   method              BillingMethod
   fineBp              Int                       @default(0) @map("fine_bp")
   interestMonthBp     Int                       @default(0) @map("interest_month_bp")
-  remindersPaused     Boolean                   @default(false) @map("reminders_paused")
+  /// O plano da ativação (nulo: cobrança antiga ou plano apagado). Nome, ciclo e fidelidade abaixo são a cópia do momento.
+  planId              String?                   @map("plan_id") @db.Uuid
+  planName            String?                   @map("plan_name")
+  cycle               BillingCycle              @default(MONTHLY)
+  commitmentMonths    Int                       @default(0) @map("commitment_months")
   createdById         String?                   @map("created_by_id") @db.Uuid
   canceledAt          DateTime?                 @map("canceled_at") @db.Timestamptz(3)
   version             Int                       @default(1)
@@ -1596,6 +1608,7 @@ model BillingSubscription {
 
   business  Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
   createdBy PlatformAdmin?   @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  plan      BillingPlan?     @relation(fields: [planId], references: [id], onDelete: SetNull)
   payments  BillingPayment[]
 
   @@index([businessId])
@@ -1631,7 +1644,6 @@ model BillingPayment {
 
   business     Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
   subscription BillingSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
-  reminders    BillingReminder[]
 
   @@index([businessId, dueDate(sort: Desc)])
   @@index([subscriptionId])
@@ -1654,27 +1666,4 @@ model BillingEvent {
   source      BillingEventSource @default(WEBHOOK)
 
   @@map("billing_events")
-}
-
-/// "Marcar como enviado" da régua manual. CHECK `billing_reminders_skip_reason_check` só no SQL.
-/// Modelo de PLATAFORMA: `tenantDb` o recusa.
-model BillingReminder {
-  id         String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  paymentId  String                @map("payment_id") @db.Uuid
-  businessId String                @map("business_id") @db.Uuid
-  step       BillingReminderStep
-  status     BillingReminderStatus
-  /// `superseded`, `manual` ou `before_creation` (lista fechada por CHECK).
-  skipReason String?               @map("skip_reason")
-  /// Nulo nos pulos automáticos.
-  adminId    String?               @map("admin_id") @db.Uuid
-  createdAt  DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
-
-  payment  BillingPayment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
-  business Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  admin    PlatformAdmin? @relation(fields: [adminId], references: [id], onDelete: SetNull)
-
-  @@unique([paymentId, step])
-  @@index([businessId])
-  @@map("billing_reminders")
 }

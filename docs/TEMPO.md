@@ -34,7 +34,7 @@ Regras de tempo como estão implementadas. Todo o código de conversão fica em 
 | `localParts`, `minuteOfDay`, `weekdayOf` | Instante em data, hora e dia da semana locais |
 | `formatDate`, `formatTime`, `formatDateTime` | Texto para a tela no fuso da conta |
 | `effectiveLocalTime` | O horário que de fato será gravado para uma data e hora (mostra o avanço no salto do verão) |
-| `addDays`, `daysBetween`, `isoWeekRange`, `compareLocalDates` | Conta com datas locais, sem horário |
+| `addDays`, `addMonths`, `daysBetween`, `isoWeekRange`, `compareLocalDates` | Conta com datas locais, sem horário |
 
 `ctx.clock()` é o relógio do domínio (nunca `new Date()`); nos testes ele é fixado.
 

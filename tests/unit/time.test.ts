@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import {
   addDays,
+  addMonths,
   addMinutes,
   formatDate,
   formatDateTime,
@@ -59,6 +60,12 @@ test('hoje depende do fuso da conta', () => {
   expect(todayIn('America/Sao_Paulo', now)).toBe('2026-11-13')
   expect(todayIn('Europe/Lisbon', now)).toBe('2026-11-14')
 })
+test('addMonths atravessa o ano e usa o último dia quando o dia não existe', () => {
+  expect(addMonths('2026-12-10', 12)).toBe('2027-12-10')
+  expect(addMonths('2027-01-31', 1)).toBe('2027-02-28')
+  expect(addMonths('2026-12-10', 0)).toBe('2026-12-10')
+})
+
 test('addDays atravessa mês e ano', () => {
   expect(addDays('2026-12-31', 1)).toBe('2027-01-01')
   expect(addDays('2026-03-01', -1)).toBe('2026-02-28')
