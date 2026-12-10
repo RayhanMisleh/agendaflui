@@ -88,7 +88,7 @@ describe('blocos que só aparecem com o que mostrar', () => {
     expect(screen.queryByRole('heading', { name: 'Qual serviço?' })).toBeNull()
   })
 
-  test('na ordem: banners, agendar (próximo horário e cascata), prêmios, pets', () => {
+  test('na ordem: banners, prêmios, pets e, por último, agendar (próximo horário e cascata)', () => {
     const { container } = ver(
       home({
         points: 50,
@@ -97,7 +97,9 @@ describe('blocos que só aparecem com o que mostrar', () => {
       }),
     )
     const ordem = Array.from(container.querySelectorAll('.af-cl-home > *')).map((el) => el.getAttribute('aria-label') ?? el.querySelector('h2')?.textContent)
-    expect(ordem).toEqual(['Oi, Marina', 'Novidades da loja', 'Agendar', 'Prêmios', 'Seus pets'])
+    expect(ordem).toEqual(['Oi, Marina', 'Novidades da loja', 'Prêmios', 'Seus pets', 'Agendar'])
+    // As duas âncoras levam ao mesmo bloco.
+    expect(container.querySelector('#agendar')).toContainElement(container.querySelector('#servicos'))
   })
 
   test('Fidelidade ligada sem prêmio visível: sem o bloco de prêmios (a pílula fica)', () => {
@@ -278,6 +280,20 @@ describe('agendar', () => {
   test('sem sugestão: sem "De novo"; "só a sugestão" sem pets mostra o convite', () => {
     ver(home())
     expect(screen.queryByRole('link', { name: /^De novo/ })).toBeNull()
+  })
+
+  test('cliente sem pet que chega pela âncora: a tela rola até o convite', () => {
+    const rolar = vi.fn()
+    Element.prototype.scrollIntoView = rolar
+    window.location.hash = '#servicos'
+    try {
+      ver(home({ pets: [], next: null }), true, { ...cascataPadrao, pets: [], semPets: true })
+      expect(rolar).toHaveBeenCalledTimes(1)
+      expect(rolar.mock.contexts[0]).toBe(document.getElementById('agendar'))
+    } finally {
+      window.location.hash = ''
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+    }
   })
 
   test('cliente sem pet em loja de pet shop: convite para cadastrar o primeiro, no lugar da cascata', () => {

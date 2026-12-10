@@ -145,7 +145,7 @@ describe('ClientePagina (o miolo)', () => {
   })
 })
 
-test.each(['inicio', 'lista', 'detalhe', 'fluxo', 'grade', 'perfil'] as const)('ClienteSkeleton %s é só o miolo: anuncia carregamento e não desenha menu nem barra', (variant) => {
+test.each(['inicio', 'lista', 'detalhe', 'fluxo', 'grade', 'perfil', 'vitrine'] as const)('ClienteSkeleton %s é só o miolo: anuncia carregamento e não desenha menu nem barra', (variant) => {
   const { container } = render(<ClienteSkeleton variant={variant} />)
   expect(screen.getByRole('status')).toHaveTextContent('Carregando')
   expect(container.querySelector('.af-cl-shell, .af-cl-top, .af-cl-nav, nav, header')).toBeNull()

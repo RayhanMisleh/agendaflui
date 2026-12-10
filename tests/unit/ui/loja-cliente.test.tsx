@@ -2,6 +2,8 @@
 import { render, screen } from '@testing-library/react'
 import { BotaoDoCarrinho } from '@/app/app/[slug]/(area)/loja/_lib/BotaoDoCarrinho'
 import { ProdutoCartao } from '@/app/app/[slug]/(area)/loja/_lib/ProdutoCartao'
+import { colunasDaGrade } from '@/app/app/[slug]/(area)/loja/_lib/GradeDeProdutos'
+import { nomeSemQuebra } from '@/app/app/[slug]/(area)/loja/_lib/nome'
 import { descontoDe } from '@/app/app/[slug]/(area)/loja/_lib/preco'
 import { ToastProvider } from '@/ui/components'
 import { ClientePagina } from '@/ui/shells'
@@ -18,7 +20,32 @@ describe('descontoDe', () => {
   })
 })
 
+describe('nomeSemQuebra', () => {
+  test.each([
+    ['Ração para cães adultos 10,1 kg', 'Ração para cães adultos 10,1\u00a0kg'],
+    ['Guia de nylon 1,5 m', 'Guia de nylon 1,5\u00a0m'],
+    ['Shampoo 500  ML neutro', 'Shampoo 500\u00a0ML neutro'],
+    ['Biscoitos 500 g, 2 unidades', 'Biscoitos 500\u00a0g, 2\u00a0unidades'],
+  ])('%s: o número fica preso à unidade', (nome, esperado) => expect(nomeSemQuebra(nome)).toBe(esperado))
+
+  test.each(['Coleira 2 metais', 'Kit 3 gatos', 'Corda 2 mãos', 'Bolinha de tênis'])('%s: fica como está', (nome) => expect(nomeSemQuebra(nome)).toBe(nome))
+})
+
+describe('colunasDaGrade', () => {
+  test('a opção que deixa menos vagas na última linha; no empate, a primeira', () => {
+    expect([14, 20, 16, 8, 5, 4].map((n) => colunasDaGrade(n, [5, 4]))).toEqual([5, 5, 4, 4, 5, 4])
+    expect([14, 20, 6, 3].map((n) => colunasDaGrade(n, [4, 3]))).toEqual([3, 4, 3, 3])
+  })
+})
+
 describe('ProdutoCartao', () => {
+  test('o link começa pelo nome e traz os dois preços; o "+" fica fora dele', () => {
+    render(<ToastProvider><ul><ProdutoCartao slug="a" produto={produto} /></ul></ToastProvider>)
+    const link = screen.getByRole('link', { name: /^Ração premium\s*R\$\s89,00\s*antes R\$\s100,00$/ })
+    expect(link).toHaveAttribute('href', '/a/loja/produto/p1')
+    expect(link).not.toContainElement(screen.getByRole('button'))
+  })
+
   test('selo de desconto e botão "+" que põe no carrinho', () => {
     render(<ToastProvider><ul><ProdutoCartao slug="a" produto={produto} /></ul></ToastProvider>)
     expect(screen.getByText('-11%')).toBeInTheDocument()

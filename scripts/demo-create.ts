@@ -6,8 +6,9 @@
  * nenhum serviço externo. Com `DEMO_LOJA=1`, `start-production.ts` o roda em segundo plano depois que o servidor sobe.
  *
  * Um cliente é o principal (o último de `DEMO_CLIENTES`): com ele o dono mostra o app. O e-mail dele vem de `DEMO_CLIENTE_EMAIL`, que pode
- * ser definido ou trocado a qualquer momento (o cliente principal existente passa para a pessoa nova); se a pessoa já existe, ela é
- * reutilizada sem mudar senha nem nome e só ganha o vínculo; se não existe e o e-mail é real, nasce sem senha. As senhas do dono e do
+ * ser definido, trocado ou retirado a qualquer momento: o cliente principal existente passa para a pessoa nova (sem a variável, para a
+ * fictícia) e a de antes fica sem nada nesta loja, com a conta intacta. Se a pessoa já existe, ela é reutilizada sem mudar senha nem
+ * nome e só ganha o vínculo; se não existe e o e-mail é real, nasce sem senha. As senhas do dono e do
  * cliente fictício (`.example`) vêm de `DEMO_SENHA` (nunca impressa), aplicada também quando só foi definida depois; sem ela, são aleatórias
  * e ninguém as conhece (no terminal, são mostradas uma vez).
  *
@@ -17,8 +18,8 @@
  * o agendador e o envio de e-mails recusam o TLD `.example`.
  *
  * Tudo passa pelas funções de domínio, exceto o que não tem função (marcado "cru" abaixo): negócio, usuários e vínculos
- * (`createBusiness` exige um admin da plataforma ativo e manda e-mail de convite), clientes com conta, a linha de módulos e a
- * marca, as auditorias de marcação e o descarte dos avisos na fila. A trava contra duas instâncias criando juntas é a da sessão
+ * (`createBusiness` exige um admin da plataforma ativo e manda e-mail de convite), clientes com conta e a passagem do principal de uma
+ * pessoa para outra, a linha de módulos e a marca, as auditorias de marcação e o descarte dos avisos na fila. A trava contra duas instâncias criando juntas é a da sessão
  * `pg_try_advisory_lock` em `main` (como a do portão diário da cobrança, é uma exceção declarada em `AGENTS.md`).
  */
 import { createHash, randomBytes } from 'node:crypto'
@@ -75,6 +76,7 @@ const ACAO_AGENDA = 'demo.agenda_iniciada'
 const ACAO_MARCA = 'demo.marca_aplicada'
 const ACAO_PLANO = 'demo.plano_marcado'
 const ACAO_PRINCIPAL = 'demo.cliente_principal'
+const ACAO_BANNER = 'demo.banner_aplicado'
 
 const EMAIL_VALIDO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -98,7 +100,7 @@ export type DemoSenhas = { dono: string | null; cliente: string | null }
 const PASSOS_DO_COMECO = ['STORE', 'BRAND', 'ANIMALS', 'SERVICES', 'HOURS', 'TEAM', 'LINK'] as const
 
 async function dominio() {
-  const [contexto, clientes, pets, fotoPet, servicos, profissionais, avatar, horarios, bloqueios, fechamentos, agendamentos, avisos, premios, resgates, ledger, fidelidade, banners, categorias, produtos, pedidos, pagamentos, loja, audit, marca] =
+  const [contexto, clientes, pets, fotoPet, servicos, profissionais, avatar, horarios, bloqueios, fechamentos, agendamentos, avisos, premios, resgates, ledger, fidelidade, banners, categorias, produtos, pedidos, pagamentos, loja, audit, marca, arquivos] =
     await Promise.all([
       import('../src/server/auth/context'),
       import('../src/server/domain/customers/customers'),
@@ -124,8 +126,9 @@ async function dominio() {
       import('../src/server/domain/store/settings'),
       import('../src/server/domain/audit'),
       import('../src/server/domain/platform/brand-image'),
+      import('../src/server/storage/images'),
     ])
-  return { contexto, clientes, pets, fotoPet, servicos, profissionais, avatar, horarios, bloqueios, fechamentos, agendamentos, avisos, premios, resgates, ledger, fidelidade, banners, categorias, produtos, pedidos, pagamentos, loja, audit, marca }
+  return { contexto, clientes, pets, fotoPet, servicos, profissionais, avatar, horarios, bloqueios, fechamentos, agendamentos, avisos, premios, resgates, ledger, fidelidade, banners, categorias, produtos, pedidos, pagamentos, loja, audit, marca, arquivos }
 }
 
 function senhaAleatoria(): string {
@@ -332,7 +335,8 @@ export async function criarDemo(
   // a linha da fila fica como já enviada. Roda depois de cada marcação, para o agendador não pegar a linha no meio.
   const silenciarAgenda = async () => {
     if (tocados.size === 0) return
-    await prisma.$executeRaw`update calendar_syncs set synced_generation = generation where business_id = ${businessId}::uuid and synced_generation < generation and appointment_id = any(${[...tocados]}::uuid[])`
+    // O que já está na agenda de um cliente fica na fila: o agendador precisa atualizar ou tirar o evento de lá.
+    await prisma.$executeRaw`update calendar_syncs set synced_generation = generation where business_id = ${businessId}::uuid and synced_generation < generation and customer_placed_user_id is null and appointment_id = any(${[...tocados]}::uuid[])`
   }
   try {
     const secaoFeita = async (secao: string) => (await prisma.auditLog.count({ where: { businessId, action: ACAO_SECAO, targetId: secao } })) > 0
@@ -360,19 +364,42 @@ export async function criarDemo(
       })
     })
 
-    // ---- 2b. Marca (a cada rodada) ----------------------------------------------------------------------
+    // ---- 2b. Marca e imagens dos banners (a cada rodada) ------------------------------------------------
+    const anexarBanner = async (bannerId: string, foto: string, bytes: Uint8Array) => {
+      await d.banners.setBannerImage(ctx, bannerId, { bytes })
+      const { imageUploadId } = await ctx.db.banner.findUniqueOrThrow({ where: { id: bannerId }, select: { imageUploadId: true } })
+      await d.audit.audit(ctx, { action: ACAO_BANNER, targetType: 'Banner', targetId: bannerId, metadata: { foto, uploadId: imageUploadId } })
+    }
+    /**
+     * O banner do roteiro que ainda está com a imagem que o roteiro pôs; `null` se o dono o apagou ou trocou a imagem. Sem o registro de
+     * qual imagem foi posta, vale o banner de mesmo título com imagem gravada até a seção `banners` terminar.
+     */
+    const bannerDoRoteiro = async (b: (typeof DEMO_BANNERS)[number]): Promise<string | null> => {
+      const registro = await prisma.auditLog.findFirst({ where: { businessId, action: ACAO_BANNER, metadata: { path: ['foto'], equals: b.foto } }, orderBy: { createdAt: 'desc' }, select: { metadata: true } })
+      if (registro) {
+        const posta = registro.metadata && typeof registro.metadata === 'object' && !Array.isArray(registro.metadata) ? registro.metadata['uploadId'] : undefined
+        if (typeof posta !== 'string') return null
+        return (await ctx.db.banner.findFirst({ where: { imageUploadId: posta }, select: { id: true } }))?.id ?? null
+      }
+      const fim = await prisma.auditLog.findFirst({ where: { businessId, action: ACAO_SECAO, targetId: 'banners' }, select: { createdAt: true } })
+      if (!fim) return null
+      return (await ctx.db.banner.findFirst({ where: { title: b.titulo, image: { createdAt: { lte: fim.createdAt } } }, orderBy: { createdAt: 'asc' }, select: { id: true } }))?.id ?? null
+    }
     {
       const imagens = await renderDemoBrandImages()
-      const assinatura = createHash('sha256')
+      const fotosDosBanners = await Promise.all(DEMO_BANNERS.map(async (b) => ({ ...b, bytes: (await lerFoto(b.foto)).bytes })))
+      const resumoDasImagens = createHash('sha256')
         .update(JSON.stringify(DEMO_MARCA))
         .update(imagens.logo)
         .update(imagens.symbol)
         .update(imagens.favicon)
         .update(imagens.loginImage)
-        .digest('hex')
+      for (const b of fotosDosBanners) resumoDasImagens.update(b.bytes)
+      const assinatura = resumoDasImagens.digest('hex')
       const ultima = await prisma.auditLog.findFirst({ where: { businessId, action: ACAO_MARCA }, orderBy: { createdAt: 'desc' }, select: { metadata: true } })
       const gravada = ultima?.metadata && typeof ultima.metadata === 'object' && !Array.isArray(ultima.metadata) ? ultima.metadata['assinatura'] : undefined
       // Só quando a marca do roteiro mudou (ou nunca foi aplicada): nome, cores e imagens que o dono trocou no painel não voltam.
+      // Os banners do roteiro levam o texto nas cores da marca, então a imagem deles troca junto (a seção `banners` roda uma vez só).
       if (gravada !== assinatura) {
         await prisma.$transaction([
           prisma.business.update({ where: { id: businessId }, data: { name: DEMO_MARCA.nome, searchName: searchKey(DEMO_MARCA.nome), version: { increment: 1 } } }),
@@ -385,6 +412,10 @@ export async function criarDemo(
         await d.marca.replaceBrandImage(ctx, 'symbol', { bytes: imagens.symbol })
         await d.marca.replaceBrandImage(ctx, 'favicon', { bytes: imagens.favicon })
         await d.marca.replaceBrandImage(ctx, 'loginImage', { bytes: imagens.loginImage })
+        for (const b of fotosDosBanners) {
+          const id = await bannerDoRoteiro(b)
+          if (id !== null) await anexarBanner(id, b.foto, b.bytes)
+        }
         await d.audit.audit(ctx, { action: ACAO_MARCA, targetType: 'demo', targetId: 'marca', metadata: { assinatura } })
         log('Marca aplicada.')
       }
@@ -461,6 +492,46 @@ export async function criarDemo(
         if (p.foto !== undefined && pet.photoUploadId === null) await d.fotoPet.setPetPhoto(ctx, pet.id, await lerFoto(p.foto))
       }
     }
+    const ficticio = (email: string) => email.endsWith('.example')
+    /**
+     * A pessoa de e-mail real que era o cliente principal sai da loja: o cadastro já é de outra, então vão embora os dados pessoais que ela
+     * pôs nele, os avisos na fila, a lembrança da loja nas sessões dela e os eventos na agenda dela do Google (quem os tira é o agendador).
+     * A conta dela (nome, senha) não é tocada.
+     */
+    const soltarPessoa = (userId: string, customerId: string) => [
+      prisma.customer.update({ where: { id: customerId }, data: { avatarUploadId: null, birthDate: null, notes: null } }),
+      prisma.address.deleteMany({ where: { businessId, customerId } }),
+      prisma.order.updateMany({
+        where: { businessId, customerId },
+        data: { shipRecipient: null, shipPostalCode: null, shipStreet: null, shipNumber: null, shipComplement: null, shipDistrict: null, shipCity: null, shipState: null, customerNote: null },
+      }),
+      prisma.appointment.updateMany({ where: { businessId, customerId, customerNote: { not: null } }, data: { customerNote: null } }),
+      prisma.notification.updateMany({ where: { businessId, customerId, status: 'PENDING' }, data: { status: 'SKIPPED', skipReason: 'demonstracao' } }),
+      prisma.session.updateMany({ where: { userId, customerBusinessId: businessId }, data: { customerBusinessId: null } }),
+      prisma.calendarSync.updateMany({
+        where: { businessId, customerPlacedUserId: userId },
+        data: { generation: { increment: 1 }, attempts: 0, nextAttemptAt: null, failedAt: null, lastError: null },
+      }),
+    ]
+    /**
+     * Quem foi o cliente principal com um cadastro próprio (já era cliente da loja antes de `DEMO_CLIENTE_EMAIL`): reconhecido pelos pedidos
+     * que só o roteiro paga (`demo-...`). Esse cadastro não volta para ninguém: é removido como em "Excluir minha conta nesta loja".
+     */
+    const removerAntigosPrincipais = async (atualId: string) => {
+      const antigos = await prisma.customer.findMany({
+        where: { businessId, id: { not: atualId }, userId: { not: null }, anonymizedAt: null, orders: { some: { payments: { some: { providerPaymentId: { startsWith: 'demo-' } } } } } },
+        select: { id: true, userId: true, user: { select: { email: true } } },
+      })
+      for (const a of antigos) {
+        if (a.userId === null || !a.user || ficticio(a.user.email)) continue
+        // Pedido em andamento impede a remoção: os dele são do roteiro e terminam aqui.
+        const abertos = await ctx.db.order.findMany({ where: { customerId: a.id, OR: [{ status: 'AWAITING_PAYMENT' }, { status: 'PAID', fulfillmentStatus: { not: 'DELIVERED' } }] }, select: { id: true } })
+        for (const o of abertos) await d.pedidos.cancelOrder(ctx, o.id, { reason: 'Cliente desistiu da compra.' })
+        await d.clientes.anonymizeCustomer(ctx, a.id)
+        await prisma.$transaction(soltarPessoa(a.userId, a.id))
+        log('A pessoa que era o cliente principal saiu desta loja; a conta dela continua como estava.')
+      }
+    }
     const ligarPrincipal = async () => {
       let cliente = await prisma.customer.findFirst({ where: { businessId, userId: pessoaPrincipal.id }, select: { id: true, name: true } })
       if (!cliente) {
@@ -468,10 +539,9 @@ export async function criarDemo(
         // anonimizado ou apagado, nasce outro.
         const gravado = await prisma.auditLog.findFirst({ where: { businessId, action: ACAO_PRINCIPAL }, orderBy: { createdAt: 'desc' }, select: { metadata: true } })
         const idGravado = gravado?.metadata && typeof gravado.metadata === 'object' && !Array.isArray(gravado.metadata) ? gravado.metadata['customerId'] : undefined
-        const antigo = await prisma.customer.findFirst({
-          where: { businessId, anonymizedAt: null, OR: [...(typeof idGravado === 'string' ? [{ id: idGravado }] : []), { name: clientePrincipal.nome }] },
-          select: { id: true },
-        })
+        const achar = (where: { id: string } | { name: string }) =>
+          prisma.customer.findFirst({ where: { businessId, anonymizedAt: null, ...where }, select: { id: true, avatarUploadId: true, user: { select: { id: true, email: true } } } })
+        const antigo = (typeof idGravado === 'string' ? await achar({ id: idGravado }) : null) ?? (await achar({ name: clientePrincipal.nome }))
         const dados = {
           name: pessoaPrincipal.name,
           searchName: searchKey(pessoaPrincipal.name),
@@ -481,12 +551,19 @@ export async function criarDemo(
           userId: pessoaPrincipal.id,
           linkedAt: now,
         }
+        const saiu = antigo?.user && !ficticio(antigo.user.email) ? antigo.user.id : null
+        // Tudo junto: se a partida cair aqui, a próxima encontra o vínculo de antes e refaz.
         cliente = antigo
-          ? await prisma.customer.update({ where: { id: antigo.id }, data: dados, select: { id: true, name: true } })
+          ? (await prisma.$transaction([prisma.customer.update({ where: { id: antigo.id }, data: dados, select: { id: true, name: true } }), ...(saiu === null ? [] : soltarPessoa(saiu, antigo.id))]))[0]
           : await prisma.customer.create({ data: { businessId, ...dados, origin: 'APP', isClubMember: true }, select: { id: true, name: true } })
         await d.audit.audit(ctx, { action: ACAO_PRINCIPAL, targetType: 'customer', targetId: cliente.id, metadata: { customerId: cliente.id } })
-        log(antigo ? 'O cliente principal passou para a pessoa de DEMO_CLIENTE_EMAIL.' : 'Cliente principal criado.')
+        if (saiu !== null && antigo?.avatarUploadId) {
+          const caminho = await d.arquivos.deleteUploadRecord(ctx.db, antigo.avatarUploadId)
+          if (caminho !== null) await d.arquivos.removeUploadFile(caminho)
+        }
+        log(antigo ? `O cliente principal passou para ${emailCliente === null ? 'a pessoa fictícia' : 'a pessoa de DEMO_CLIENTE_EMAIL'}.` : 'Cliente principal criado.')
       }
+      await removerAntigosPrincipais(cliente.id)
       // Pets só quando ele não tem nenhum: quem renomeou ou tirou um pet pelo app não vê o de antes voltar.
       if ((await ctx.db.pet.count({ where: { customerId: cliente.id } })) === 0) await petsDe(clientePrincipal, cliente)
     }
@@ -817,7 +894,7 @@ export async function criarDemo(
         const achado = existentes.find((e) => e.title === b.titulo)
         if (achado && achado.imageUploadId !== null) continue
         const id = achado?.id ?? (await d.banners.createBanner(ctx, { title: b.titulo, linkUrl: null, startsOn: null, endsOn: null, active: false })).id
-        await d.banners.setBannerImage(ctx, id, await lerFoto(b.foto))
+        await anexarBanner(id, b.foto, (await lerFoto(b.foto)).bytes)
         await d.banners.updateBanner(ctx, id, { active: true })
       }
     })

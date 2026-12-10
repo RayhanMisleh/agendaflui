@@ -1,8 +1,9 @@
 import { beforeAll, describe, expect, test, vi } from 'vitest'
 import { criarDemo, type DemoResultado, type DemoSenhas } from '../../scripts/demo-create'
-import { DEMO_CLIENTES, DEMO_DONO, DEMO_PREMIOS, DEMO_PRODUTOS, DEMO_PROFISSIONAIS, DEMO_SERVICOS, DEMO_SLUG, demoEmail } from '../../scripts/demo-data'
+import { DEMO_MARCA } from '../../scripts/demo-brand'
+import { DEMO_CLIENTES, DEMO_DONO, DEMO_PREMIOS, DEMO_PRODUTOS, DEMO_PROFISSIONAIS, DEMO_SERVICOS, DEMO_SLUG, demoEmail, demoTelefone } from '../../scripts/demo-data'
 import { prisma } from '@/server/db/client'
-import { formatPhone } from '@/server/domain/customers/contact'
+import { formatPhone, normalizeContactPhone } from '@/server/domain/customers/contact'
 import { hashPassword, verifyPassword } from '@/server/auth/password'
 import { variantOfPet } from '@/server/niches'
 import { resetDb } from '../setup/db'
@@ -55,7 +56,7 @@ describe('conta, catálogo e equipe', () => {
     expect(conta.modules).toMatchObject({ loyalty: true, banners: true, store: true })
     expect(conta.onboarding?.completedAt).not.toBeNull()
     expect(conta.onboarding?.doneSteps).toHaveLength(7)
-    expect(conta.branding).toMatchObject({ displayName: 'Vila dos Bichos Pet Shop', primaryColor: '#0F766E' })
+    expect(conta.branding).toMatchObject({ displayName: 'Vila dos Bichos Pet Shop', primaryColor: DEMO_MARCA.primaria, accentColor: DEMO_MARCA.destaque })
     expect(conta.branding?.logoUploadId).not.toBeNull()
     expect(conta.branding?.symbolUploadId).not.toBeNull()
     expect(conta.branding?.faviconUploadId).not.toBeNull()
@@ -354,6 +355,123 @@ describe('o que o dono muda pelo app e o que se define depois', () => {
     // Nenhuma marcação da demo fica pendente de envio ao Google Agenda.
     expect(await prisma.calendarSync.count({ where: { businessId, syncedGeneration: { lt: prisma.calendarSync.fields.generation } } })).toBe(0)
   }, MUITO * 2)
+})
+
+describe('a pessoa real sai e a marca do roteiro muda', () => {
+  const EMAIL_REAL = 'real@empresa.test'
+  const camila = DEMO_CLIENTES.find((c) => c.principal === true)
+
+  /** Nada da pessoa nesta loja; conta, nome e senha como estavam. */
+  async function foraDaLoja(userId: string, hash: string) {
+    const loja = await prisma.business.findUniqueOrThrow({ where: { slug: DEMO_SLUG } })
+    expect(await prisma.user.findUniqueOrThrow({ where: { id: userId } })).toMatchObject({ name: 'Marina Albuquerque', email: EMAIL_REAL, passwordHash: hash })
+    expect(await prisma.customer.count({ where: { userId } })).toBe(0)
+    expect(await prisma.customer.count({ where: { businessId: loja.id, OR: [{ email: EMAIL_REAL }, { name: 'Marina Albuquerque' }] } })).toBe(0)
+    expect(await prisma.session.count({ where: { userId, customerBusinessId: { not: null } } })).toBe(0)
+    expect(await prisma.session.count({ where: { userId, revokedAt: null } })).toBe(1)
+    const principal = await prisma.customer.findFirstOrThrow({ where: { businessId: loja.id, email: EMAIL_PRINCIPAL }, include: { user: true } })
+    expect(principal).toMatchObject({ name: camila?.nome, phone: normalizeContactPhone(demoTelefone(DEMO_CLIENTES.length - 1)), archivedAt: null })
+    expect(principal.user).toMatchObject({ email: EMAIL_PRINCIPAL, name: camila?.nome })
+    expect(await prisma.pet.count({ where: { customerId: principal.id, archivedAt: null } })).toBe(3)
+    expect(await prisma.order.count({ where: { customerId: principal.id } })).toBe(2)
+    expect(await prisma.appointment.count({ where: { customerId: principal.id, status: 'CONFIRMED', startsAt: { gt: AGORA } } })).toBe(1)
+    return { businessId: loja.id, principal }
+  }
+
+  async function pessoaReal() {
+    const hash = await hashPassword('Senha-Antiga-9')
+    const real = await prisma.user.create({ data: { name: 'Marina Albuquerque', searchName: 'marina albuquerque', email: EMAIL_REAL, passwordHash: hash, emailVerifiedAt: new Date() } })
+    return { id: real.id, hash }
+  }
+  const sessaoNaLoja = (userId: string, businessId: string) =>
+    prisma.session.create({ data: { userId, customerBusinessId: businessId, tokenHash: `sessao-${userId}`, expiresAt: new Date(Date.now() + 86_400_000) } })
+
+  test('criada com e-mail real e rodada de novo sem a variável: o principal volta para a pessoa fictícia', async () => {
+    await resetDb()
+    const real = await pessoaReal()
+    await criarDemo(prisma, { now: AGORA, emailCliente: EMAIL_REAL })
+    const loja = await prisma.business.findUniqueOrThrow({ where: { slug: DEMO_SLUG } })
+    const dela = await prisma.customer.findFirstOrThrow({ where: { businessId: loja.id, userId: real.id } })
+    const antes = await contar2(loja.id)
+    // O que sobra do uso: sessão presa à loja, aviso na fila, endereço, aniversário e o horário futuro já na agenda do Google dela.
+    await sessaoNaLoja(real.id, loja.id)
+    const aviso = await prisma.notification.create({
+      data: { businessId: loja.id, kind: 'APPOINTMENT_REMINDER_24H', channel: 'EMAIL', customerId: dela.id, scheduledFor: new Date(AGORA.getTime() + 3_600_000), dedupeKey: 'aviso-da-real', createdAt: new Date(Date.now() - 3_600_000) },
+    })
+    await prisma.address.create({ data: { businessId: loja.id, customerId: dela.id, label: 'Casa', recipientName: 'Marina', postalCode: '80230010', street: 'Rua A', number: '1', district: 'Batel', city: 'Curitiba', state: 'PR' } })
+    await prisma.customer.update({ where: { id: dela.id }, data: { birthDate: new Date('1990-01-01T00:00:00Z') } })
+    const futuro = await prisma.appointment.findFirstOrThrow({ where: { customerId: dela.id, status: 'CONFIRMED', startsAt: { gt: AGORA } } })
+    await prisma.calendarSync.update({ where: { appointmentId: futuro.id }, data: { customerPlacedUserId: real.id } })
+
+    const r = await criarDemo(prisma, { now: AGORA })
+    expect(r.clientePrincipalCriado).toBe(true)
+    const { principal } = await foraDaLoja(real.id, real.hash)
+    // O mesmo cadastro, com pets, pontos, pedidos e horários: só mudou de pessoa.
+    expect(principal).toMatchObject({ id: dela.id, birthDate: null })
+    expect(await contar2(loja.id)).toEqual({ ...antes, pessoas: antes.pessoas + 1 })
+    expect(await prisma.address.count({ where: { businessId: loja.id } })).toBe(0)
+    expect(await prisma.notification.findUniqueOrThrow({ where: { id: aviso.id } })).toMatchObject({ status: 'SKIPPED', skipReason: 'demonstracao' })
+    // O evento na agenda dela fica na fila do agendador, que o tira de lá (a pessoa do cliente agora é outra, sem agenda ligada).
+    const fila = await prisma.calendarSync.findUniqueOrThrow({ where: { appointmentId: futuro.id } })
+    expect(fila.customerPlacedUserId).toBe(real.id)
+    expect(fila.generation).toBeGreaterThan(fila.syncedGeneration)
+    // Rodar outra vez não muda mais nada.
+    await criarDemo(prisma, { now: AGORA })
+    await foraDaLoja(real.id, real.hash)
+    expect(await contar2(loja.id)).toEqual({ ...antes, pessoas: antes.pessoas + 1 })
+  }, MUITO * 3)
+
+  test('quem já era cliente da loja antes da variável também sai, sem tocar em outros clientes de e-mail real', async () => {
+    await resetDb()
+    await criarDemo(prisma, { now: AGORA })
+    const loja = await prisma.business.findUniqueOrThrow({ where: { slug: DEMO_SLUG } })
+    const real = await pessoaReal()
+    const outra = await prisma.user.create({ data: { name: 'Outra Pessoa', email: 'outra@empresa.test', emailVerifiedAt: new Date() } })
+    for (const p of [{ id: real.id, name: 'Marina Albuquerque', email: EMAIL_REAL }, outra]) {
+      await prisma.customer.create({ data: { businessId: loja.id, name: p.name, email: p.email, userId: p.id, linkedAt: new Date(), origin: 'APP' } })
+    }
+    await criarDemo(prisma, { now: AGORA, emailCliente: EMAIL_REAL })
+    expect(await prisma.pet.count({ where: { businessId: loja.id, customer: { userId: real.id } } })).toBe(3)
+    await sessaoNaLoja(real.id, loja.id)
+    await criarDemo(prisma, { now: AGORA })
+    await foraDaLoja(real.id, real.hash)
+    expect(await prisma.customer.count({ where: { businessId: loja.id, userId: outra.id, anonymizedAt: null } })).toBe(1)
+  }, MUITO * 3)
+
+  test('marca nova: cores e imagens dos banners do roteiro trocam; o banner do dono e a imagem que ele trocou ficam', async () => {
+    const loja = await prisma.business.findUniqueOrThrow({ where: { slug: DEMO_SLUG } })
+    const businessId = loja.id
+    const [um, dois, tres] = await prisma.banner.findMany({ where: { businessId }, orderBy: { displayOrder: 'asc' } })
+    if (!um || !dois || !tres) throw new Error('Faltam banners.')
+    const imagem = (path: string) => prisma.upload.create({ data: { businessId, path: `${businessId}/${path}`, mimeType: 'image/webp', sizeBytes: 1, width: 1, height: 1, createdByType: 'SYSTEM' } })
+    const doDono = await prisma.banner.create({ data: { businessId, title: um.title, imageUploadId: (await imagem('dono-1.webp')).id, active: true, displayOrder: 9 } })
+    const trocada = await imagem('dono-2.webp')
+    await prisma.banner.update({ where: { id: dois.id }, data: { imageUploadId: trocada.id } })
+    // Como uma loja criada antes de o roteiro registrar as imagens: sem registro, com outra marca aplicada.
+    await prisma.auditLog.deleteMany({ where: { businessId, action: { in: ['demo.banner_aplicado', 'demo.marca_aplicada'] } } })
+    await prisma.businessBranding.update({ where: { businessId }, data: { primaryColor: '#0F766E', accentColor: '#F5B83D' } })
+    const agora = async (id: string) => (await prisma.banner.findUniqueOrThrow({ where: { id } })).imageUploadId
+
+    await criarDemo(prisma, { now: AGORA })
+    expect(await prisma.businessBranding.findUniqueOrThrow({ where: { businessId } })).toMatchObject({ primaryColor: DEMO_MARCA.primaria, accentColor: DEMO_MARCA.destaque })
+    const [novaUm, novaTres] = [await agora(um.id), await agora(tres.id)]
+    expect(novaUm).not.toBe(um.imageUploadId)
+    expect(novaTres).not.toBe(tres.imageUploadId)
+    expect(await agora(dois.id)).toBe(trocada.id)
+    expect(await agora(doDono.id)).toBe(doDono.imageUploadId)
+    expect(await prisma.banner.count({ where: { businessId } })).toBe(4)
+
+    // Com o registro: a que o dono trocou depois não volta, e a mesma marca não reaplica nada.
+    await criarDemo(prisma, { now: AGORA })
+    expect(await agora(um.id)).toBe(novaUm)
+    await prisma.banner.update({ where: { id: um.id }, data: { imageUploadId: (await imagem('dono-3.webp')).id } })
+    const doDono3 = await agora(um.id)
+    await prisma.auditLog.deleteMany({ where: { businessId, action: 'demo.marca_aplicada' } })
+    await criarDemo(prisma, { now: AGORA })
+    expect(await agora(um.id)).toBe(doDono3)
+    expect(await agora(tres.id)).not.toBe(novaTres)
+    expect(await agora(doDono.id)).toBe(doDono.imageUploadId)
+  }, MUITO * 3)
 })
 
 async function contar2(businessId: string) {

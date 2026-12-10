@@ -112,10 +112,10 @@ Menu conforme capacidade e módulos (`src/ui/shells/painel-nav.ts`):
   banners em carrossel 16:9 (avança sozinho a cada 5 s só para quem não pediu menos movimento; para ao tocar, rolar, passar
   o mouse ou com a aba oculta); prêmios em carrossel (os que o saldo paga primeiro, depois do mais barato; barra do saldo até
   o custo, "Faltam X pontos" ou "Resgatar", com a mesma confirmação da tela Prêmios; "Últimas unidades" com estoque de 1 a 3);
-  e "Agendar": o próximo horário (completo, com "Ver detalhes" e "Remarcar"; "Ver todos" leva a Meus horários), "De novo"
-  (repete o último atendimento e preenche a cascata) e a cascata de agendar; depois os prêmios e os pets (loja pet) com
-  "Adicionar". Com horário futuro a cascata fica atrás de "Agendar outro horário"; sem pet (loja pet), o lugar dela é o convite
-  "Cadastre seu pet".
+  os pets (loja pet) com "Adicionar"; e, por último, "Agendar": o próximo horário (completo, com "Ver detalhes" e "Remarcar";
+  "Ver todos" leva a Meus horários), "De novo" (repete o último atendimento e preenche a cascata) e a cascata de agendar.
+  `#agendar`, `#servicos` e "De novo" rolam até ele. Com horário futuro a cascata fica atrás de "Agendar outro horário"; sem pet
+  (loja pet), o lugar dela é o convite "Cadastre seu pet".
 - **Link de banner**: `https://` abre em nova aba; um caminho da loja (`/loja`, `/premios`, `/servicos`) vale dentro dela
   (`/<slug>/loja`); `/<slug>/...` também vale. `/<slug>/servicos` leva ao bloco de serviços.
 - **Agendar** (cascata no Início, `#agendar`; sem página nova): cada escolha faz surgir o bloco seguinte logo abaixo, e o que já
@@ -150,8 +150,10 @@ Ligados por conta pelo admin (aba Módulos no painel dev). Desligado, o menu som
 - **Banners** (`banners`): imagens com link no Início do cliente.
 - **Loja** (`store`): produtos, categorias e imagens; carrinho, endereços (CEP pelo ViaCEP), frete pela Frenet ou retirada;
   pagamento pelo Mercado Pago (Pix e cartão); pedidos com prazo para pagar e vencimento automático; o dono marca a entrega.
-  Estorno é feito no Mercado Pago. Para o cliente: a vitrine mostra cada produto em caixa branca (foto quadrada, selo de
-  desconto, nome em até 2 linhas, preço e um "+" que põe 1 no carrinho; esgotado sem botão); o carrinho é um botão redondo com
+  Estorno é feito no Mercado Pago. Para o cliente: a vitrine mostra cada produto em caixa branca, todas da mesma altura: foto
+  quadrada (selo de desconto ou "Esgotado"; no canto de baixo um "+" que põe 1 no carrinho, menos no esgotado), o preço com o
+  antigo riscado ao lado e o nome em até 2 linhas, sem separar número e unidade. São 2 colunas no celular, 3 ou 4 no tablet e 4 ou
+  5 no computador, o que encher melhor a última linha; o carrinho é um botão redondo com
   selo de contagem, sempre no cabeçalho; a página do produto traz categoria, preço com o percentual, estoque ("Últimas N
   unidades"), quantidade e "Pôr no carrinho" na mesma linha (fixa acima da navegação no celular), formas de receber e "Você
   também pode gostar" (mesma categoria); a vitrine só mostra categorias com produto à venda; o carrinho é de quem o
