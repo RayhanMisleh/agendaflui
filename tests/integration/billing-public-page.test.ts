@@ -160,12 +160,12 @@ describe('estados e indisponível', () => {
 
   test('só mês futuro além da janela: em dia, com a próxima data', async () => {
     await prisma.billingPayment.update({ where: { id: c.paymentId }, data: { dueDate: localToDbDate('2026-12-30') } })
-    expect(await resolvePublicPage(token, NOW)).toEqual({ state: 'em_dia', businessName: c.business.name, nextDueDate: '2026-12-30', nextPaymentId: c.paymentId })
+    expect(await resolvePublicPage(token, NOW)).toEqual({ state: 'em_dia', businessName: c.business.name, nextDueDate: '2026-12-30', nextPaymentId: c.paymentId, trial: null })
   })
 
   test('nada em aberto nem pago recente: em dia sem próxima data', async () => {
     await prisma.billingPayment.update({ where: { id: c.paymentId }, data: { status: 'RECEIVED', paidAt: new Date('2026-11-20T12:00:00Z') } })
-    expect(await resolvePublicPage(token, NOW)).toEqual({ state: 'em_dia', businessName: c.business.name, nextDueDate: null, nextPaymentId: null })
+    expect(await resolvePublicPage(token, NOW)).toEqual({ state: 'em_dia', businessName: c.business.name, nextDueDate: null, nextPaymentId: null, trial: null })
   })
 
   test('pago há 2 dias e nada a pagar: pago', async () => {

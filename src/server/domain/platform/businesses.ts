@@ -16,6 +16,7 @@ import { PAID_STATUSES } from '@/server/domain/platform/billing/status'
 import { removeBusinessFolder, removeUploadFile } from '@/server/storage/images'
 import { normalizeEmail, normalizePhone, searchKey } from '@/server/domain/customers/contact'
 import { DomainError, isUniqueViolation, orNotFound, parse, z, zodFields } from '@/server/domain/errors'
+import { newTrialEnd, newTrialSchema, type NewTrial } from '@/server/domain/platform/billing/trial'
 import { cancelSubscriptionForArchive } from '@/server/domain/platform/billing/subscriptions'
 import { exigirSemOutraLoja, marcarEnvio, outraLoja, violouUmaLoja } from '@/server/domain/platform/access-core'
 import { getEmailChannel } from '@/server/notifications/channels'
@@ -23,7 +24,7 @@ import { isSafeRecipient, isUndeliverableAddress, maskEmail } from '@/server/not
 import { renderAccessGranted, renderOwnerInvite } from '@/server/notifications/render-invite'
 import { isReservedSlug } from '@/shared/reserved-slugs'
 import type { Modules } from '@/shared/modules'
-import { fromIsoInstant, toIsoInstant } from '@/server/time'
+import { fromIsoInstant, localToDbDate, toIsoInstant } from '@/server/time'
 import { parseNicheOptions } from '@/server/niches'
 import type { NicheKey } from '@/server/niches'
 
@@ -157,6 +158,7 @@ const criarSchema = z.object({
   nicheOptions: z.object({ servesCats: z.boolean() }).optional(),
   /** O plano de cobrança da conta (opcional; só plano ativo). */
   planId: z.uuid('Escolha um plano da lista.').nullish(),
+  trial: newTrialSchema.optional(),
   owner: z.object({
     name: nomeSchema,
     email: z.string().transform((v, ctx) => {
@@ -172,11 +174,13 @@ const criarSchema = z.object({
 
 /**
  * Pré-validação da conta nova (dados e dono) com o MESMO esquema de `createBusiness`: devolve campo → mensagem, vazio se
- * está tudo certo. Os campos do dono vêm como `owner.name` e `owner.email`. Não grava nada.
+ * está tudo certo. Os campos do dono vêm como `owner.name` e `owner.email`, os do teste como `trial.period` e `trial.lastFreeDay`. Não grava nada.
  */
-export function validateNewBusiness(input: Parameters<typeof createBusiness>[1]): Record<string, string> {
+export function validateNewBusiness(input: Parameters<typeof createBusiness>[1], now: Date = new Date()): Record<string, string> {
   const r = criarSchema.safeParse(input)
-  return r.success ? {} : zodFields(r.error)
+  const teste = newTrialSchema.optional().safeParse(input.trial)
+  const problema = teste.success ? newTrialEnd(teste.data, now).problem : null
+  return { ...(r.success ? {} : zodFields(r.error)), ...(problema === null ? {} : { 'trial.lastFreeDay': problema }) }
 }
 
 const editarSchema = z.strictObject({
@@ -433,12 +437,15 @@ export async function createBusiness(
     niche: 'PET'
     nicheOptions?: { servesCats: boolean }
     planId?: string | null
+    trial?: NewTrial
     owner: { name: string; email: string }
   },
   now: Date = new Date(),
-): Promise<{ business: BusinessDetail; owner: { userId: string; existing: boolean }; emailSent: boolean }> {
+): Promise<{ business: BusinessDetail; owner: { userId: string; existing: boolean }; emailSent: boolean; trialEndsOn: string | null }> {
   exigirAdmin(actor)
   const i = parse(criarSchema, input)
+  const teste = newTrialEnd(i.trial, now)
+  if (teste.problem !== null) throw new DomainError('validation', teste.problem, { fields: { 'trial.lastFreeDay': teste.problem } })
   for (let tentativa = 1; ; tentativa++) {
     try {
       const feito = await prisma.$transaction(async (tx) => {
@@ -459,6 +466,7 @@ export async function createBusiness(
               phone: i.contactPhone ?? null,
               niche: i.niche,
               billingPlanId: i.planId ?? null,
+              trialEndsOn: teste.endsOn === null ? null : localToDbDate(teste.endsOn),
               branding: { create: { displayName: i.name } },
               modules: { create: {} },
               settings: { create: { nicheOptions: { servesCats: i.nicheOptions?.servesCats ?? false } } },
@@ -494,6 +502,7 @@ export async function createBusiness(
           slug: i.slug,
           ownerUserId: usuario.id,
           ownerExisting: existente,
+          ...(teste.endsOn === null ? {} : { trialEndsOn: teste.endsOn }),
         })
         return { businessId: conta.id, membershipId: vinculo.id, userId: usuario.id, ownerName: usuario.name, existing: existente, token: convite?.token ?? null }
       })
@@ -505,7 +514,7 @@ export async function createBusiness(
         token: feito.token,
       })
       await marcarEnvio(feito.membershipId, emailSent, now)
-      return { business, owner: { userId: feito.userId, existing: feito.existing }, emailSent }
+      return { business, owner: { userId: feito.userId, existing: feito.existing }, emailSent, trialEndsOn: teste.endsOn }
     } catch (err) {
       // Outro cadastro criou o mesmo usuário no meio do caminho: uma nova tentativa o encontra e só cria o vínculo.
       if (err instanceof DonoCriadoPorOutro && tentativa < 2) continue

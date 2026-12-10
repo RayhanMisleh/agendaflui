@@ -15,6 +15,8 @@ import { DomainError, z } from '@/server/domain/errors'
 import { formatBrl } from '@/server/notifications/render'
 import { addDays, addMonths, daysBetween, dbDateToLocal, isLocalDate, localMonthRange, localDayRange, localToDbDate, todayIn } from '@/server/time'
 import { allowedPaymentActions, type PaymentAction } from './payment-actions'
+import { currentTrial, TRIAL_SELECT } from './trial'
+import type { TrialView } from './trial-dates'
 import { daysOverdue, effectiveStatus, OPEN_STATUSES, PAID_STATUSES, payableBucket } from './status'
 
 /*
@@ -270,12 +272,18 @@ export async function listPayments(
 // ---------------------------------------------------------------------------------------------------------------------
 // Situação por loja
 
-export type BillingSituation = { kind: 'none' | 'ok' | 'due_soon' | 'overdue'; days: number | null }
+/** No teste (`trial`) e com o teste acabado sem cobrança (`trial_ended`) vem também o último dia grátis. */
+export type BillingSituation =
+  | { kind: 'none' | 'ok' | 'due_soon' | 'overdue'; days: number | null }
+  | { kind: 'trial' | 'trial_ended'; days: number | null; lastFreeDay: string }
 
-function situationOf(payments: { dueDate: string; status: BillingPaymentStatus }[], hasActiveSubscription: boolean, today: string, windowDays: number): BillingSituation {
+function situationOf(payments: { dueDate: string; status: BillingPaymentStatus }[], hasActiveSubscription: boolean, trial: TrialView | null, today: string, windowDays: number): BillingSituation {
   const open = payments.filter((p) => OPEN_STATUSES.includes(p.status)).sort((a, b) => a.dueDate.localeCompare(b.dueDate))
   const oldest = open[0]
   if (oldest !== undefined && oldest.dueDate < today) return { kind: 'overdue', days: daysOverdue(oldest.dueDate, today) }
+  if (trial !== null) {
+    return trial.state === 'active' ? { kind: 'trial', days: trial.daysLeft, lastFreeDay: trial.lastFreeDay } : { kind: 'trial_ended', days: null, lastFreeDay: trial.lastFreeDay }
+  }
   if (!hasActiveSubscription) return { kind: 'none', days: null }
   if (oldest !== undefined && payableBucket(oldest.dueDate, today, windowDays) === 'payable') {
     return { kind: 'due_soon', days: daysBetween(today, oldest.dueDate) }
@@ -283,7 +291,7 @@ function situationOf(payments: { dueDate: string; status: BillingPaymentStatus }
   return { kind: 'ok', days: null }
 }
 
-/** "Em dia", "vence em X dias", "vencida há X dias" ou "sem cobrança" de cada loja pedida. */
+/** "Vencida há X dias", "em teste até", "teste acabou", "vence em X dias", "em dia" ou "sem cobrança" de cada loja pedida, nesta ordem. */
 export async function billingSituations(actor: PlatformAdminActor, businessIds: string[], now: Date): Promise<Record<string, BillingSituation>> {
   assertPlatformAdmin(actor)
   const today = todayIn(TZ, now)
@@ -291,15 +299,17 @@ export async function billingSituations(actor: PlatformAdminActor, businessIds: 
   const out: Record<string, BillingSituation> = Object.fromEntries(ids.map((id) => [id, { kind: 'none', days: null } satisfies BillingSituation]))
   if (ids.length === 0) return out
   const windowDays = await windowDaysOf()
-  const [open, active] = await Promise.all([
+  const [open, businesses] = await Promise.all([
     prisma.billingPayment.findMany({ where: openWhere({ businessId: { in: ids } }), select: { businessId: true, dueDate: true, status: true } }),
-    prisma.billingSubscription.findMany({ where: { businessId: { in: ids }, status: 'ACTIVE' }, select: { businessId: true } }),
+    prisma.business.findMany({ where: { id: { in: ids } }, select: { id: true, ...TRIAL_SELECT } }),
   ])
-  const activeIds = new Set(active.map((s) => s.businessId))
+  const byId = new Map(businesses.map((b) => [b.id, b]))
   for (const id of ids) {
+    const business = byId.get(id)
     out[id] = situationOf(
       open.filter((p) => p.businessId === id).map((p) => ({ dueDate: dbDateToLocal(p.dueDate), status: p.status })),
-      activeIds.has(id),
+      business?.billingSubscriptions.some((s) => s.status === 'ACTIVE') ?? false,
+      business === undefined ? null : currentTrial(business, today),
       today,
       windowDays,
     )
@@ -346,6 +356,8 @@ export type BusinessBilling = {
   businessVersion: number
   /** O plano anexado à conta (nulo: nenhum). */
   attachedPlanId: string | null
+  /** O teste grátis que vale agora, ou que acabou sem cobrança; `null`: sem teste (ou a cobrança já começou). */
+  trial: TrialView | null
 }
 
 const AUDIT_LABELS: Record<string, string> = {
@@ -361,6 +373,9 @@ const AUDIT_LABELS: Record<string, string> = {
   'billing.payment_restored': 'Mês restaurado',
   'billing.plan_attached': 'Plano anexado',
   'billing.plan_detached': 'Plano removido',
+  'billing.trial_set': 'Teste grátis definido',
+  'billing.trial_ended': 'Teste grátis encerrado',
+  'billing.trial_removed': 'Teste grátis retirado',
 }
 
 const EVENT_LABELS: Record<string, string> = {
@@ -427,7 +442,7 @@ export async function businessBilling(actor: PlatformAdminActor, businessId: str
     ? await prisma.business.findUnique({
         where: { id: businessId },
         select: {
-          status: true,
+          ...TRIAL_SELECT,
           document: true,
           version: true,
           billingPlanId: true,
@@ -515,6 +530,7 @@ export async function businessBilling(actor: PlatformAdminActor, businessId: str
     document: business.document ?? business.billingCustomer?.document ?? null,
     businessVersion: business.version,
     attachedPlanId: business.billingPlanId,
+    trial: currentTrial(business, today),
   }
 }
 

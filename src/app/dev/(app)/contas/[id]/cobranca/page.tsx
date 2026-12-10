@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { businessBilling } from '@/server/domain/platform/billing/queries'
+import { firstDueDateAfterTrial } from '@/server/domain/platform/billing/trial-dates'
 import { listPlans } from '@/server/domain/platform/billing/plans'
 import { addDays, todayIn } from '@/server/time'
 import { EmptyState, LinkButton, ToastProvider } from '@/ui/components'
@@ -8,6 +9,7 @@ import { carregarConta } from '../_data'
 import { GerarLink } from './GerarLink'
 import { MensalidadeAtiva } from './MensalidadeAtiva'
 import { MesesTable } from './MesesTable'
+import { TesteGratis } from './TesteGratis'
 import {
   alterarMes,
   alterarValor,
@@ -17,6 +19,7 @@ import {
   cancelarMes,
   desfazerDinheiro,
   estornarMes,
+  mudarTeste,
   receberEmDinheiro,
   restaurarMes,
 } from './actions'
@@ -45,9 +48,17 @@ export default async function CobrancaPage({ params }: { params: Promise<{ id: s
     restaurar: restaurarMes.bind(null, conta.id),
   }
   const meses = dados.payments.length > 0 ? <MesesTable payments={dados.payments} acoes={acoesMes} hoje={hoje} /> : null
+  const emTeste = dados.trial?.state === 'active' ? dados.trial : null
+  const semCobranca = dados.subscription === null
   return (
     <ToastProvider>
       <>
+        {conta.status !== 'ARCHIVED' && (semCobranca || emTeste !== null) ? (
+          <TesteGratis
+            acao={mudarTeste.bind(null, conta.id)}
+            dados={{ businessVersion: dados.businessVersion, trial: dados.trial, comCobranca: !semCobranca, primeiroVencimento: dados.subscription?.nextDueDate ?? null, hoje }}
+          />
+        ) : null}
         {dados.subscription === null ? (
           <>
             {!dados.settingsConnected ? (
@@ -68,7 +79,8 @@ export default async function CobrancaPage({ params }: { params: Promise<{ id: s
                   owner: dados.owner,
                   plans: planos.filter((p) => p.active || p.id === dados.attachedPlanId),
                   attachedPlanId: dados.attachedPlanId,
-                  suggestedDueDate: vencimentoSugerido(hoje),
+                  suggestedDueDate: emTeste === null ? vencimentoSugerido(hoje) : firstDueDateAfterTrial(emTeste.endsOn),
+                  trialEndsOn: emTeste?.endsOn ?? null,
                 }}
               />
             )}

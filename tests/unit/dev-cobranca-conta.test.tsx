@@ -3,7 +3,9 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { ToastProvider } from '@/ui/components'
 import { GerarLink } from '@/app/dev/(app)/contas/[id]/cobranca/GerarLink'
 import type { DadosLink } from '@/app/dev/(app)/contas/[id]/cobranca/GerarLink'
-import { MensalidadeAtiva } from '@/app/dev/(app)/contas/[id]/cobranca/MensalidadeAtiva'
+import { TesteGratis } from '@/app/dev/(app)/contas/[id]/cobranca/TesteGratis'
+import { trialView } from '@/server/domain/platform/billing/trial-dates'
+import { MensalidadeAtiva, textoDaSituacao } from '@/app/dev/(app)/contas/[id]/cobranca/MensalidadeAtiva'
 import type { AcoesMensalidade } from '@/app/dev/(app)/contas/[id]/cobranca/MensalidadeAtiva'
 import { MesesTable } from '@/app/dev/(app)/contas/[id]/cobranca/MesesTable'
 import type { AcoesMes } from '@/app/dev/(app)/contas/[id]/cobranca/MesesTable'
@@ -52,12 +54,13 @@ function dados(o: Partial<BusinessBilling> = {}): BusinessBilling {
     document: '12345678909',
     businessVersion: 3,
     attachedPlanId: 'pl1',
+    trial: null,
     ...o,
   }
 }
 
 const plano = (o: Partial<PlanView> = {}): PlanView => ({ id: 'pl1', name: 'Mensal', description: null, valueCents: 11900, cycle: 'MONTHLY', method: 'PIX_CARD', commitmentMonths: 0, active: true, displayOrder: 1, version: 1, accounts: 0, ...o })
-const ligacao: DadosLink = { businessVersion: 3, document: null, owner: { name: 'Maria Souza', email: 'maria@exemplo.test', phone: null }, plans: [plano(), plano({ id: 'pl2', name: 'Anual à vista', valueCents: 89000, cycle: 'YEARLY', commitmentMonths: 12 })], attachedPlanId: 'pl1', suggestedDueDate: '2026-12-10' }
+const ligacao: DadosLink = { businessVersion: 3, document: null, owner: { name: 'Maria Souza', email: 'maria@exemplo.test', phone: null }, plans: [plano(), plano({ id: 'pl2', name: 'Anual à vista', valueCents: 89000, cycle: 'YEARLY', commitmentMonths: 12 })], attachedPlanId: 'pl1', suggestedDueDate: '2026-12-10', trialEndsOn: null }
 
 const comToast = (ui: React.ReactElement) => render(<ToastProvider>{ui}</ToastProvider>)
 
@@ -116,6 +119,46 @@ describe('sem cobrança', () => {
     await waitFor(() => expect(screen.getAllByText('Informe um CPF ou CNPJ válido.').length).toBeGreaterThan(0))
     expect((container.querySelector('input[name="document"]') as HTMLInputElement).value).toBe('123.456.789-09')
     expect((container.querySelector('input[name="value"]') as HTMLInputElement).value).toBe('119,00')
+  })
+})
+
+describe('teste grátis', () => {
+  const base = { businessVersion: 3, comCobranca: false, primeiroVencimento: null, hoje: HOJE }
+
+  test('em teste: quantos dias faltam, as datas, estender a partir do fim e encerrar', () => {
+    comToast(<TesteGratis acao={acao} dados={{ ...base, trial: trialView('2026-12-14', HOJE) }} />)
+    expect(screen.getByText('Em teste, faltam 7 dias')).toBeInTheDocument()
+    expect(screen.getByText('13/12/2026')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Encerrar teste' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Estender ou mudar' }))
+    expect(screen.getByRole('radio', { name: /Mais 1 mês.*13\/01\/2027/ })).toBeChecked()
+  })
+
+  test('acabou, sem teste e com cobrança gerada', () => {
+    const { unmount } = comToast(<TesteGratis acao={acao} dados={{ ...base, trial: trialView('2026-12-01', HOJE) }} />)
+    expect(screen.getByText(/falta gerar a cobrança/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Dar mais tempo' })).toBeInTheDocument()
+    unmount()
+    const sem = comToast(<TesteGratis acao={acao} dados={{ ...base, trial: null }} />)
+    expect(screen.getByRole('button', { name: 'Dar teste grátis' })).toBeInTheDocument()
+    sem.unmount()
+    comToast(<TesteGratis acao={acao} dados={{ ...base, comCobranca: true, primeiroVencimento: '2026-12-14', trial: trialView('2026-12-14', HOJE) }} />)
+    expect(screen.getByText(/já foi gerado, com vencimento em 14\/12\/2026/)).toBeInTheDocument()
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  test('o vencimento diz a partir de quando e não fala de dia útil para data dentro do teste', () => {
+    const { container } = comToast(<GerarLink dados={{ ...ligacao, suggestedDueDate: '2027-01-11', trialEndsOn: '2027-01-11' }} anexar={acao} ativar={acao} />)
+    const campo = container.querySelector('input[name="dueDate"]') as HTMLInputElement
+    expect(campo).toHaveAttribute('min', '2027-01-11')
+    expect(screen.getByText(/A partir de 11\/01\/2027/)).toBeInTheDocument()
+    fireEvent.change(campo, { target: { value: '2026-12-12' } })
+    expect(screen.queryByText(/Vencimento ajustado/)).toBeNull()
+  })
+
+  test('situação em palavras', () => {
+    expect(textoDaSituacao({ kind: 'trial', days: 3, lastFreeDay: '2027-01-09' })).toBe('Em teste até 09/01')
+    expect(textoDaSituacao({ kind: 'trial_ended', days: null, lastFreeDay: '2027-01-09' })).toBe('Teste acabou')
   })
 })
 

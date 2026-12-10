@@ -5,9 +5,11 @@ import { cancelPayment, receivePaymentInCash, refundPayment, restorePayment, und
 import { businessBilling } from '@/server/domain/platform/billing/queries'
 import type { BusinessBilling, BusinessBillingPayment } from '@/server/domain/platform/billing/queries'
 import { attachPlan } from '@/server/domain/platform/billing/plans'
+import { changeTrial, type TrialChange } from '@/server/domain/platform/billing/trial'
 import { activateSubscription, cancelSubscription, changeSubscriptionValue } from '@/server/domain/platform/billing/subscriptions'
 import { erroDeCampo, feito, ler, renomear } from '@/app/_lib/campos'
 import type { FormState } from '@/app/_lib/form-state'
+import { formatLocalDate } from '@/ui/format'
 import { parseMoney } from '@/ui/money'
 import { adminAction } from '../../../_lib/action'
 import type { PlatformAdminActor } from '../../../_lib/action'
@@ -84,6 +86,14 @@ export const anexarPlano = porCobranca(
   { nomes: ['version', 'planId'] },
   (admin, v) => attachPlan(admin, v.businessId ?? '', (v.planId ?? '') === '' ? null : (v.planId ?? ''), versao(v)),
   (r, v) => feitoNaConta(v.planId === '' ? 'Plano removido da conta.' : 'Plano salvo.', v),
+)
+
+/** Dá, estende, muda, encerra (`end`) ou retira (`none`) o teste grátis; quem valida o período é o domínio. */
+export const mudarTeste = porCobranca(
+  { nomes: ['version', 'trial', 'trialDate'], mapa: { period: 'trial', lastFreeDay: 'trialDate' } },
+  (admin, v) => changeTrial(admin, v.businessId ?? '', { period: v.trial as TrialChange['period'], lastFreeDay: v.trialDate ?? '' }, versao(v), agora()),
+  (r, v) =>
+    feitoNaConta(r.trialEndsOn === null ? 'Teste grátis retirado.' : v.trial === 'end' ? 'Teste grátis encerrado.' : `Teste grátis salvo. A cobrança começa em ${formatLocalDate(r.trialEndsOn)}.`, v),
 )
 
 /** Gera o link de cobrança: o plano dá ciclo, forma e fidelidade; o valor do formulário só vale se for combinado. */

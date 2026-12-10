@@ -12,6 +12,8 @@ export const ROTULOS_COBRANCA: Record<string, string> = {
   paymentDate: 'Data do recebimento',
   document: 'CPF ou CNPJ',
   planId: 'Plano',
+  trial: 'Teste grátis',
+  trialDate: 'Último dia grátis',
   name: 'Nome',
   description: 'Descrição',
   cycle: 'Ciclo',

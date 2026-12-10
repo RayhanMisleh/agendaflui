@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { prisma } from '@/server/db/client'
 import { env } from '@/server/env'
+import { addDays, dbDateToLocal, todayIn } from '@/server/time'
 import { resetDb } from '../setup/db'
 import { makeBusiness, makePlan, makePlatformAdmin, makeUser } from '../setup/factories'
 
@@ -100,6 +101,19 @@ describe('criar conta pela ação do assistente', () => {
     expect(conta.modules).toMatchObject({ loyalty: true, banners: false, store: true })
     expect(conta.memberships.map((m) => [m.role, m.user.email])).toEqual([['OWNER', 'marina@exemplo.test']])
     expect(envio.send).toHaveBeenCalledTimes(1)
+  })
+
+  test('teste grátis escolhido no assistente é gravado e volta no resultado; data errada marca o campo', async () => {
+    const ruim = await criarConta(inicial, formulario({ trial: 'date', trialDate: '2020-01-01' }))
+    expect(ruim.ok).toBe(false)
+    expect(ruim.fields).toHaveProperty('trialDate')
+    expect((await criarConta(inicial, formulario({ trial: 'xyz' }))).fields).toHaveProperty('trial')
+    expect(await prisma.business.count()).toBe(0)
+    const r = await criarConta(inicial, formulario({ trial: 'days7', trialDate: '' }))
+    const ate = addDays(todayIn('America/Sao_Paulo'), 7)
+    expect(r.values.result?.trialEndsOn).toBe(ate)
+    const conta = await prisma.business.findUniqueOrThrow({ where: { slug: 'pata-viva' } })
+    expect(conta.trialEndsOn && dbDateToLocal(conta.trialEndsOn)).toBe(ate)
   })
 
   test('com plano escolhido grava o plano; sem plano a conta nasce sem; plano desativado é recusado', async () => {
