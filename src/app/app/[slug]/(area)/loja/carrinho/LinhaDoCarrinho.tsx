@@ -26,7 +26,10 @@ export function LinhaDoCarrinho({ slug, item }: { slug: string; item: ItemDoCarr
         )}
       </div>
       <div className="af-cl-line__body">
-        <p className="af-cl-line__name">{item.name}</p>
+        <div className="af-cl-line__top">
+          <p className="af-cl-line__name">{item.name}</p>
+          {indisponivel ? null : <p className="af-cl-line__total">{formatMoney(item.totalCents)}</p>}
+        </div>
         {indisponivel ? null : <p className="af-cl-line__price">{formatMoney(item.unitCents)} cada</p>}
         {item.problema ? (
           <p role="alert" className="af-cl-line__problem">
@@ -56,7 +59,6 @@ export function LinhaDoCarrinho({ slug, item }: { slug: string; item: ItemDoCarr
         {qtd.ok ? null : <FormErrors message={qtd.message} fields={qtd.fields} />}
         {tirar.ok ? null : <FormErrors message={tirar.message} fields={tirar.fields} />}
       </div>
-      {indisponivel ? null : <p className="af-cl-line__total">{formatMoney(item.totalCents)}</p>}
     </li>
   )
 }

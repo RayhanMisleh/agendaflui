@@ -78,23 +78,29 @@ export function ClientePagina(p: {
   hideTitle?: boolean
   back?: { href: string; label: string }
   actions?: ReactNode
+  /** Depois do "feito com" (o aviso dos termos, no Mais). */
+  rodape?: ReactNode
   children: ReactNode
 }) {
   return (
     <PageTransition>
       <div className="af-cl-inner">
         {p.back ? (
-          <Link href={p.back.href} className="af-cl-back">
-            <ChevronLeft size={18} aria-hidden="true" />
-            {p.back.label}
-          </Link>
+          <div className="af-cl-topline">
+            <Link href={p.back.href} className="af-cl-back">
+              <ChevronLeft size={18} aria-hidden="true" />
+              {p.back.label}
+            </Link>
+            {p.hideTitle && p.actions ? <div className="af-cl-head__actions">{p.actions}</div> : null}
+          </div>
         ) : null}
         <div className={cx('af-cl-head', p.hideTitle && 'af-cl-head--hidden')}>
           <h1 className={cx('af-cl-title', p.hideTitle && 'af-sr')}>{p.title}</h1>
-          {p.actions ? <div className="af-cl-head__actions">{p.actions}</div> : null}
+          {p.actions && !(p.hideTitle && p.back) ? <div className="af-cl-head__actions">{p.actions}</div> : null}
         </div>
         <div className="af-cl-body">{p.children}</div>
         <FeitoCom />
+        {p.rodape}
       </div>
     </PageTransition>
   )

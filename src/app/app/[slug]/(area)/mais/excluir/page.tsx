@@ -17,7 +17,7 @@ export default async function ExcluirPage({ params }: Props) {
   const visit = await requireCustomer(slug, `/${slug}/mais/excluir`)
   const conta = await getPersonAccount(visit.person.userId, visit.store.businessId)
   return (
-    <ClientePagina title="Excluir minha conta" back={{ href: `/${slug}/mais`, label: 'Mais' }}>
+    <ClientePagina title="Excluir minha conta" back={{ href: '/conta', label: 'Minha conta' }}>
       <div className="af-cl-pet">
         <p>Seus dados nesta loja são apagados e os horários futuros, cancelados. Se você não usa o Agenda Flui em outra loja, sua conta também é apagada.</p>
         <ExcluirForm slug={slug} hasPassword={conta.hasPassword} />

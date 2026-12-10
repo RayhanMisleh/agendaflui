@@ -1,0 +1,65 @@
+// @vitest-environment jsdom
+import { render, screen } from '@testing-library/react'
+import { BotaoDoCarrinho } from '@/app/app/[slug]/(area)/loja/_lib/BotaoDoCarrinho'
+import { ProdutoCartao } from '@/app/app/[slug]/(area)/loja/_lib/ProdutoCartao'
+import { descontoDe } from '@/app/app/[slug]/(area)/loja/_lib/preco'
+import { ClientePagina } from '@/ui/shells'
+import { ExcluirLojaSecao } from '@/app/app/conta/_partes/ExcluirLojaSecao'
+
+vi.mock('@/app/app/[slug]/(area)/loja/actions', () => ({ porNoCarrinho: vi.fn() }))
+
+const produto = { id: 'p1', categoryId: null, name: 'Ração premium', description: null, priceCents: 10000, promoPriceCents: 8900, finalPriceCents: 8900, available: true, maxQuantity: 5, images: [] }
+
+describe('descontoDe', () => {
+  test('percentual inteiro da promoção; sem promoção, nulo', () => {
+    expect(descontoDe(produto)).toBe(11)
+    expect(descontoDe({ ...produto, promoPriceCents: null, finalPriceCents: 10000 })).toBeNull()
+  })
+})
+
+describe('ProdutoCartao', () => {
+  test('selo de desconto e botão "+" que põe no carrinho', () => {
+    render(<ul><ProdutoCartao slug="a" produto={produto} /></ul>)
+    expect(screen.getByText('-11%')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Pôr Ração premium no carrinho' })).toBeInTheDocument()
+  })
+
+  test('esgotado: sem botão e com o aviso', () => {
+    render(<ul><ProdutoCartao slug="a" produto={{ ...produto, available: false, maxQuantity: 0 }} /></ul>)
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.getByText('Esgotado')).toBeInTheDocument()
+  })
+})
+
+describe('BotaoDoCarrinho', () => {
+  test('só o ícone, com a contagem no nome e no selo', () => {
+    render(<BotaoDoCarrinho slug="a" unidades={3} />)
+    const link = screen.getByRole('link', { name: 'Carrinho, 3 unidades' })
+    expect(link).toHaveAttribute('href', '/a/loja/carrinho')
+    expect(link).toHaveTextContent('3')
+  })
+
+  test('vazio: sem selo', () => {
+    render(<BotaoDoCarrinho slug="a" unidades={0} />)
+    expect(screen.getByRole('link', { name: 'Carrinho' })).toHaveTextContent('')
+  })
+})
+
+describe('ClientePagina com título escondido e voltar', () => {
+  test('as ações (o carrinho) ficam na linha do voltar', () => {
+    render(
+      <ClientePagina title="Produto" hideTitle back={{ href: '/a/loja', label: 'Loja' }} actions={<button>Ação</button>}>
+        <p>corpo</p>
+      </ClientePagina>,
+    )
+    expect(screen.getByRole('link', { name: /Loja/ }).parentElement).toContainElement(screen.getByRole('button', { name: 'Ação' }))
+  })
+})
+
+describe('ExcluirLojaSecao', () => {
+  test('uma linha por loja, levando à confirmação da loja', () => {
+    render(<ExcluirLojaSecao stores={[{ businessId: '1', slug: 'a', name: 'Loja A' }, { businessId: '2', slug: 'b', name: 'Loja B' }]} />)
+    expect(screen.getByRole('link', { name: /Loja A/ })).toHaveAttribute('href', '/a/mais/excluir')
+    expect(screen.getByRole('link', { name: /Loja B/ })).toHaveAttribute('href', '/b/mais/excluir')
+  })
+})

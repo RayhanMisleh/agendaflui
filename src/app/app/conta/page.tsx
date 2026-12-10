@@ -10,6 +10,7 @@ import { AgendaGoogleSecao } from './_partes/AgendaGoogleSecao'
 import { AvisosSecao } from './_partes/AvisosSecao'
 import { DadosForm } from './_partes/DadosForm'
 import { EmailForm } from './_partes/EmailForm'
+import { ExcluirLojaSecao } from './_partes/ExcluirLojaSecao'
 import { GoogleSecao } from './_partes/GoogleSecao'
 import { LojasSecao } from './_partes/LojasSecao'
 import { SenhaForm } from './_partes/SenhaForm'
@@ -22,7 +23,7 @@ const agendaAviso = (codigo: string): boolean => CODIGOS_DA_AGENDA.has(codigo)
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> }
 
-/** Minha conta: o que é da pessoa (dados, e-mail, senha, Google), os avisos da equipe e a troca de loja do cliente. */
+/** Minha conta: o que é da pessoa (dados, e-mail, senha, Google), os avisos da equipe e a troca de loja do cliente e a exclusão da conta em cada loja. */
 export default async function ContaPage({ searchParams }: Props) {
   const sessao = await requirePerson()
   const conta = await getPersonAccount(sessao.user.id, sessao.customerBusinessId)
@@ -58,6 +59,7 @@ export default async function ContaPage({ searchParams }: Props) {
       ) : null}
       {conta.staff?.canWatchAll ? <AvisosSecao businessName={conta.staff.businessName} watchAll={conta.staff.watchAll} /> : null}
       {conta.stores.length >= 2 ? <LojasSecao stores={conta.stores} /> : null}
+      {conta.stores.length >= 1 ? <ExcluirLojaSecao stores={conta.stores} /> : null}
       <div className="af-conta__foot">
         <form action={sair}>
           <Button type="submit" variant="ghost" icon={<LogOut size={18} />}>

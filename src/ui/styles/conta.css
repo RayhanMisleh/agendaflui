@@ -138,6 +138,14 @@
     border-color: var(--brand);
     background-color: var(--brand-tint);
   }
+  .af-conta__danger-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--danger);
+    font-size: var(--text-small);
+    font-weight: 600;
+  }
   .af-conta__foot {
     display: flex;
     justify-content: center;

@@ -1,5 +1,4 @@
-import { CalendarClock, Ellipsis, Gift, House, PawPrint, ShoppingBag, UserRound, type LucideIcon } from 'lucide-react'
-import { pointsText } from '@/shared/terms'
+import { Ellipsis, History, House, LayoutDashboard, LifeBuoy, ShoppingBag, Store, UserRound, type LucideIcon } from 'lucide-react'
 import { isNavActive, type NavItem } from './nav'
 
 /**
@@ -18,17 +17,23 @@ export function clienteNav(slug: string, i: { store: boolean }, pathname: string
   return itens
 }
 
-export type MaisItem = { href: string; label: string; icon: LucideIcon; /** Texto à direita (o saldo de pontos). */ detail?: string }
+export type MaisItem = { href: string; label: string; icon: LucideIcon; /** Abre em outra aba (links para fora do app). */ external?: boolean }
+
+/** Endereço das dúvidas do site do Agenda Flui. */
+export const SUPORTE_URL = 'https://agendaflui.com.br/#duvidas'
 
 /**
- * O que o "Mais" lista, em dois grupos. Primeiro o que é do cliente nesta loja: Meus horários (sempre), Meus pets (loja de
- * pet shop) e Prêmios (módulo Fidelidade, com o saldo à direita). Depois a conta: Minha conta. Módulo desligado some.
+ * O que o "Mais" lista, num menu só: Histórico de horários (abre em Anteriores), Minha conta, Trocar de loja (cliente de duas ou
+ * mais lojas), Abrir painel (equipe) e Suporte (o site, em outra aba).
  */
-export function maisItems(slug: string, i: { loyalty: boolean; pets: boolean; points?: number | null }): { meus: MaisItem[]; conta: MaisItem[] } {
-  const meus: MaisItem[] = [{ href: `/${slug}/horarios`, label: 'Meus horários', icon: CalendarClock }]
-  if (i.pets) meus.push({ href: `/${slug}/pets`, label: 'Meus pets', icon: PawPrint })
-  if (i.loyalty) meus.push({ href: `/${slug}/premios`, label: 'Prêmios', icon: Gift, ...(typeof i.points === 'number' ? { detail: pointsText(i.points) } : {}) })
-  return { meus, conta: [{ href: '/conta', label: 'Minha conta', icon: UserRound }] }
+export function maisItems(slug: string, i: { lojas: boolean; equipe: boolean }): MaisItem[] {
+  return [
+    { href: `/${slug}/horarios?ver=anteriores`, label: 'Histórico de horários', icon: History },
+    { href: '/conta', label: 'Minha conta', icon: UserRound },
+    ...(i.lojas ? [{ href: '/conta#conta-lojas', label: 'Trocar de loja', icon: Store }] : []),
+    ...(i.equipe ? [{ href: '/painel', label: 'Abrir painel', icon: LayoutDashboard }] : []),
+    { href: SUPORTE_URL, label: 'Suporte', icon: LifeBuoy, external: true },
+  ]
 }
 
 /**

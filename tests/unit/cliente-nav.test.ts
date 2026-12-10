@@ -38,29 +38,16 @@ describe('clienteNav', () => {
 })
 
 describe('maisItems', () => {
-  const rotulos = (i: Parameters<typeof maisItems>[1]) => {
-    const r = maisItems('a-loja', i)
-    return { meus: r.meus.map((x) => x.label), conta: r.conta.map((x) => x.label) }
-  }
-
-  test('sem fidelidade e sem nicho: Meus horários e Minha conta', () => {
-    expect(rotulos({ loyalty: false, pets: false })).toEqual({ meus: ['Meus horários'], conta: ['Minha conta'] })
-    expect(maisItems('a-loja', { loyalty: false, pets: false }).meus[0]?.href).toBe('/a-loja/horarios')
-    expect(maisItems('a-loja', { loyalty: false, pets: false }).conta[0]?.href).toBe('/conta')
+  test('menu único: Histórico de horários (abre em Anteriores), Minha conta e Suporte em outra aba', () => {
+    const itens = maisItems('a-loja', { lojas: false, equipe: false })
+    expect(itens.map((x) => x.label)).toEqual(['Histórico de horários', 'Minha conta', 'Suporte'])
+    expect(itens.map((x) => x.href)).toEqual(['/a-loja/horarios?ver=anteriores', '/conta', 'https://agendaflui.com.br/#duvidas'])
+    expect(itens.map((x) => Boolean(x.external))).toEqual([false, false, true])
   })
 
-  test('ordem: Meus horários, Meus pets (loja pet), Prêmios (fidelidade); a Loja não mora mais aqui', () => {
-    expect(rotulos({ loyalty: true, pets: true })).toEqual({ meus: ['Meus horários', 'Meus pets', 'Prêmios'], conta: ['Minha conta'] })
-    expect(rotulos({ loyalty: false, pets: true }).meus).toEqual(['Meus horários', 'Meus pets'])
-    expect(rotulos({ loyalty: true, pets: false }).meus).toEqual(['Meus horários', 'Prêmios'])
-    expect(maisItems('a-loja', { loyalty: true, pets: true }).meus.map((x) => x.href)).toEqual(['/a-loja/horarios', '/a-loja/pets', '/a-loja/premios'])
-  })
-
-  test('Prêmios mostra o saldo à direita', () => {
-    const premios = maisItems('a-loja', { loyalty: true, pets: false, points: 120 }).meus.find((x) => x.label === 'Prêmios')
-    expect(premios?.detail).toBe('120 pontos')
-    expect(maisItems('a-loja', { loyalty: true, pets: false, points: 1 }).meus.at(-1)?.detail).toBe('1 ponto')
-    expect(maisItems('a-loja', { loyalty: true, pets: false }).meus.at(-1)?.detail).toBeUndefined()
+  test('Trocar de loja só com 2+ lojas; Abrir painel só para a equipe; Suporte fica por último', () => {
+    expect(maisItems('a-loja', { lojas: true, equipe: false }).map((x) => x.label)).toEqual(['Histórico de horários', 'Minha conta', 'Trocar de loja', 'Suporte'])
+    expect(maisItems('a-loja', { lojas: true, equipe: true }).map((x) => x.label)).toEqual(['Histórico de horários', 'Minha conta', 'Trocar de loja', 'Abrir painel', 'Suporte'])
   })
 })
 

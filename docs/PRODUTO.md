@@ -131,9 +131,12 @@ Menu conforme capacidade e módulos (`src/ui/shells/painel-nav.ts`):
   para quem não é: "X é só para quem é do Clube"). Remarcar (`/<slug>/horarios/<id>/remarcar`) usa a mesma cascata só com
   profissional, dia e horário; com um profissional que não faz mais o serviço, mostra o bloco do profissional com o aviso.
 - **Horários**: lista, detalhe, remarcar e cancelar dentro do prazo (fora do prazo, mostra o telefone da loja).
-- **Mais**: Meus horários, Meus pets (loja pet; arquivar tira o pet do Agendar, os horários já marcados dele continuam e a
-  confirmação avisa quantos são), Prêmios (Fidelidade, com o saldo); Minha conta, trocar de loja (2+ lojas), abrir o painel
-  (equipe); avisos por e-mail; Sair (volta à entrada da loja, `/<slug>/entrar`); excluir a conta na loja.
+- **Mais**: quem está entrando e um menu só: Histórico de horários (abre em Anteriores; Próximos continua na aba), Minha conta,
+  Trocar de loja (2+ lojas), Abrir painel (equipe) e Suporte (`agendaflui.com.br/#duvidas`, nova aba). No pé: **Sair** (largura
+  cheia; volta à entrada da loja, `/<slug>/entrar`), "Feito com Agenda Flui" e o aviso dos Termos de uso e da Política de
+  privacidade (site do Agenda Flui). Prêmios e pets moram no Início; a preferência de e-mail gravada continua valendo, sem tela.
+  **Minha conta** (`/conta`) termina com "Excluir minha conta nesta loja", uma linha por loja, que leva a `/<slug>/mais/excluir`
+  (a volta é Minha conta).
 - O tema segue a marca da loja (cores, logo, símbolo).
 
 ## Módulos opcionais
@@ -146,7 +149,11 @@ Ligados por conta pelo admin (aba Módulos no painel dev). Desligado, o menu som
 - **Banners** (`banners`): imagens com link no Início do cliente.
 - **Loja** (`store`): produtos, categorias e imagens; carrinho, endereços (CEP pelo ViaCEP), frete pela Frenet ou retirada;
   pagamento pelo Mercado Pago (Pix e cartão); pedidos com prazo para pagar e vencimento automático; o dono marca a entrega.
-  Estorno é feito no Mercado Pago. Para o cliente: a vitrine só mostra categorias com produto à venda; o carrinho é de quem o
+  Estorno é feito no Mercado Pago. Para o cliente: a vitrine mostra cada produto em caixa branca (foto quadrada, selo de
+  desconto, nome em até 2 linhas, preço e um "+" que põe 1 no carrinho; esgotado sem botão); o carrinho é um botão redondo com
+  selo de contagem, sempre no cabeçalho; a página do produto traz categoria, preço com o percentual, estoque ("Últimas N
+  unidades"), quantidade e "Pôr no carrinho" na mesma linha (fixa acima da navegação no celular), formas de receber e "Você
+  também pode gostar" (mesma categoria); a vitrine só mostra categorias com produto à venda; o carrinho é de quem o
   encheu; diminuir a quantidade nunca é recusado por estoque (se o estoque caiu, a linha vai ao que há); o pedido recusa preço
   que mudou depois de a tela abrir e recalcula o frete quando a cotação (30 min) venceu.
 
