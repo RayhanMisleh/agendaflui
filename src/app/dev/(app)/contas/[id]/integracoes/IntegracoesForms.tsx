@@ -61,7 +61,7 @@ function Remover({ rotulo, titulo, aviso, action, version, ativo }: { rotulo: st
   if (!ativo) return null
   return (
     <div>
-      <Button variant="danger" size="sm" onClick={() => setAberto(true)} aria-label={rotulo}>
+      <Button variant="secondary" className="af-button--perigo" size="sm" onClick={() => setAberto(true)} aria-label={rotulo}>
         Remover
       </Button>
       <ConfirmDialog
@@ -87,10 +87,10 @@ export function IntegracoesForms({ dados, acoes }: { dados: IntegracoesDados; ac
   const mp = dados.mercadoPago
   const fr = dados.frenet
   return (
-    <div className="af-keys__list">
-      <Card as="section" className="af-keycard" aria-labelledby="integ-mp">
-        <div className="af-keycard__head">
-          <h2 id="integ-mp" className="af-keycard__name">
+    <>
+      <Card as="section" aria-labelledby="integ-mp">
+        <div className="af-card__head">
+          <h2 id="integ-mp" className="af-section__title">
             Mercado Pago
           </h2>
           <Situacao
@@ -108,8 +108,8 @@ export function IntegracoesForms({ dados, acoes }: { dados: IntegracoesDados; ac
           )}
         </Formulario>
         {mp.webhookUrl ? (
-          <div className="af-keycard">
-            <h3 className="af-keys__title">Endereço do webhook</h3>
+          <div className="af-stack">
+            <h3 className="af-subtitle">Endereço do webhook</h3>
             <div className="af-integration__url">
               <code>{mp.webhookUrl}</code>
               <CopyButton text={mp.webhookUrl} label="Copiar o endereço do webhook" variant="secondary" />
@@ -131,9 +131,9 @@ export function IntegracoesForms({ dados, acoes }: { dados: IntegracoesDados; ac
         />
       </Card>
 
-      <Card as="section" className="af-keycard" aria-labelledby="integ-frenet">
-        <div className="af-keycard__head">
-          <h2 id="integ-frenet" className="af-keycard__name">
+      <Card as="section" aria-labelledby="integ-frenet">
+        <div className="af-card__head">
+          <h2 id="integ-frenet" className="af-section__title">
             Frenet
           </h2>
           <Situacao configurado={fr.configured} detalhe={`Token termina em ${fr.tokenLast4 ?? '----'}.${fr.updatedLabel ? ` Atualizado em ${fr.updatedLabel}.` : ''}`} />
@@ -151,6 +151,6 @@ export function IntegracoesForms({ dados, acoes }: { dados: IntegracoesDados; ac
           version={dados.version}
         />
       </Card>
-    </div>
+    </>
   )
 }

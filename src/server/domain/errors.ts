@@ -42,6 +42,7 @@ export const DOMAIN_REASONS = [
   'out_of_stock',
   'payment_unavailable',
   'pickup_unavailable',
+  'plan_in_use',
   'quote_expired',
   'rate_limited',
   'shipping_unavailable',

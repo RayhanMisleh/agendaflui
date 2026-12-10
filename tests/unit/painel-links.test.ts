@@ -9,5 +9,6 @@ test('nenhum link interno do painel fora de /painel', () => {
 
 test('as seções do painel nunca aparecem como caminho sem o prefixo /painel', () => {
   const secoes = /['"`]\/(agenda|clientes|equipe|servicos|fidelidade|banners|loja|relatorios|configuracoes)(?=[/?'"`$#])/
-  expect(arquivosCom(secoes, ['src/app/app/painel', 'src/ui'])).toEqual([])
+  // O menu do painel dev (`dev-nav.ts`) tem a sua própria /configuracoes.
+  expect(arquivosCom(secoes, ['src/app/app/painel', 'src/ui']).filter((f) => !f.includes('dev-nav'))).toEqual([])
 })

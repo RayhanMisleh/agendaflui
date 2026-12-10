@@ -28,6 +28,7 @@ function dadosDaConta(v: WizardData) {
     ...(vazio(v.contactPhone) ? {} : { contactPhone: v.contactPhone }),
     niche: 'PET' as const,
     nicheOptions: { servesCats: v.servesCats },
+    ...(vazio(v.planId) ? {} : { planId: v.planId }),
     owner: { name: v.ownerName, email: v.ownerEmail },
   }
 }

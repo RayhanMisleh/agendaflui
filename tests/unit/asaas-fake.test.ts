@@ -4,7 +4,7 @@ import { fakeAsaas, isFakeAsaas } from '@/server/integrations/fakes'
 import type { AsaasCreds } from '@/server/integrations/index'
 
 const C: AsaasCreds = { apiKey: 'k', environment: 'SANDBOX' }
-const sub = { customerId: 'cus_1', billingType: 'BOLETO' as const, valueCents: 14990, nextDueDate: '2026-12-10', description: 'd', externalReference: 'loc-1', fineBp: 0, interestMonthBp: 0 }
+const sub = { customerId: 'cus_1', billingType: 'BOLETO' as const, cycle: 'MONTHLY' as const, valueCents: 14990, nextDueDate: '2026-12-10', description: 'd', externalReference: 'loc-1', fineBp: 0, interestMonthBp: 0 }
 
 describe('Asaas falso', () => {
   test('createSubscription cria o primeiro pagamento em nextDueDate', async () => {

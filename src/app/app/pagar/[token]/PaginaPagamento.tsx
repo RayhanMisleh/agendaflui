@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react'
-import { CircleAlert, CircleCheck, FileText, QrCode } from 'lucide-react'
+import { CircleAlert, CircleCheck, CreditCard, FileText, QrCode } from 'lucide-react'
 import type { PublicPage, PublicPayment } from '@/server/domain/platform/billing/public-page'
 import { Button, Card, CopyButton } from '@/ui/components'
 import { jaPaguei, recarregar, revelouPagamento, verMes, type Resposta } from './actions'
@@ -42,8 +42,10 @@ function Metodos({ token, p, onRetry, retrying }: { token: string; p: PublicPaym
       </Button>
     </div>
   )
+  const semForma = !p.hasPix && !p.hasBoleto && !(p.hasCard && p.cardUrl !== null)
   return (
     <div className="af-pagar__methods">
+      {semForma ? <section aria-label="Forma de pagamento" className="af-pagar__method">{tentar}</section> : null}
       {p.hasPix ? (
         <section aria-label="PIX" className="af-pagar__method">
           {p.pixPayload === null && !p.unavailable ? (
@@ -115,6 +117,24 @@ function Metodos({ token, p, onRetry, retrying }: { token: string; p: PublicPaym
           )}
         </section>
       ) : null}
+      {p.hasCard && p.cardUrl !== null ? (
+        <section aria-label="Cartão" className="af-pagar__method">
+          <a
+            href={p.cardUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`af-button af-button--${p.hasPix || p.hasBoleto ? 'secondary' : 'primary'} af-button--lg`}
+            onClick={registrar}
+          >
+            <span className="af-button__label">
+              <span className="af-button__icon" aria-hidden="true">
+                <CreditCard size={18} />
+              </span>
+              Pagar com cartão
+            </span>
+          </a>
+        </section>
+      ) : null}
     </div>
   )
 }
@@ -127,9 +147,8 @@ export function PaginaPagamento({ token, inicial }: Props) {
 
   const principal = useRef<{ id: string; mes: string } | null>(null)
   const ultimaConferencia = useRef(0)
-  const emDestaque = page?.state === 'pagar' ? page.main : null
-  const destaqueId = emDestaque?.paymentId
-  const destaqueMes = emDestaque?.month
+  const destaqueId = page?.state === 'pagar' ? page.main.paymentId : page?.state === 'em_analise' ? page.paymentId : undefined
+  const destaqueMes = page?.state === 'pagar' ? page.main.month : page?.state === 'em_analise' ? page.month : undefined
   useEffect(() => {
     principal.current = destaqueId === undefined || destaqueMes === undefined ? null : { id: destaqueId, mes: destaqueMes }
   }, [destaqueId, destaqueMes])
@@ -153,7 +172,7 @@ export function PaginaPagamento({ token, inicial }: Props) {
   // Voltou para a aba (por exemplo, do app do banco): confere uma vez, no máximo a cada 20 s. Nunca de tempos em tempos.
   const estado = page?.state
   useEffect(() => {
-    if (estado !== 'pagar') return
+    if (estado !== 'pagar' && estado !== 'em_analise') return
     const aoVoltar = (): void => {
       const atual = principal.current
       if (document.visibilityState !== 'visible' || ocupado.current || atual === null) return
@@ -199,6 +218,35 @@ export function PaginaPagamento({ token, inicial }: Props) {
       </Card>
     )
   }
+  if (page.state === 'em_analise') {
+    return (
+      <Card>
+        <p className="af-pagar__ok">
+          <CircleAlert size={20} aria-hidden="true" /> Pagamento em análise
+        </p>
+        <h1 className="af-pagar__title">{page.yearly ? 'Anuidade' : 'Mensalidade'} de {page.month}</h1>
+        <p className="af-pagar__store">{page.businessName}</p>
+        <p className="af-pagar__value">{brl(page.valueCents)}</p>
+        <p>Recebemos o seu pagamento e ele está em análise. Não pague de novo. Quando for aprovado, esta página avisa.</p>
+        <Button
+          variant="ghost"
+          loading={pendente}
+          onClick={() =>
+            iniciar(async () => {
+              ultimaConferencia.current = Date.now()
+              const r = await jaPaguei(token, page.paymentId)
+              if (r.limited) return setAviso('Aguarde alguns segundos e tente de novo.')
+              setPage(r.page)
+              setAviso(r.page.state === 'em_analise' ? 'Ainda em análise. Pode levar alguns minutos.' : null)
+            })
+          }
+        >
+          Conferir de novo
+        </Button>
+        {aviso !== null ? <p role="status">{aviso}</p> : null}
+      </Card>
+    )
+  }
   if (page.state === 'em_dia') {
     const proximo = page.nextPaymentId
     return (
@@ -227,7 +275,7 @@ export function PaginaPagamento({ token, inicial }: Props) {
     <div className="af-pagar__stack">
       <Card>
         <p className="af-pagar__hello">{saudacao}</p>
-        <h1 className="af-pagar__title">Mensalidade de {main.month}</h1>
+        <h1 className="af-pagar__title">{main.yearly ? 'Anuidade' : 'Mensalidade'} de {main.month}</h1>
         <p className="af-pagar__store">{page.businessName}</p>
         <p className="af-pagar__value" data-testid="valor">
           {brl(main.valueCents)}

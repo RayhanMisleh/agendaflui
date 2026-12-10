@@ -5,16 +5,14 @@ import { assertPlatformAdmin, requireActiveAdmin } from '@/server/auth/platform-
 import { lastFour, sealSecret } from '@/server/auth/secret-box'
 import { areaLink } from '@/server/area-links'
 import { prisma } from '@/server/db/client'
-import type { AsaasEnvironment, AsaasWebhookStatus, BillingMethod, BillingSettings, Prisma } from '@/server/db/generated/client'
+import type { AsaasEnvironment, AsaasWebhookStatus, BillingSettings, Prisma } from '@/server/db/generated/client'
 import { auditPlatform } from '@/server/domain/audit'
 import { DomainError, isUniqueViolation, parse, z } from '@/server/domain/errors'
 import { ASAAS_WEBHOOK_EVENTS, integrations, IntegrationError, type AsaasCreds } from '@/server/integrations'
 import { ASAAS_KEY_AAD, hashWebhookToken, readAsaasCreds } from '../asaas-secrets'
-import { DEFAULT_REMINDER_STEPS, reminderStepsSchema, type ReminderStepConfig } from './reminders'
 
 /*
- * Configuração do Asaas no painel dev (Sistema > Asaas): a chave da conta da plataforma, o webhook, os padrões da mensalidade
- * e a régua. A chave é selada aqui (`secret-box.ts`, AAD `platform:asaas:api_key`) e nunca volta: a tela recebe só a situação e
+ * Configuração do Asaas no painel dev (Configurações > Asaas): a chave da conta da plataforma, o webhook e os padrões da cobrança (multa, juros, janela). A chave é selada aqui (`secret-box.ts`, AAD `platform:asaas:api_key`) e nunca volta: a tela recebe só a situação e
  * os 4 últimos caracteres. A tabela tem uma linha só (`id = 1`); sem linha valem os padrões e a versão 0. Toda gravação confere
  * a versão e audita só nomes de campo. As chamadas ao Asaas ficam fora das transações.
  */
@@ -32,14 +30,9 @@ export type BillingSettingsView = {
   webhookStatus: AsaasWebhookStatus
   webhookUrl: string
   asaasNotifies: boolean
-  defaultValueCents: number | null
-  defaultDueDay: number | null
-  defaultMethod: BillingMethod | null
   fineBp: number
   interestMonthBp: number
-  suspensionReviewDays: number
   payableWindowDays: number
-  reminderSteps: ReminderStepConfig[]
   /** Há customer ou assinatura gravados: o ambiente e a conta ficam travados. */
   hasBillingData: boolean
   version: number
@@ -58,12 +51,8 @@ const apiKeySchema = z.string(MSG_CHAVE).trim().min(10, MSG_CHAVE).max(300, MSG_
 const connectSchema = z.strictObject({ environment: environmentSchema, apiKey: apiKeySchema })
 const replaceSchema = z.strictObject({ apiKey: apiKeySchema })
 const defaultsSchema = z.strictObject({
-  defaultValueCents: z.number('Informe um valor.').int('Informe um valor.').min(1, 'O valor precisa ser maior que zero.').max(100_000_000, 'Valor alto demais.').nullable(),
-  defaultDueDay: z.number('Escolha o dia.').int('Escolha o dia.').min(1, 'Escolha um dia de 1 a 28.').max(28, 'Escolha um dia de 1 a 28.').nullable(),
-  defaultMethod: z.enum(['PIX', 'BOLETO', 'PIX_BOLETO'], 'Escolha a forma de pagamento.').nullable(),
   fineBp: z.number('Informe a multa.').int('Informe a multa.').min(0, 'A multa vai de 0 a 2%.').max(200, 'A multa vai de 0 a 2%.'),
   interestMonthBp: z.number('Informe os juros.').int('Informe os juros.').min(0, 'Os juros vão de 0 a 1% ao mês.').max(100, 'Os juros vão de 0 a 1% ao mês.'),
-  suspensionReviewDays: z.number('Informe os dias.').int('Informe os dias.').min(1, 'Informe de 1 a 90 dias.').max(90, 'Informe de 1 a 90 dias.'),
   payableWindowDays: z.number('Informe os dias.').int('Informe os dias.').min(0, 'Informe de 0 a 31 dias.').max(31, 'Informe de 0 a 31 dias.'),
   asaasNotifies: z.boolean(),
 })
@@ -95,11 +84,6 @@ function falhaDoAsaas(err: unknown, campo: boolean): never {
   throw err
 }
 
-function passos(row: BillingSettings | null): ReminderStepConfig[] {
-  const r = reminderStepsSchema.safeParse(row?.reminderSteps)
-  return r.success && r.data.length > 0 ? r.data : DEFAULT_REMINDER_STEPS
-}
-
 function visao(row: BillingSettings | null, hasBillingData: boolean): BillingSettingsView {
   return {
     connected: row !== null && row.webhookStatus !== 'DISCONNECTED' && row.apiKeyEnc !== null,
@@ -110,14 +94,9 @@ function visao(row: BillingSettings | null, hasBillingData: boolean): BillingSet
     webhookStatus: row?.webhookStatus ?? 'DISCONNECTED',
     webhookUrl: areaLink('app', '/webhooks/asaas'),
     asaasNotifies: row?.asaasNotifies ?? false,
-    defaultValueCents: row?.defaultValueCents ?? null,
-    defaultDueDay: row?.defaultDueDay ?? null,
-    defaultMethod: row?.defaultMethod ?? null,
     fineBp: row?.fineBp ?? 0,
     interestMonthBp: row?.interestMonthBp ?? 0,
-    suspensionReviewDays: row?.suspensionReviewDays ?? 10,
     payableWindowDays: row?.payableWindowDays ?? 10,
-    reminderSteps: passos(row),
     hasBillingData,
     version: row?.version ?? 0,
   }
@@ -398,16 +377,12 @@ export async function disconnectAsaas(actor: PlatformAdminActor, version: number
   return view
 }
 
-/** Padrões da mensalidade, multa, juros, janelas e se o Asaas avisa o cliente. */
+/** Multa, juros, janela "a pagar" e se o Asaas avisa o cliente. */
 export async function saveBillingDefaults(
   actor: PlatformAdminActor,
   input: {
-    defaultValueCents: number | null
-    defaultDueDay: number | null
-    defaultMethod: BillingMethod | null
     fineBp: number
     interestMonthBp: number
-    suspensionReviewDays: number
     payableWindowDays: number
     asaasNotifies: boolean
   },
@@ -424,19 +399,7 @@ export async function saveBillingDefaults(
   }))
 }
 
-/** As 6 etapas da régua: liga/desliga, dias e texto. */
-export async function saveReminderSteps(actor: PlatformAdminActor, steps: ReminderStepConfig[], version: number, now: Date): Promise<BillingSettingsView> {
-  void now
-  assertPlatformAdmin(actor)
-  const lista = parse(reminderStepsSchema, steps)
-  return gravar(actor, version, async () => ({
-    data: { reminderSteps: lista },
-    action: 'billing.reminders_updated',
-    fields: ['reminderSteps'],
-  }))
-}
-
-/** Só no sandbox: apaga os lembretes, eventos, meses, assinaturas e customers locais (não chama o Asaas). */
+/** Só no sandbox: apaga os eventos, meses, assinaturas e customers locais (não chama o Asaas). */
 export async function clearSandboxData(actor: PlatformAdminActor, input: { confirm: string }, version: number, now: Date): Promise<BillingSettingsView> {
   void now
   assertPlatformAdmin(actor)
@@ -449,9 +412,8 @@ export async function clearSandboxData(actor: PlatformAdminActor, input: { confi
     return {
       data: {},
       action: 'billing.sandbox_cleared',
-      fields: ['reminders', 'events', 'payments', 'subscriptions', 'customers'],
+      fields: ['events', 'payments', 'subscriptions', 'customers'],
       after: async (tx) => {
-        await tx.billingReminder.deleteMany({})
         await tx.billingEvent.deleteMany({})
         await tx.billingPayment.deleteMany({})
         await tx.billingSubscription.deleteMany({})

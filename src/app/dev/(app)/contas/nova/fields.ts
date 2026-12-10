@@ -26,6 +26,8 @@ export type WizardValues = {
   customerChangeWindowMin: string
   bufferMin: string
   autoConfirm: boolean
+  // Plano de cobrança (vazio: definir depois)
+  planId: string
   // Dono
   ownerName: string
   ownerEmail: string
@@ -68,11 +70,12 @@ export const EMPTY_VALUES: WizardValues = {
   customerChangeWindowMin: '120',
   bufferMin: '0',
   autoConfirm: true,
+  planId: '',
   ownerName: '',
   ownerEmail: '',
 }
 
-export type StepId = 'dados' | 'marca' | 'nicho' | 'modulos' | 'regras' | 'dono'
+export type StepId = 'dados' | 'marca' | 'nicho' | 'modulos' | 'regras' | 'plano' | 'dono'
 
 export const STEPS: ReadonlyArray<{ id: StepId; label: string; fields: readonly string[] }> = [
   { id: 'dados', label: 'Dados', fields: ['name', 'slug', 'document', 'contactEmail', 'contactPhone'] },
@@ -81,9 +84,10 @@ export const STEPS: ReadonlyArray<{ id: StepId; label: string; fields: readonly 
   { id: 'modulos', label: 'Módulos', fields: ['loyalty', 'banners', 'store'] },
   {
     id: 'regras',
-    label: 'Regras de agenda',
+    label: 'Regras',
     fields: ['slotStepMin', 'minLeadMin', 'maxAdvanceDays', 'customerChangeWindowMin', 'bufferMin', 'autoConfirm'],
   },
+  { id: 'plano', label: 'Plano', fields: ['planId'] },
   { id: 'dono', label: 'Dono', fields: ['ownerName', 'ownerEmail'] },
 ]
 

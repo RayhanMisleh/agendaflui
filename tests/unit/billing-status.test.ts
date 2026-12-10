@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   daysOverdue,
   effectiveStatus,
-  isOpen,
   isPaid,
   localStatusFromAsaas,
   payableBucket,
@@ -31,13 +30,10 @@ describe('localStatusFromAsaas', () => {
 })
 
 describe('pago, aberto e vencido efetivo', () => {
-  it('classifica pago e em aberto', () => {
+  it('classifica pago', () => {
     expect(isPaid('RECEIVED')).toBe(true)
     expect(isPaid('PARTIALLY_REFUNDED')).toBe(true)
     expect(isPaid('OVERDUE')).toBe(false)
-    expect(isOpen('REFUSED')).toBe(true)
-    expect(isOpen('CANCELED')).toBe(false)
-    expect(isOpen('CHARGEBACK')).toBe(false)
   })
 
   it('PENDING vencido vale OVERDUE; no dia do vencimento continua PENDING', () => {

@@ -74,6 +74,7 @@ export async function cenaCobranca(o: { subscriptionStatus?: 'ACTIVE' | 'CREATIN
   const asaasSub = await fake.createSubscription(CREDS, {
     customerId: customer.id,
     billingType: 'PIX',
+    cycle: 'MONTHLY',
     valueCents: 9900,
     nextDueDate: '2026-12-10',
     description: 'Mensalidade',

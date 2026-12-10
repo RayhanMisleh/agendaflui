@@ -11,8 +11,12 @@ export const ROTULOS_COBRANCA: Record<string, string> = {
   dueDate: 'Vencimento',
   paymentDate: 'Data do recebimento',
   document: 'CPF ou CNPJ',
+  planId: 'Plano',
+  name: 'Nome',
+  description: 'Descrição',
+  cycle: 'Ciclo',
   method: 'Forma de pagamento',
-  step: 'Etapa',
+  commitmentMonths: 'Fidelidade',
   version: 'Versão',
 }
 

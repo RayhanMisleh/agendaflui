@@ -8,7 +8,7 @@ const RAIZ = process.cwd()
 const PAINEL = ['', 'agenda', 'clientes', 'clientes/[id]', 'equipe', 'equipe/[id]', 'servicos', 'relatorios', 'fidelidade', 'banners', 'loja', 'configuracoes'].map(
   (r) => `src/app/app/painel/${r}`,
 )
-const DEV = ['', 'contas', 'contas/[id]', 'auditoria', 'sistema', 'admins'].map((r) => `src/app/dev/(app)/${r}`)
+const DEV = ['', 'contas', 'contas/[id]', 'auditoria', 'auditoria/sistema', 'configuracoes', 'admins'].map((r) => `src/app/dev/(app)/${r}`)
 const ROTAS_COM_DADOS = [...PAINEL, ...DEV].map((r) => r.replace(/\/$/, ''))
 
 test.each(ROTAS_COM_DADOS)('%s tem loading.tsx com ShellSkeleton', async (rota) => {

@@ -8,28 +8,28 @@ const ROTULOS = { senhaAtual: 'Senha atual', senhaNova: 'Senha nova', senhaRepet
 
 export function ProfileForms({ nome, email, salvar, trocar }: { nome: string; email: string; salvar: AcaoConta; trocar: AcaoConta }) {
   return (
-    <div className="af-global">
-      <Card className="af-keys__new">
-        <h2 className="af-keys__title">Meus dados</h2>
+    <>
+      <Card>
+        <h2 className="af-section__title">Meus dados</h2>
         <ContaForm action={salvar} initial={estadoInicial({ name: nome })} submit="Salvar nome">
           {({ values: v, fields }) => (
-            <>
+            <div className="af-wizard__grid">
               <Field label="Nome" error={fields.name}>
                 <Input name="name" defaultValue={v.name} autoComplete="name" />
               </Field>
               <Field label="E-mail" hint="O e-mail é o da entrada e não muda por aqui.">
                 <Input value={email} readOnly />
               </Field>
-            </>
+            </div>
           )}
         </ContaForm>
       </Card>
-      <Card className="af-keys__new">
-        <h2 className="af-keys__title">Trocar a senha</h2>
+      <Card>
+        <h2 className="af-section__title">Trocar a senha</h2>
         <p className="af-section__help">Ao trocar, os outros acessos da sua conta de admin são encerrados. Este continua aberto.</p>
         <ContaForm action={trocar} initial={estadoInicial({})} submit="Trocar senha" labels={ROTULOS}>
           {({ fields }) => (
-            <>
+            <div className="af-wizard__grid">
               <Field label="Senha atual" error={fields.senhaAtual}>
                 <Input type="password" name="senhaAtual" autoComplete="current-password" />
               </Field>
@@ -39,10 +39,10 @@ export function ProfileForms({ nome, email, salvar, trocar }: { nome: string; em
               <Field label="Repetir a senha nova" error={fields.senhaRepetida}>
                 <Input type="password" name="senhaRepetida" autoComplete="new-password" />
               </Field>
-            </>
+            </div>
           )}
         </ContaForm>
       </Card>
-    </div>
+    </>
   )
 }

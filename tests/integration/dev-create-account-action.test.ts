@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { prisma } from '@/server/db/client'
 import { env } from '@/server/env'
 import { resetDb } from '../setup/db'
-import { makeBusiness, makePlatformAdmin, makeUser } from '../setup/factories'
+import { makeBusiness, makePlan, makePlatformAdmin, makeUser } from '../setup/factories'
 
 const guards = vi.hoisted(() => ({ requirePlatformAdmin: vi.fn() }))
 vi.mock('@/server/auth/guards', () => guards)
@@ -100,6 +100,24 @@ describe('criar conta pela ação do assistente', () => {
     expect(conta.modules).toMatchObject({ loyalty: true, banners: false, store: true })
     expect(conta.memberships.map((m) => [m.role, m.user.email])).toEqual([['OWNER', 'marina@exemplo.test']])
     expect(envio.send).toHaveBeenCalledTimes(1)
+  })
+
+  test('com plano escolhido grava o plano; sem plano a conta nasce sem; plano desativado é recusado', async () => {
+    const plano = await makePlan()
+    expect((await criarConta(inicial, formulario({ planId: plano.id }))).ok).toBe(true)
+    expect((await prisma.business.findUniqueOrThrow({ where: { slug: 'pata-viva' } })).billingPlanId).toBe(plano.id)
+    await resetDb()
+    const admin = await makePlatformAdmin()
+    guards.requirePlatformAdmin.mockResolvedValue({ kind: 'platform_admin', adminId: admin.id, name: admin.name })
+    expect((await criarConta(inicial, formulario({ planId: '' }))).ok).toBe(true)
+    expect((await prisma.business.findUniqueOrThrow({ where: { slug: 'pata-viva' } })).billingPlanId).toBeNull()
+    await resetDb()
+    const admin2 = await makePlatformAdmin()
+    guards.requirePlatformAdmin.mockResolvedValue({ kind: 'platform_admin', adminId: admin2.id, name: admin2.name })
+    const off = await makePlan({ active: false })
+    const r = await criarConta(inicial, formulario({ planId: off.id }))
+    expect(r.ok).toBe(false)
+    expect(await prisma.business.count()).toBe(0)
   })
 
   test('criarConta grava niche PET e servesCats do formulário', async () => {

@@ -88,12 +88,55 @@ describe('estados e indisponível', () => {
     expect(pagar(await resolvePublicPage(token, NOW)).main.month).toBe('nov/2026')
   })
 
-  test('o mês que a régua oferece com a etapa "antes" é pagável mesmo fora da janela', async () => {
+  test('a janela "a pagar" manda: mês fora dela fica em dia, dentro dela abre', async () => {
     await prisma.billingSettings.update({ where: { id: 1 }, data: { payableWindowDays: 2 } })
-    // Vence em 3 dias e a etapa "antes" padrão olha 3 dias: o link da mensagem tem de abrir o mês.
-    expect(pagar(await resolvePublicPage(token, NOW)).main.paymentId).toBe(c.paymentId)
-    await prisma.billingPayment.update({ where: { id: c.paymentId }, data: { dueDate: localToDbDate('2026-12-11') } })
+    // Vence em 3 dias e a janela é de 2.
     expect((await resolvePublicPage(token, NOW)).state).toBe('em_dia')
+    await prisma.billingSettings.update({ where: { id: 1 }, data: { payableWindowDays: 3 } })
+    expect(pagar(await resolvePublicPage(token, NOW)).main.paymentId).toBe(c.paymentId)
+  })
+
+  test('anuidade e cartão: a tela leva yearly e o link da fatura quando o plano aceita cartão', async () => {
+    await prisma.billingSubscription.update({ where: { id: c.subscriptionId }, data: { method: 'PIX_CARD', cycle: 'YEARLY' } })
+    await prisma.billingPayment.update({ where: { id: c.paymentId }, data: { invoiceUrl: 'https://asaas.fake/i/abc' } })
+    const p = pagar(await resolvePublicPage(token, NOW))
+    expect(p.main).toMatchObject({ yearly: true, hasCard: true, hasPix: true, hasBoleto: false, unavailable: false })
+    expect(p.main.cardUrl).toBe('https://asaas.fake/i/abc')
+  })
+
+  test('só cartão: sem Pix nem boleto, e sem a fatura a tela pede para tentar de novo', async () => {
+    await prisma.billingSubscription.update({ where: { id: c.subscriptionId }, data: { method: 'CREDIT_CARD' } })
+    await prisma.billingPayment.update({ where: { id: c.paymentId }, data: { invoiceUrl: 'https://asaas.fake/i/abc' } })
+    const com = pagar(await resolvePublicPage(token, NOW))
+    expect(com.main).toMatchObject({ yearly: false, hasCard: true, hasPix: false, hasBoleto: false, unavailable: false })
+    await prisma.billingPayment.update({ where: { id: c.paymentId }, data: { invoiceUrl: null } })
+    c.fake.setPayment(c.asaasPaymentId, { invoiceUrl: null })
+    const sem = pagar(await resolvePublicPage(token, NOW))
+    expect(sem.main).toMatchObject({ hasCard: false, cardUrl: null })
+    expect(sem.main.unavailable).toBe(true)
+  })
+
+  test('só cartão sem a fatura gravada: a página relê o mês no Asaas e acha a fatura', async () => {
+    await prisma.billingSubscription.update({ where: { id: c.subscriptionId }, data: { method: 'CREDIT_CARD' } })
+    await prisma.billingPayment.update({ where: { id: c.paymentId }, data: { invoiceUrl: null } })
+    const p = pagar(await resolvePublicPage(token, NOW))
+    expect(p.main).toMatchObject({ hasCard: true, unavailable: false })
+    expect(p.main.cardUrl).toContain('https://asaas.fake/i/')
+  })
+
+  test('mês em análise de risco: estado próprio, sem Pix nem cartão, e "Já paguei" confere o mês', async () => {
+    await prisma.billingPayment.update({ where: { id: c.paymentId }, data: { status: 'IN_ANALYSIS' } })
+    c.fake.setPayment(c.asaasPaymentId, { status: 'AWAITING_RISK_ANALYSIS' })
+    const page = await resolvePublicPage(token, NOW)
+    expect(page).toEqual({ state: 'em_analise', businessName: c.business.name, paymentId: c.paymentId, month: 'dez/2026', valueCents: 9900, yearly: false })
+    expect((await checkPublicPayment(token, NOW)).state).toBe('em_analise')
+    expect(chamadas('getPix')).toHaveLength(0)
+  })
+
+  test('cobrança antiga sem plano continua abrindo (Pix, mensal)', async () => {
+    const sub = await prisma.billingSubscription.findUniqueOrThrow({ where: { id: c.subscriptionId } })
+    expect(sub.planId).toBeNull()
+    expect(pagar(await resolvePublicPage(token, NOW)).main).toMatchObject({ yearly: false, hasCard: false, hasPix: true })
   })
 
   test('vencido há 3 dias com multa configurada', async () => {

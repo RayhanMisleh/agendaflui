@@ -5,7 +5,6 @@ import { formatDate } from '@/server/time'
 import { DataList, StatusBadge } from '@/ui/components'
 import type { DataColumn } from '@/ui/components'
 import { formatLocalDate, formatMoney } from '@/ui/format'
-import { ETAPA_ROTULO } from '../contas/[id]/cobranca/GerarMensagem'
 import { STATUS_DO_MES, pagoEmRotulo } from '../contas/[id]/cobranca/rotulos'
 
 const FUSO = 'America/Sao_Paulo'
@@ -20,7 +19,6 @@ export function MensalidadesTable({ meses, vazio }: { meses: PaymentRow[]; vazio
     { key: 'venc', header: 'Vencimento', nowrap: true, cell: (p) => formatLocalDate(p.dueDate) },
     { key: 'status', header: 'Situação', nowrap: true, cell: (p) => <StatusBadge tone={STATUS_DO_MES[p.status].tone}>{STATUS_DO_MES[p.status].label}</StatusBadge> },
     { key: 'pago', header: 'Pago em', nowrap: true, cell: (p) => pagoEmRotulo(p.status, p.paidAt, (d) => formatDate(d, FUSO)) },
-    { key: 'aviso', header: 'Último aviso', cell: (p) => (p.lastReminder === null ? 'Nenhum' : `${ETAPA_ROTULO[p.lastReminder.step]}, ${formatDate(p.lastReminder.at, FUSO)}`) },
   ]
   return (
     <DataList

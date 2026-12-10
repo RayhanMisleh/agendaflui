@@ -155,6 +155,8 @@ const criarSchema = z.object({
   ...camposOpcionais,
   niche: z.literal('PET', { error: 'Escolha o nicho da conta.' }),
   nicheOptions: z.object({ servesCats: z.boolean() }).optional(),
+  /** O plano de cobrança da conta (opcional; só plano ativo). */
+  planId: z.uuid('Escolha um plano da lista.').nullish(),
   owner: z.object({
     name: nomeSchema,
     email: z.string().transform((v, ctx) => {
@@ -430,6 +432,7 @@ export async function createBusiness(
     contactPhone?: string
     niche: 'PET'
     nicheOptions?: { servesCats: boolean }
+    planId?: string | null
     owner: { name: string; email: string }
   },
   now: Date = new Date(),
@@ -440,6 +443,9 @@ export async function createBusiness(
     try {
       const feito = await prisma.$transaction(async (tx) => {
         await requireActiveAdmin(tx, actor)
+        if (i.planId != null && (await tx.billingPlan.count({ where: { id: i.planId, active: true } })) === 0) {
+          throw new DomainError('validation', 'Confira os campos informados e tente de novo.', { fields: { planId: 'Escolha um plano ativo.' } })
+        }
         let conta: { id: string }
         try {
           conta = await tx.business.create({
@@ -452,6 +458,7 @@ export async function createBusiness(
               email: i.contactEmail ?? null,
               phone: i.contactPhone ?? null,
               niche: i.niche,
+              billingPlanId: i.planId ?? null,
               branding: { create: { displayName: i.name } },
               modules: { create: {} },
               settings: { create: { nicheOptions: { servesCats: i.nicheOptions?.servesCats ?? false } } },

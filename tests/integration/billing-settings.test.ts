@@ -12,10 +12,8 @@ import {
   reactivateWebhook,
   replaceAsaasKey,
   saveBillingDefaults,
-  saveReminderSteps,
   testAsaasConnection,
 } from '@/server/domain/platform/billing/settings'
-import { DEFAULT_REMINDER_STEPS } from '@/server/domain/platform/billing/reminders'
 import { fakeAsaas, type FakeAsaas } from '@/server/integrations/fakes'
 import { IntegrationError, setIntegrationsForTests } from '@/server/integrations'
 import { resetDb } from '../setup/db'
@@ -33,12 +31,8 @@ let admin: PlatformAdminActor
 let fake: FakeAsaas
 
 const padroes = {
-  defaultValueCents: 9900,
-  defaultDueDay: 10,
-  defaultMethod: 'PIX_BOLETO' as const,
   fineBp: 200,
   interestMonthBp: 100,
-  suspensionReviewDays: 10,
   payableWindowDays: 10,
   asaasNotifies: false,
 }
@@ -65,7 +59,6 @@ describe('configuração do Asaas no dev', () => {
     const v = await getBillingSettings(admin)
     expect(v).toMatchObject({ connected: false, environment: 'SANDBOX', webhookStatus: 'DISCONNECTED', version: 0, hasBillingData: false, apiKeyLast4: null })
     expect(v.webhookUrl).toMatch(/\/webhooks\/asaas$/)
-    expect(v.reminderSteps).toEqual(DEFAULT_REMINDER_STEPS)
   })
 
   test('só admin ativo', async () => {
@@ -133,7 +126,6 @@ describe('configuração do Asaas no dev', () => {
     expect(fake.webhooks.size).toBe(0)
     await connectAsaas(admin, { environment: 'SANDBOX', apiKey: CHAVE }, 0, NOW)
     expect((await domainError(saveBillingDefaults(admin, padroes, 0, NOW))).reason).toBe('stale_version')
-    expect((await domainError(saveReminderSteps(admin, DEFAULT_REMINDER_STEPS, 0, NOW))).reason).toBe('stale_version')
   })
 
   test('com assinatura ativa, outro ambiente e desconectar são recusados', async () => {
@@ -304,25 +296,13 @@ describe('configuração do Asaas no dev', () => {
 
   test('saveBillingDefaults valida e grava', async () => {
     const v = await saveBillingDefaults(admin, padroes, 0, NOW)
-    expect(v).toMatchObject({ defaultValueCents: 9900, defaultDueDay: 10, defaultMethod: 'PIX_BOLETO', fineBp: 200, interestMonthBp: 100, version: 1 })
-    const e = await domainError(saveBillingDefaults(admin, { ...padroes, fineBp: 201, defaultDueDay: 29 }, 1, NOW))
+    expect(v).toMatchObject({ fineBp: 200, interestMonthBp: 100, payableWindowDays: 10, version: 1 })
+    const e = await domainError(saveBillingDefaults(admin, { ...padroes, fineBp: 201, payableWindowDays: 32 }, 1, NOW))
     expect(e.code).toBe('validation')
     expect(e.fields).toHaveProperty('fineBp')
-    expect(e.fields).toHaveProperty('defaultDueDay')
-    const semPadrao = await saveBillingDefaults(admin, { ...padroes, defaultValueCents: null, defaultDueDay: null, defaultMethod: null }, 1, NOW)
-    expect(semPadrao.defaultValueCents).toBeNull()
+    expect(e.fields).toHaveProperty('payableWindowDays')
     const auditoria = await prisma.auditLog.findFirstOrThrow({ where: { action: 'billing.defaults_updated' } })
     expect(Object.keys(auditoria.metadata as object)).toEqual(['fields'])
-  })
-
-  test('saveReminderSteps recusa variável desconhecida no campo do texto', async () => {
-    const passos = DEFAULT_REMINDER_STEPS.map((s, i) => (i === 1 ? { ...s, text: 'Seu CPF é {cpf}' } : s))
-    const e = await domainError(saveReminderSteps(admin, passos, 0, NOW))
-    expect(e.code).toBe('validation')
-    expect(e.fields).toHaveProperty('1.text')
-    const v = await saveReminderSteps(admin, DEFAULT_REMINDER_STEPS.map((s) => (s.step === 'PAID' ? { ...s, enabled: false } : s)), 0, NOW)
-    expect(v.reminderSteps.find((s) => s.step === 'PAID')?.enabled).toBe(false)
-    expect((await getBillingSettings(admin)).reminderSteps.find((s) => s.step === 'PAID')?.enabled).toBe(false)
   })
 
   test('clearSandboxData: recusa em produção ou sem confirmação; no sandbox apaga os dados locais', async () => {
@@ -330,10 +310,9 @@ describe('configuração do Asaas no dev', () => {
     const b = await makeBusiness()
     await prisma.billingCustomer.create({ data: { businessId: b.id, environment: 'SANDBOX', asaasCustomerId: 'cus_1', document: '12345678909', publicToken: 'tok1' } })
     const sub = await prisma.billingSubscription.create({ data: { businessId: b.id, status: 'ACTIVE', valueCents: 9900, firstDueDate: new Date('2026-12-10'), method: 'PIX' } })
-    const pay = await prisma.billingPayment.create({
+    await prisma.billingPayment.create({
       data: { businessId: b.id, subscriptionId: sub.id, asaasPaymentId: 'pay_1', dueDate: new Date('2026-12-10'), originalDueDate: new Date('2026-12-10'), valueCents: 9900, status: 'PENDING' },
     })
-    await prisma.billingReminder.create({ data: { paymentId: pay.id, businessId: b.id, step: 'BEFORE', status: 'SENT' } })
     await prisma.billingEvent.create({ data: { eventId: 'evt_1', type: 'PAYMENT_CREATED', payload: {} } })
 
     expect((await domainError(clearSandboxData(admin, { confirm: 'outra coisa' }, 1, NOW))).fields).toHaveProperty('confirm')
@@ -342,8 +321,8 @@ describe('configuração do Asaas no dev', () => {
     const v = await clearSandboxData(admin, { confirm: 'sandbox' }, 1, NOW)
     expect(v.hasBillingData).toBe(false)
     expect(
-      await Promise.all([prisma.billingReminder.count(), prisma.billingEvent.count(), prisma.billingPayment.count(), prisma.billingSubscription.count(), prisma.billingCustomer.count()]),
-    ).toEqual([0, 0, 0, 0, 0])
+      await Promise.all([prisma.billingEvent.count(), prisma.billingPayment.count(), prisma.billingSubscription.count(), prisma.billingCustomer.count()]),
+    ).toEqual([0, 0, 0, 0])
     expect(fake.calls.length).toBe(chamadasAntes)
     expect(await prisma.auditLog.count({ where: { action: 'billing.sandbox_cleared' } })).toBe(1)
 

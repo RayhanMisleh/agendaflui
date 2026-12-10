@@ -107,7 +107,7 @@ export function StatusMenu({ acoes, name, status }: { acoes: AcoesSituacao; name
         if (!a) return null
         return (
           <span key={id}>
-            <Button size="sm" variant={a.danger ? 'danger' : 'secondary'} icon={a.icon} onClick={() => setAberta(id)}>
+            <Button size="sm" variant="secondary" className={a.danger ? 'af-button--perigo' : undefined} icon={a.icon} onClick={() => setAberta(id)}>
               {a.label}
             </Button>
             {id === 'suspender' ? (

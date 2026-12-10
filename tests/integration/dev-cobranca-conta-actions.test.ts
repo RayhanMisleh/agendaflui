@@ -5,7 +5,7 @@ import type { FakeAsaas } from '@/server/integrations/fakes'
 import { resetDb } from '../setup/db'
 import { cenaCobranca, conectarAsaasFalso } from '../setup/billing'
 import type { CenaCobranca } from '../setup/billing'
-import { makeBusiness, makePlatformAdmin } from '../setup/factories'
+import { makeBusiness, makePlan, makePlatformAdmin } from '../setup/factories'
 import type { FormState } from '@/app/_lib/form-state'
 
 const guards = vi.hoisted(() => ({ requirePlatformAdmin: vi.fn() }))
@@ -15,14 +15,13 @@ vi.mock('next/cache', () => cache)
 
 import {
   alterarMes,
+  anexarPlano,
   alterarValor,
   ativarMensalidade,
   cancelarMensalidade,
   cancelarMes,
   desfazerDinheiro,
   estornarMes,
-  marcarAviso,
-  pausarAvisos,
   receberEmDinheiro,
   restaurarMes,
 } from '@/app/dev/(app)/contas/[id]/cobranca/actions'
@@ -39,6 +38,7 @@ function form(campos: Record<string, string>): FormData {
 }
 
 let adminAtual: { adminId: string; name: string }
+let planoId: string
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
@@ -46,6 +46,7 @@ beforeEach(async () => {
   await resetDb()
   const admin = await makePlatformAdmin()
   adminAtual = { adminId: admin.id, name: admin.name }
+  planoId = (await makePlan({ name: 'Pix' })).id
   guards.requirePlatformAdmin.mockResolvedValue({ kind: 'platform_admin', ...adminAtual })
 })
 afterEach(() => {
@@ -53,6 +54,29 @@ afterEach(() => {
   guards.requirePlatformAdmin.mockReset()
   cache.revalidatePath.mockReset()
   setIntegrationsForTests(null)
+})
+
+describe('plano da conta', () => {
+  test('anexar grava o plano, desativado é recusado e vazio solta', async () => {
+    const b = await makeBusiness()
+    const r = await anexarPlano(b.id, ini, form({ version: String(b.version), planId: planoId }))
+    expect(r.ok).toBe(true)
+    const depois = await prisma.business.findUniqueOrThrow({ where: { id: b.id } })
+    expect(depois.billingPlanId).toBe(planoId)
+    const off = await makePlan({ name: 'Antigo', active: false })
+    const recusa = await anexarPlano(b.id, ini, form({ version: String(depois.version), planId: off.id }))
+    expect(recusa.ok).toBe(false)
+    expect(recusa.fields).toHaveProperty('planId')
+    const solto = await anexarPlano(b.id, ini, form({ version: String(depois.version), planId: '' }))
+    expect(solto.ok).toBe(true)
+    expect((await prisma.business.findUniqueOrThrow({ where: { id: b.id } })).billingPlanId).toBeNull()
+  })
+
+  test('versão velha da conta é conflito', async () => {
+    const b = await makeBusiness()
+    const r = await anexarPlano(b.id, ini, form({ version: '99', planId: planoId }))
+    expect(r.message).toBe(MSG_CONFLITO)
+  })
 })
 
 describe('ativar', () => {
@@ -63,17 +87,17 @@ describe('ativar', () => {
 
   test('valor "149,90" vira 14990 centavos, a assinatura nasce ativa e a página revalida', async () => {
     const b = await makeBusiness({ document: CPF })
-    const r = await ativarMensalidade(b.id, ini, form({ version: String(b.version), value: '149,90', dueDate: '2026-12-10', method: 'PIX', document: '' }))
+    const r = await ativarMensalidade(b.id, ini, form({ version: String(b.version), value: '149,90', dueDate: '2026-12-10', planId: planoId, planVersion: '1', document: '' }))
     expect(r.ok).toBe(true)
     const sub = await prisma.billingSubscription.findFirstOrThrow({ where: { businessId: b.id } })
-    expect(sub).toMatchObject({ status: 'ACTIVE', valueCents: 14990, method: 'PIX' })
+    expect(sub).toMatchObject({ status: 'ACTIVE', valueCents: 14990, planId: planoId })
     expect(fake.calls.filter((c) => c.op === 'createSubscription')).toHaveLength(1)
     expect(cache.revalidatePath).toHaveBeenCalledWith('/dev/contas/[id]', 'layout')
   })
 
   test('sem documento na conta nem no formulário: erro no campo document e nada criado', async () => {
     const b = await makeBusiness()
-    const r = await ativarMensalidade(b.id, ini, form({ version: String(b.version), value: '99,00', dueDate: '2026-12-10', method: 'PIX', document: '' }))
+    const r = await ativarMensalidade(b.id, ini, form({ version: String(b.version), value: '99,00', dueDate: '2026-12-10', planId: planoId, planVersion: '1', document: '' }))
     expect(r.ok).toBe(false)
     expect(r.fields).toHaveProperty('document')
     expect(await prisma.billingSubscription.count()).toBe(0)
@@ -82,14 +106,14 @@ describe('ativar', () => {
 
   test('documento digitado é gravado na conta e a mensalidade ativa', async () => {
     const b = await makeBusiness()
-    const r = await ativarMensalidade(b.id, ini, form({ version: String(b.version), value: '99,00', dueDate: '2026-12-10', method: 'BOLETO', document: '123.456.789-09' }))
+    const r = await ativarMensalidade(b.id, ini, form({ version: String(b.version), value: '99,00', dueDate: '2026-12-10', planId: planoId, planVersion: '1', document: '123.456.789-09' }))
     expect(r.ok).toBe(true)
     expect((await prisma.business.findUniqueOrThrow({ where: { id: b.id } })).document).toBe(CPF)
   })
 
   test('versão velha da conta: conflito e nada criado no Asaas', async () => {
     const b = await makeBusiness()
-    const r = await ativarMensalidade(b.id, ini, form({ version: '99', value: '99,00', dueDate: '2026-12-10', method: 'PIX', document: CPF }))
+    const r = await ativarMensalidade(b.id, ini, form({ version: '99', value: '99,00', dueDate: '2026-12-10', planId: planoId, planVersion: '1', document: CPF }))
     expect(r.ok).toBe(false)
     expect(r.message).toBe(MSG_CONFLITO)
     expect(fake.calls.filter((c) => c.op === 'createSubscription')).toHaveLength(0)
@@ -97,19 +121,19 @@ describe('ativar', () => {
 
   test('valor ilegível ou vencimento no passado: erro no campo certo', async () => {
     const b = await makeBusiness({ document: CPF })
-    const valor = await ativarMensalidade(b.id, ini, form({ version: String(b.version), value: 'abc', dueDate: '2026-12-10', method: 'PIX', document: '' }))
+    const valor = await ativarMensalidade(b.id, ini, form({ version: String(b.version), value: 'abc', dueDate: '2026-12-10', planId: planoId, planVersion: '1', document: '' }))
     expect(valor.fields).toHaveProperty('value')
-    const data = await ativarMensalidade(b.id, ini, form({ version: String(b.version), value: '99,00', dueDate: '2026-12-01', method: 'PIX', document: '' }))
+    const data = await ativarMensalidade(b.id, ini, form({ version: String(b.version), value: '99,00', dueDate: '2026-12-01', planId: planoId, planVersion: '1', document: '' }))
     expect(data.fields).toHaveProperty('dueDate')
   })
 
   test('segunda ativação: avisa que já existe mensalidade', async () => {
     const b = await makeBusiness({ document: CPF })
-    const campos = { version: String(b.version), value: '99,00', dueDate: '2026-12-10', method: 'PIX', document: '' }
+    const campos = { version: String(b.version), value: '99,00', dueDate: '2026-12-10', planId: planoId, planVersion: '1', document: '' }
     expect((await ativarMensalidade(b.id, ini, form(campos))).ok).toBe(true)
     const outra = await ativarMensalidade(b.id, ini, form(campos))
     expect(outra.ok).toBe(false)
-    expect(outra.message).toMatch(/já tem uma mensalidade/i)
+    expect(outra.message).toMatch(/já tem uma/i)
   })
 })
 
@@ -175,29 +199,6 @@ describe('mensalidade e meses', () => {
     expect((await mes()).status).toBe('CANCELED')
     expect((await restaurarMes(c.business.id, ini, form({ paymentId: c.paymentId, version: String((await mes()).version) }))).ok).toBe(true)
     expect((await mes()).status).not.toBe('CANCELED')
-  })
-
-  test('marcarAviso grava o aviso enviado; repetir não duplica', async () => {
-    const campos = { paymentId: c.paymentId, step: 'DUE_TODAY' }
-    expect((await marcarAviso(c.business.id, ini, form(campos))).ok).toBe(true)
-    expect((await marcarAviso(c.business.id, ini, form(campos))).ok).toBe(true)
-    expect(await prisma.billingReminder.count({ where: { paymentId: c.paymentId, step: 'DUE_TODAY', status: 'SENT' } })).toBe(1)
-  })
-
-  test('marcarAviso recusa etapa de agradecimento em mês aberto', async () => {
-    const r = await marcarAviso(c.business.id, ini, form({ paymentId: c.paymentId, step: 'PAID' }))
-    expect(r.ok).toBe(false)
-  })
-
-  test('pausar e retomar avisos', async () => {
-    const v1 = String((await sub()).version)
-    expect((await pausarAvisos(c.business.id, ini, form({ version: v1, paused: 'true' }))).ok).toBe(true)
-    expect((await sub()).remindersPaused).toBe(true)
-    const v2 = String((await sub()).version)
-    expect((await pausarAvisos(c.business.id, ini, form({ version: v2, paused: 'false' }))).ok).toBe(true)
-    expect((await sub()).remindersPaused).toBe(false)
-    const velha = await pausarAvisos(c.business.id, ini, form({ version: v1, paused: 'true' }))
-    expect(velha.message).toBe(MSG_CONFLITO)
   })
 
   test('alterarValor com "valer para os meses em aberto"', async () => {

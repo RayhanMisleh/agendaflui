@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { AsaasForms, type AcoesAsaas, type AsaasDados } from '@/app/dev/(app)/sistema/asaas/AsaasForms'
-import { DEFAULT_REMINDER_STEPS } from '@/server/domain/platform/billing/reminders'
+import { AsaasForms, type AcoesAsaas, type AsaasDados } from '@/app/dev/(app)/configuracoes/asaas/AsaasForms'
 
 const acao = (async (prev) => prev) as AcoesAsaas['testar']
-const acoes: AcoesAsaas = { testar: acao, conectar: acao, trocar: acao, reativar: acao, desconectar: acao, limpar: acao, padroes: acao, regua: acao }
+const acoes: AcoesAsaas = { testar: acao, conectar: acao, trocar: acao, reativar: acao, desconectar: acao, limpar: acao, padroes: acao }
 
 const BASE: AsaasDados = {
   connected: false,
@@ -15,14 +14,9 @@ const BASE: AsaasDados = {
   webhookStatus: 'DISCONNECTED',
   webhookUrl: 'http://app.exemplo.test/webhooks/asaas',
   asaasNotifies: false,
-  defaultValueCents: 9900,
-  defaultDueDay: 10,
-  defaultMethod: 'PIX',
   fineBp: 200,
   interestMonthBp: 100,
-  suspensionReviewDays: 10,
   payableWindowDays: 10,
-  reminderSteps: DEFAULT_REMINDER_STEPS,
   hasBillingData: false,
   version: 0,
 }
@@ -69,19 +63,11 @@ test('a chave PIX tem três textos', () => {
   expect(screen.getByText('Não foi possível verificar a chave PIX')).toBeInTheDocument()
 })
 
-test('régua: a prévia usa dados de exemplo e variável desconhecida aparece como erro no campo', () => {
-  render(<AsaasForms dados={CONECTADO} acoes={acoes} />)
-  expect(screen.getAllByText(/Olá, Maria\./).length).toBeGreaterThan(0)
-  const campo = document.querySelector('textarea[name="text.PAID"]') as HTMLTextAreaElement
-  fireEvent.change(campo, { target: { value: 'Obrigado {xpto}' } })
-  expect(screen.getByText('Variável desconhecida: {xpto}.')).toBeInTheDocument()
-})
-
-test('padrões: multa e juros em %, dinheiro em reais', () => {
+test('padrões: multa e juros em %', () => {
   const { container } = render(<AsaasForms dados={CONECTADO} acoes={acoes} />)
   expect((container.querySelector('input[name="fine"]') as HTMLInputElement).value).toBe('2')
   expect((container.querySelector('input[name="interest"]') as HTMLInputElement).value).toBe('1')
-  expect((container.querySelector('input[name="value"]') as HTMLInputElement).value).toBe('99,00')
+  expect(container.querySelector('input[name="value"]')).toBeNull()
 })
 
 test('conectado: a linha "Chave de API …1234" não se repete', () => {

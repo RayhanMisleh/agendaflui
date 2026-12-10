@@ -205,6 +205,12 @@ export function addDays(date: string, days: number): string {
   return parseDate(date).add({ days }).toString()
 }
 
+/** Soma meses a uma data local; dia que não existe no mês de destino cai no último dia (31/01 + 1 mês = 28/02). */
+export function addMonths(date: string, months: number): string {
+  if (!Number.isInteger(months)) throw new RangeError(`Quantidade de meses inválida: ${months}`)
+  return parseDate(date).add({ months }).toString()
+}
+
 export function minutesBetween(a: Date, b: Date): number {
   const diff = b.getTime() - a.getTime()
   if (!Number.isFinite(diff)) throw new RangeError('Instante inválido.')

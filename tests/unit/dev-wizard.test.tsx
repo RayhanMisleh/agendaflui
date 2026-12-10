@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { renderToString } from 'react-dom/server'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { EMPTY_VALUES } from '@/app/dev/(app)/contas/nova/fields'
 import type { WizardData } from '@/app/dev/(app)/contas/nova/fields'
+import type { PlanView } from '@/server/domain/platform/billing/plans'
 import type { FormState } from '@/app/_lib/form-state'
 
 const acao = vi.hoisted(() => ({ criarConta: vi.fn() }))
@@ -12,6 +13,10 @@ vi.mock('@/app/dev/(app)/contas/nova/actions', () => acao)
 import { Wizard } from '@/app/dev/(app)/contas/nova/Wizard'
 import { RULE_LIMITS, SLOT_STEPS } from '@/server/domain/settings/scheduling-rules'
 
+const PLANOS: PlanView[] = [
+  { id: 'pl1', name: 'Mensal', description: null, valueCents: 11900, cycle: 'MONTHLY', method: 'PIX_CARD', commitmentMonths: 0, active: true, displayOrder: 1, version: 1, accounts: 0 },
+]
+
 const inicial: FormState<WizardData> = { ok: false, message: null, fields: {}, values: EMPTY_VALUES }
 
 beforeEach(() => {
@@ -19,12 +24,12 @@ beforeEach(() => {
 })
 
 test('sem JavaScript todas as etapas aparecem num formulário só, com os campos nomeados e o botão de criar', () => {
-  const html = renderToString(<Wizard initial={inicial} grades={SLOT_STEPS} limites={RULE_LIMITS} />)
+  const html = renderToString(<Wizard initial={inicial} grades={SLOT_STEPS} limites={RULE_LIMITS} planos={PLANOS} />)
   const doc = new DOMParser().parseFromString(html, 'text/html')
   const secoes = doc.querySelectorAll('section.af-wizard__step')
-  expect(secoes).toHaveLength(6)
+  expect(secoes).toHaveLength(7)
   for (const s of secoes) expect(s.hasAttribute('hidden')).toBe(false)
-  for (const nome of ['name', 'slug', 'primary', 'material', 'niche', 'servesCats', 'bufferMin', 'ownerEmail']) {
+  for (const nome of ['name', 'slug', 'primary', 'material', 'niche', 'servesCats', 'bufferMin', 'planId', 'ownerEmail']) {
     expect(doc.querySelector(`form [name="${nome}"]`), nome).not.toBeNull()
   }
   expect(doc.querySelector('form [name="keyName"]')).toBeNull()
@@ -34,7 +39,7 @@ test('sem JavaScript todas as etapas aparecem num formulário só, com os campos
 })
 
 test('com JavaScript mostra uma etapa por vez; Continuar e o trilho trocam a etapa e marcam aria-current', async () => {
-  render(<Wizard initial={inicial} grades={SLOT_STEPS} limites={RULE_LIMITS} />)
+  render(<Wizard initial={inicial} grades={SLOT_STEPS} limites={RULE_LIMITS} planos={PLANOS} />)
   const trilho = screen.getByRole('navigation', { name: 'Etapas da criação da conta' })
   expect(within(trilho).getByRole('link', { name: /Dados/ })).toHaveAttribute('aria-current', 'step')
   expect(screen.getByRole('heading', { name: 'Marca', hidden: true })).not.toBeVisible()
@@ -49,7 +54,7 @@ test('com JavaScript mostra uma etapa por vez; Continuar e o trilho trocam a eta
 })
 
 test('o nome sugere o identificador e o nome de exibição; mexer neles à mão para a sugestão', async () => {
-  render(<Wizard initial={inicial} grades={SLOT_STEPS} limites={RULE_LIMITS} />)
+  render(<Wizard initial={inicial} grades={SLOT_STEPS} limites={RULE_LIMITS} planos={PLANOS} />)
   await userEvent.type(screen.getByLabelText('Nome da conta'), 'Pata Viva Pet Shop')
   expect(screen.getByLabelText('Identificador')).toHaveValue('pata-viva-pet-shop')
   await userEvent.clear(screen.getByLabelText('Identificador'))
@@ -59,21 +64,21 @@ test('o nome sugere o identificador e o nome de exibição; mexer neles à mão 
 })
 
 test('Enter num campo de etapa do meio avança em vez de enviar o formulário', async () => {
-  render(<Wizard initial={inicial} grades={SLOT_STEPS} limites={RULE_LIMITS} />)
+  render(<Wizard initial={inicial} grades={SLOT_STEPS} limites={RULE_LIMITS} planos={PLANOS} />)
   await userEvent.type(screen.getByLabelText('Nome da conta'), 'Pata{Enter}')
   expect(acao.criarConta).not.toHaveBeenCalled()
   expect(screen.getByRole('heading', { name: 'Marca' })).toBeVisible()
 })
 
 test('não há etapa de termos: os termos são fixos para todas as contas', () => {
-  render(<Wizard initial={inicial} grades={SLOT_STEPS} limites={RULE_LIMITS} />)
+  render(<Wizard initial={inicial} grades={SLOT_STEPS} limites={RULE_LIMITS} planos={PLANOS} />)
   const trilho = screen.getByRole('navigation', { name: 'Etapas da criação da conta' })
   expect(within(trilho).queryByRole('link', { name: /Termos/ })).not.toBeInTheDocument()
   expect(screen.queryByLabelText('Profissional (singular)')).not.toBeInTheDocument()
 })
 
 test('passo Nicho: o cartão Pet shop está marcado e clicar não desmarca; o switch "Atende gatos" muda o valor enviado', async () => {
-  render(<Wizard initial={inicial} grades={SLOT_STEPS} limites={RULE_LIMITS} />)
+  render(<Wizard initial={inicial} grades={SLOT_STEPS} limites={RULE_LIMITS} planos={PLANOS} />)
   const trilho = screen.getByRole('navigation', { name: 'Etapas da criação da conta' })
   await userEvent.click(within(trilho).getByRole('link', { name: /Nicho/ }))
   expect(screen.getByRole('heading', { name: 'Nicho' })).toBeVisible()
@@ -100,7 +105,7 @@ test('erro do servidor leva à etapa do primeiro campo com erro, mantém os valo
     fields: { slug: 'Já existe uma conta com este identificador. Escolha outro.', ownerEmail: 'Informe um e-mail válido.' },
     values: { ...EMPTY_VALUES, name: String(fd.get('name')), slug: String(fd.get('slug')) },
   }))
-  render(<Wizard initial={inicial} grades={SLOT_STEPS} limites={RULE_LIMITS} />)
+  render(<Wizard initial={inicial} grades={SLOT_STEPS} limites={RULE_LIMITS} planos={PLANOS} />)
   await userEvent.type(screen.getByLabelText('Nome da conta'), 'Pata Viva')
   await userEvent.click(screen.getByRole('link', { name: /Dono/ }))
   await userEvent.click(screen.getByRole('button', { name: 'Criar conta' }))
@@ -132,7 +137,7 @@ test('depois de criar, mostra a conta criada e o convite do dono, sem chave e se
       },
     },
   }))
-  render(<Wizard initial={inicial} grades={SLOT_STEPS} limites={RULE_LIMITS} />)
+  render(<Wizard initial={inicial} grades={SLOT_STEPS} limites={RULE_LIMITS} planos={PLANOS} />)
   await userEvent.click(screen.getByRole('link', { name: /Dono/ }))
   await userEvent.click(screen.getByRole('button', { name: 'Criar conta' }))
   expect(await screen.findByRole('heading', { name: 'Pata Viva está criada' })).toHaveFocus()
@@ -143,4 +148,23 @@ test('depois de criar, mostra a conta criada e o convite do dono, sem chave e se
   expect(screen.getByText('Link para clientes')).toBeInTheDocument()
   expect(screen.getByDisplayValue('https://app.agendaflui.com.br/pata-viva')).toHaveAttribute('readonly')
   expect(screen.getByRole('button', { name: 'Copiar o link para clientes' })).toBeInTheDocument()
+})
+
+test('chegar à última etapa com Continuar não envia o formulário: só Criar conta envia', async () => {
+  acao.criarConta.mockResolvedValue(inicial)
+  render(<Wizard initial={inicial} grades={SLOT_STEPS} limites={RULE_LIMITS} planos={PLANOS} />)
+  for (let i = 0; i < 5; i++) await userEvent.click(screen.getByRole('button', { name: 'Continuar' }))
+  // O React não pode reaproveitar o mesmo <button> trocando o tipo para submit durante o clique (o navegador envia o formulário).
+  const ultimoContinuar = screen.getByRole('button', { name: 'Continuar' })
+  await userEvent.click(ultimoContinuar)
+  expect(ultimoContinuar.isConnected).toBe(false)
+  expect(screen.getByRole('button', { name: 'Criar conta' })).not.toBe(ultimoContinuar)
+  expect(screen.getByRole('heading', { name: 'Dono da conta' })).toBeVisible()
+  expect(acao.criarConta).not.toHaveBeenCalled()
+  // Voltar uma etapa e avançar de novo também não envia.
+  await userEvent.click(screen.getByRole('button', { name: 'Voltar' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Continuar' }))
+  expect(acao.criarConta).not.toHaveBeenCalled()
+  await userEvent.click(screen.getByRole('button', { name: 'Criar conta' }))
+  await waitFor(() => expect(acao.criarConta).toHaveBeenCalledTimes(1))
 })

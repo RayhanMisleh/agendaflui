@@ -1,20 +1,19 @@
 import type { Metadata } from 'next'
 import { requirePlatformAdmin } from '@/server/auth/guards'
 import { DomainError } from '@/server/domain/errors'
-import { billingKpis, listPayments, reminderQueue, suspensionReview } from '@/server/domain/platform/billing/queries'
+import { billingKpis, listPayments } from '@/server/domain/platform/billing/queries'
+import { listPlans } from '@/server/domain/platform/billing/plans'
 import type { PaymentFilter } from '@/server/domain/platform/billing/queries'
-import { getBillingSettings } from '@/server/domain/platform/billing/settings'
-import { Card, EmptyState, LinkButton, NavTabs, Pagination } from '@/ui/components'
+import { Card, EmptyState, LinkButton, NavTabs, Pagination, ToastProvider } from '@/ui/components'
 import { ShellPage } from '@/ui/shells'
 import { um } from '@/app/_lib/params'
-import { AvaliarSuspensao } from './AvaliarSuspensao'
 import { ABAS_COBRANCA, CobrancaTabs } from './CobrancaTabs'
 import type { AbaCobranca } from './CobrancaTabs'
 import { Filtros } from './Filtros'
 import { KpiRow } from './KpiRow'
 import { MensalidadesTable } from './MensalidadesTable'
-import { ParaCobrarHoje } from './ParaCobrarHoje'
-import { marcarAviso } from './actions'
+import { PlanosTab } from './PlanosTab'
+import { apagarPlano, criarPlano, editarPlano, trocarSituacaoDoPlano } from './actions'
 import { FORMA_DO_MES, STATUS_DO_MES } from '../contas/[id]/cobranca/rotulos'
 
 export const metadata: Metadata = { title: 'Cobrança | Agenda Flui' }
@@ -41,17 +40,17 @@ function enderecoDaLista(p: Params): string {
 export default async function CobrancaPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const admin = await requirePlatformAdmin()
   const q = await searchParams
-  const aba: AbaCobranca = ABAS_COBRANCA.find((a) => a === um(q.aba)) ?? 'hoje'
+  const aba: AbaCobranca = ABAS_COBRANCA.find((a) => a === um(q.aba)) ?? 'mensalidades'
   const agora = new Date()
-  const [kpis, fila, revisao] = await Promise.all([billingKpis(admin, agora), reminderQueue(admin, agora), suspensionReview(admin, agora)])
-  const noSuspensao = revisao.overdue.length + revisao.paidSuspended.length
+  const kpis = await billingKpis(admin, agora)
 
   let corpo: React.ReactNode
-  if (aba === 'hoje') {
-    corpo = <ParaCobrarHoje fila={fila} acao={marcarAviso} />
-  } else if (aba === 'suspensao') {
-    const config = await getBillingSettings(admin)
-    corpo = <AvaliarSuspensao revisao={revisao} dias={config.suspensionReviewDays} />
+  if (aba === 'planos') {
+    corpo = (
+      <ToastProvider>
+        <PlanosTab abas={<CobrancaTabs aba={aba} />} planos={await listPlans(admin)} acoes={{ criar: criarPlano, editar: editarPlano, situacao: trocarSituacaoDoPlano, apagar: apagarPlano }} />
+      </ToastProvider>
+    )
   } else {
     const filtro = FILTROS_DA_LISTA.find((f) => f.id === um(q.filtro)) ?? FILTROS_DA_LISTA[0]
     const valores = {
@@ -109,13 +108,11 @@ export default async function CobrancaPage({ searchParams }: { searchParams: Pro
 
   return (
     <ShellPage title="Cobrança">
-      <div className="af-global">
-        <KpiRow kpis={kpis} />
-        <Card className="af-listpanel">
-          <CobrancaTabs aba={aba} hoje={fila.length} suspensao={noSuspensao} />
-          {corpo}
-        </Card>
-      </div>
+      <KpiRow kpis={kpis} />
+      <Card className="af-listpanel">
+        {aba === 'planos' ? null : <CobrancaTabs aba={aba} />}
+        {corpo}
+      </Card>
     </ShellPage>
   )
 }

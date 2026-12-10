@@ -12,7 +12,7 @@ vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 
 import { criarAdmin, desativarAdmin, reativarAdmin } from '@/app/dev/(app)/admins/actions'
 import { salvarPerfil, trocarSenha } from '@/app/dev/(app)/perfil/actions'
-import { tentarDeNovo } from '@/app/dev/(app)/sistema/actions'
+import { tentarDeNovo } from '@/app/dev/(app)/auditoria/sistema/actions'
 import type { FormState } from '@/app/_lib/form-state'
 
 const ini = { ok: false, message: null, fields: {}, values: {} } as FormState<Record<string, never>> as never

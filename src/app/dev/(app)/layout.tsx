@@ -38,7 +38,7 @@ export default async function DevAppLayout({ children }: { children: ReactNode }
       banner={faixa ?? undefined}
       bannerAction={
         faixa === null ? undefined : (
-          <LinkButton href="/sistema/asaas" size="sm" variant="secondary">
+          <LinkButton href="/configuracoes/asaas" size="sm" variant="secondary">
             Abrir o Asaas
           </LinkButton>
         )

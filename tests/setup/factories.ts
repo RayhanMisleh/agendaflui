@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { Appointment, AppointmentStatus, AuditLog, Business, CalendarConnection, CalendarConnectionStatus, Customer, Membership, MembershipRole, OnboardingProgress, OnboardingStep, Pet, Prisma, PriceVariant, Professional, Service, ServicePrice, Upload, User, WorkingHours } from '@/server/db/generated/client'
+import type { Appointment, BillingPlan, AppointmentStatus, AuditLog, Business, CalendarConnection, CalendarConnectionStatus, Customer, Membership, MembershipRole, OnboardingProgress, OnboardingStep, Pet, Prisma, PriceVariant, Professional, Service, ServicePrice, Upload, User, WorkingHours } from '@/server/db/generated/client'
 import { hashPassword } from '@/server/auth/password'
 import type { GoogleLink } from '@/server/auth/person'
 import type { PlatformAdmin } from '@/server/db/generated/client'
@@ -310,4 +310,9 @@ export async function makeOnboarding(
   o: Partial<{ doneSteps: OnboardingStep[]; skippedSteps: OnboardingStep[]; wizardFinishedAt: Date; dismissedAt: Date }> = {},
 ): Promise<OnboardingProgress> {
   return prisma.onboardingProgress.create({ data: { businessId, ...o } })
+}
+
+/** Plano de cobrança de teste: mensal, Pix, R$ 99,00, sem fidelidade, salvo o que for pedido. */
+export async function makePlan(o: Partial<Prisma.BillingPlanUncheckedCreateInput> = {}): Promise<BillingPlan> {
+  return prisma.billingPlan.create({ data: { name: `Plano ${sufixo()}`, valueCents: 9900, cycle: 'MONTHLY', method: 'PIX', ...o } })
 }

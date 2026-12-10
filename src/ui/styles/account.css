@@ -118,7 +118,7 @@
       flex: 1 1 10rem;
     }
     .af-dialog__body .af-acctform__foot {
-      bottom: 0;
+      bottom: calc(var(--card-pad, 0px) * -1);
       margin-bottom: calc(var(--card-pad, 0px) * -1);
       padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
     }
@@ -240,10 +240,6 @@
     overflow-wrap: anywhere;
     color: var(--ink);
     font-size: var(--text-small);
-  }
-  .af-integration__preview {
-    margin: 0;
-    white-space: pre-wrap;
   }
   .af-integration__help {
     margin: 0;

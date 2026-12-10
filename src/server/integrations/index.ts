@@ -122,12 +122,15 @@ export type AsaasPayment = {
   refundedCents: number
   dueDate: string
   originalDueDate: string | null
-  billingType: 'PIX' | 'BOLETO' | 'CREDIT_CARD' | 'UNDEFINED'
+  billingType: AsaasBillingType
   invoiceUrl: string | null
   bankSlipUrl: string | null
   paidDate: string | null
   externalReference: string | null
 }
+
+/** A forma de cobrança do Asaas; `UNDEFINED` deixa o pagador escolher (Pix ou cartão) na fatura. */
+export type AsaasBillingType = 'PIX' | 'BOLETO' | 'CREDIT_CARD' | 'UNDEFINED'
 
 export type AsaasSubscription = {
   id: string
@@ -136,7 +139,7 @@ export type AsaasSubscription = {
   deleted: boolean
   valueCents: number
   nextDueDate: string
-  billingType: 'PIX' | 'BOLETO'
+  billingType: AsaasBillingType
   externalReference: string | null
 }
 
@@ -184,7 +187,8 @@ export interface AsaasGateway {
     c: AsaasCreds,
     i: {
       customerId: string
-      billingType: 'PIX' | 'BOLETO'
+      billingType: AsaasBillingType
+      cycle: 'MONTHLY' | 'YEARLY'
       valueCents: number
       nextDueDate: string
       description: string

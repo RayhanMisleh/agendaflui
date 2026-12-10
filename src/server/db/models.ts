@@ -64,5 +64,5 @@ export const PLATFORM_MODELS: Modelos = [
   'BillingSubscription',
   'BillingPayment',
   'BillingEvent',
-  'BillingReminder',
+  'BillingPlan',
 ]

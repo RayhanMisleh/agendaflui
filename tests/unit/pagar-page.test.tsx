@@ -18,6 +18,7 @@ const TOKEN = 'a'.repeat(32)
 function mes(o: Partial<PublicPayment> = {}): PublicPayment {
   return {
     paymentId: 'p1',
+    yearly: false,
     month: 'dez/2026',
     valueCents: 9900,
     dueDate: '2026-12-10',
@@ -25,6 +26,8 @@ function mes(o: Partial<PublicPayment> = {}): PublicPayment {
     fineInterestText: '',
     hasPix: true,
     hasBoleto: false,
+    hasCard: false,
+    cardUrl: null,
     pixPayload: '00020126pix-copia-e-cola',
     pixQrSvg: '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
     identificationField: null,
@@ -215,6 +218,22 @@ describe('outros estados', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Pagar a próxima agora' }))
     await waitFor(() => expect(acoes.verMes).toHaveBeenCalledWith(TOKEN, 'p9'))
     await waitFor(() => expect(screen.getByText('Mensalidade de dez/2026')).toBeTruthy())
+  })
+
+  test('em análise: sem botões de pagamento e com a conferência', async () => {
+    acoes.jaPaguei.mockResolvedValue({ limited: false, page: pago })
+    render(<PaginaPagamento token={TOKEN} inicial={{ state: 'em_analise', businessName: 'Pet Feliz', paymentId: 'p1', month: 'dez/2026', valueCents: 9900, yearly: false }} />)
+    expect(screen.getByText('Pagamento em análise')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Pagar com/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Conferir de novo' }))
+    await waitFor(() => expect(acoes.jaPaguei).toHaveBeenCalledWith(TOKEN, 'p1'))
+    await waitFor(() => expect(screen.getByText('Pagamento recebido')).toBeTruthy())
+  })
+
+  test('só cartão sem fatura: avisa para tentar de novo em vez de ficar sem nada', () => {
+    render(<PaginaPagamento token={TOKEN} inicial={pagar(mes({ hasPix: false, hasCard: false, cardUrl: null, pixPayload: null, pixQrSvg: null, unavailable: true }))} />)
+    expect(screen.getByText('Tente de novo em instantes.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeTruthy()
   })
 
   test('em dia sem próxima: sem botão', () => {

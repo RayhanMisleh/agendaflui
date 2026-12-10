@@ -1,10 +1,10 @@
 import 'server-only'
 import { prisma } from '@/server/db/client'
-import type { BillingMethod, BillingPayment, BillingSubscription, Prisma } from '@/server/db/generated/client'
+import type { BillingPayment, BillingSubscription, Prisma } from '@/server/db/generated/client'
 import { lockKeyRaw } from '@/server/db/tenant'
 import { integrations, IntegrationError, type AsaasCreds, type AsaasPayment, type AsaasSubscription } from '@/server/integrations'
-import { adjustDueDate, dbDateToLocal, isLocalDate, localToDbDate, toInstant, todayIn } from '@/server/time'
-import { DEFAULT_REMINDER_STEPS, beforeCreationSteps, reminderStepsSchema, type ReminderStepConfig } from './reminders'
+import { adjustDueDate, dbDateToLocal, isLocalDate, localToDbDate, toInstant } from '@/server/time'
+import { asaasBillingType, methodFromAsaas, paymentMethodOf } from './methods'
 import { isPaid, localStatusFromAsaas } from './status'
 
 /*
@@ -23,16 +23,6 @@ type Opts = { creds: AsaasCreds; eventType: string | null; clock?: Clock }
 const systemClock: Clock = () => new Date()
 
 export type ApplyPaymentResult = 'applied' | 'stale' | 'unknown' | 'pending'
-
-function methodOf(type: AsaasPayment['billingType']): BillingMethod | null {
-  return type === 'PIX' || type === 'BOLETO' ? type : null
-}
-
-/** A régua gravada nas configurações; sem ela (ou inválida), a padrão. */
-export function reminderSteps(raw: unknown): ReminderStepConfig[] {
-  const r = reminderStepsSchema.safeParse(raw)
-  return r.success && r.data.length > 0 ? r.data : DEFAULT_REMINDER_STEPS
-}
 
 /**
  * `PUT` do vencimento para o dia útil, só se for diferente (idempotente). Erro 400 do Asaas é engolido e registrado: o mês
@@ -90,7 +80,7 @@ async function updateRow(tx: Tx, row: BillingPayment, p: AsaasPayment, t0: Date)
       valueCents: p.valueCents,
       netValueCents: p.netValueCents,
       dueDate: localToDbDate(p.dueDate),
-      billingType: methodOf(p.billingType) ?? row.billingType,
+      billingType: paymentMethodOf(p.billingType) ?? row.billingType,
       invoiceUrl: p.invoiceUrl,
       bankSlipUrl: p.bankSlipUrl,
       paidAt,
@@ -102,10 +92,10 @@ async function updateRow(tx: Tx, row: BillingPayment, p: AsaasPayment, t0: Date)
   return 'applied'
 }
 
-/** Mês novo de assinatura conhecida (já sob a trava): cria a linha e pula as etapas de lembrete cujo dia já passou. */
+/** Mês novo de assinatura conhecida (já sob a trava). */
 async function createRow(tx: Tx, sub: BillingSubscription, p: AsaasPayment, o: { dueDate: string; t0: Date }): Promise<void> {
   const status = localStatusFromAsaas({ status: p.status, deleted: p.deleted, valueCents: p.valueCents, refundedCents: p.refundedCents }) ?? 'PENDING'
-  const row = await tx.billingPayment.create({
+  await tx.billingPayment.create({
     data: {
       businessId: sub.businessId,
       subscriptionId: sub.id,
@@ -115,21 +105,13 @@ async function createRow(tx: Tx, sub: BillingSubscription, p: AsaasPayment, o: {
       valueCents: p.valueCents,
       netValueCents: p.netValueCents,
       status,
-      billingType: methodOf(p.billingType) ?? (sub.method === 'PIX' ? 'PIX' : 'BOLETO'),
+      billingType: paymentMethodOf(p.billingType) ?? paymentMethodOf(asaasBillingType(sub.method)),
       invoiceUrl: p.invoiceUrl,
       bankSlipUrl: p.bankSlipUrl,
       paidAt: paidAtOf(isPaid(status), p.paidDate, null, o.t0),
       stateFetchedAt: o.t0,
     },
   })
-  const settings = await tx.billingSettings.findUnique({ where: { id: 1 }, select: { reminderSteps: true } })
-  const skipped = beforeCreationSteps(reminderSteps(settings?.reminderSteps), o.dueDate, todayIn(PLATFORM_TIME_ZONE, o.t0))
-  if (skipped.length > 0) {
-    await tx.billingReminder.createMany({
-      data: skipped.map((step) => ({ paymentId: row.id, businessId: sub.businessId, step, status: 'SKIPPED' as const, skipReason: 'before_creation' })),
-      skipDuplicates: true,
-    })
-  }
 }
 
 /**
@@ -203,7 +185,7 @@ export async function applySubscription(asaasSubscriptionId: string, o: Opts): P
       return 'applied'
     }
     // O boleto do Asaas traz o QR PIX: `PIX_BOLETO` local não é rebaixado para `BOLETO`.
-    const method: BillingMethod = remote.billingType === 'BOLETO' && current.method === 'PIX_BOLETO' ? 'PIX_BOLETO' : remote.billingType
+    const method = methodFromAsaas(remote.billingType, current.method)
     await tx.billingSubscription.update({ where: { id: sub.id }, data: { valueCents: remote.valueCents, method, version: { increment: 1 } } })
     return 'applied'
   })

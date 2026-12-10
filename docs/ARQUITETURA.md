@@ -67,6 +67,12 @@ proxy do servidor precisa preservar o `Host`; as rotas POST do painel dev confer
   de vez por toque, rolagem ou teclado).
 - Cada página desenha só o miolo: `ShellPage` (painel e dev), `AccountPage` (conta) ou `ClientePagina` (área do cliente), que envolvem o
   conteúdo em `PageTransition` (`ViewTransition` do React). O `loading.tsx` de cada rota é só o esqueleto do miolo.
+- Ritmo do painel dev (`src/ui/styles/dev.css`, escopo `.af-shell--dev`): o miolo empilha os blocos com 1,5 rem; cartão tem 1 rem de
+  respiro no celular e 1,5 rem a partir de 48 rem, com 1 rem entre título, ajuda e conteúdo. A página só põe um bloco depois do outro:
+  nenhuma tela cria margem própria. Título de cartão é `af-section__title` (h3), subtítulo `af-subtitle`; campos vão em
+  `af-wizard__grid` (2 colunas a partir de 48 rem, dica depois do campo para as linhas alinharem); fatos rótulo e valor em
+  `af-facts`; números em `af-metrics` e `af-tiles` (grade automática, número de 1,75 rem); tabela que não vira cartão no celular
+  é `af-compact`; ação de perigo discreta é `af-button--perigo`.
 - Listas usam `DataList`: tabela no desktop, cartões no celular. Movimento só com `transform` e `opacity`, respeitando
   `prefers-reduced-motion`.
 
@@ -100,7 +106,7 @@ de conta opcional, de plataforma ou o próprio registro da conta).
 ## Acesso e papéis
 
 - **Painel dev**: administradores da plataforma (`platform-auth.ts`, cookie `af_dev_session`, sessão de 12 h). Criam contas, ligam módulos,
-  configuram integrações e as chaves do Google e veem métricas, auditoria e o estado do sistema (`/sistema`).
+  configuram integrações e as chaves do Google e veem métricas, auditoria e o estado do sistema (`/auditoria/sistema`).
 - **A pessoa** (`users`): uma conta por pessoa, com senha e/ou Google, que serve à equipe e aos clientes. Uma sessão única de 30 dias
   (cookie `af_session`, `httpOnly`, `SameSite=Lax`, `Secure` em produção; `auth/session.ts`) vale para o painel e para as lojas em que
   ela é cliente (`customers.user_id`). Depois de toda entrada, `auth/destination.ts` decide para onde ela vai: equipe ativa vai ao
@@ -150,12 +156,17 @@ repetidos até 4 vezes em 5xx ou falha de rede. Mensagem de erro nunca traz text
 
 | Tabela | Guarda |
 |---|---|
-| `billing_settings` | uma linha: ambiente, chave selada, hash do `authToken` do webhook, id da conta no Asaas (`walletId`), situação do webhook, padrões (valor, dia, forma, multa, juros, prazo de suspensão, janela de "a pagar", etapas da régua) |
+| `billing_settings` | uma linha: ambiente, chave selada, hash do `authToken` do webhook, id da conta no Asaas (`walletId`), situação do webhook, padrões (multa, juros, janela de "a pagar", se o Asaas avisa o cliente) |
+| `billing_plans` | os planos: nome (único sem diferenciar maiúsculas), descrição, valor, ciclo (`MONTHLY`/`YEARLY`), forma, fidelidade (0 a 36), ativo, ordem, `version`; `businesses.billing_plan_id` é o plano da conta (solta se o plano sumir) |
 | `billing_customers` | o customer do Asaas de cada loja, o documento e o token público de `/pagar` |
-| `billing_subscriptions` | a assinatura da loja: `CREATING`, `ACTIVE`, `CANCELED` ou `CANCEL_FAILED`; primeiro vencimento (o dia fixo de 1 a 28 vem dele), valor, forma, multa, juros, `version` |
+| `billing_subscriptions` | a assinatura da loja: `CREATING`, `ACTIVE`, `CANCELED` ou `CANCEL_FAILED`; primeiro vencimento (o dia fixo de 1 a 28 vem dele), valor, forma, ciclo, multa, juros, `version`, e a cópia do plano da ativação (`plan_id`, `plan_name`, `commitment_months`); `plan_id` é nulo na cobrança antiga, feita sem plano, e tudo funciona assim |
 | `billing_payments` | um mês por linha: estado local (`stateFetchedAt` impede regredir), forma, vencimento, `paidAt`, PIX guardado e `pixExpiresAt` |
 | `billing_events` | caixa de entrada do webhook; índice parcial dos não processados |
-| `billing_reminders` | "marcar como enviado" da régua manual |
+
+**Planos** (`billing/plans.ts`, `billing/methods.ts`). Só o admin mexe. Criar, editar e desativar conferem `version`; apagar só sem conta anexada
+e sem cobrança ligada (`plan_in_use`). `activateSubscription` recebe o `planId` (plano ativo), o valor combinado opcional, o primeiro vencimento e o
+documento; o plano dá ciclo, forma e fidelidade, que ficam copiados na cobrança, e vira o plano da conta. A forma vira o tipo do Asaas em
+`asaasBillingType` (cartão ou Pix é `UNDEFINED`); o ciclo vai ao Asaas na criação da assinatura. A fidelidade (`commitment_months` a partir do primeiro vencimento) só serve para avisar no cancelamento.
 
 **Chave e segredos.** A chave de API é gravada só pelo admin (`billing/settings.ts`), cifrada com AAD `platform:asaas:api_key`; a
 tela vê só os 4 últimos caracteres. Texto puro só pelo leitor restrito `domain/platform/asaas-secrets.ts`, que só
@@ -173,7 +184,7 @@ assinatura ainda `CREATING` fica pendente e entra quando a ativação termina. `
 tentativas). Eventos processados saem após 90 dias (`retention`); os não processados nunca saem.
 
 **Página pública** `/pagar/<token>` (`billing/public-page.ts`; rota em `src/app/app/pagar/[token]/`). É o único ponto que fala com o
-Asaas a pedido de quem não tem sessão. O mês leva o nome do vencimento original e é pagável até o maior entre a janela e a etapa "antes" ligada (o mesmo horizonte da fila de avisos). Token que não casa `[0-9a-f]{32}` responde `indisponivel` sem consultar o banco; token
+Asaas a pedido de quem não tem sessão. O mês leva o nome do vencimento original e é pagável dentro da janela "a pagar". A forma vem da cobrança: Pix, boleto e cartão (a fatura do Asaas, `invoiceUrl`); o ciclo anual troca "Mensalidade" por "Anuidade". Token que não casa `[0-9a-f]{32}` responde `indisponivel` sem consultar o banco; token
 desconhecido, loja arquivada e loja sem assinatura `ACTIVE` dão a mesma resposta. Busca PIX e linha digitável só dos que faltam (o
 PIX guardado vale até `pixExpiresAt`) e nunca expõe e-mail, telefone, documento nem texto do provedor. O QR sai do pacote `qrcode`
 como imagem de dados. Limites: `paymentPage` por token e por IP e `paymentCheck` (uma conferência "Já paguei" por token a cada
@@ -213,7 +224,7 @@ linhas com `FOR UPDATE SKIP LOCKED` por 2 minutos (`claim.ts`), decide, renderiz
 `.local/mail` em desenvolvimento), com até 5 tentativas e espera crescente. A garantia é "pelo menos uma vez".
 
 `scheduler.ts` sobe com o servidor (`src/instrumentation.ts`; desliga com `WORKER_ENABLED=false`) e roda em qualquer número de
-instâncias. Cada execução é gravada em `scheduler_runs` e aparece em `/sistema`. Tarefas: `notifications` (a cada minuto),
+instâncias. Cada execução é gravada em `scheduler_runs` e aparece em `/auditoria/sistema`. Tarefas: `notifications` (a cada minuto),
 `store` (varredura de pedidos vencidos e conferência no Mercado Pago), `calendar` (envio ao Google Agenda, a cada minuto),
 `billing` (cobrança: a cada 5 min reprocessa eventos pendentes do Asaas e a cada 30 min confere a saúde do webhook, reativando o interrompido; teto de 45 s por rodada, com flag própria que não segura os avisos), `billing_daily` (conciliação diária a partir de 04:30 de São Paulo: eventos pendentes, reservas `CREATING` com mais de 15 min resolvidas pelo `externalReference`, até 300 meses em aberto comparados com o Asaas, meses e valor das assinaturas, ajuste de dia útil e cancelamentos `CANCEL_FAILED`; a linha do dia é gravada pelo portão e só bloqueia nova execução quando terminou com sucesso ou está em andamento há menos de 2 h, então falha ou interrupção é refeita no mesmo dia; reserva de loja arquivada achada no Asaas é apagada lá, não ativada; nada é cobrado nem criado no Asaas), `cleanup` (sessões, códigos e limites vencidos, a cada hora) e `retention` (diária: avisos terminados com mais de 90 dias e
 auditoria com mais de 2 anos e eventos de cobrança já processados com mais de 90 dias; `src/server/db/retention.ts`, em lotes). `npm run worker:once` roda uma rodada de avisos e termina.

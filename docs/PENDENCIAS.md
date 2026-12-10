@@ -19,10 +19,11 @@ Só o que está aberto hoje. Tirar daqui o que for resolvido.
 
 Nada disso foi rodado contra o Asaas de verdade (só o `FakeAsaas`). Roteiro de aceite, no sandbox:
 
-- Conectar em Sistema → Asaas (chave de sandbox): conta e chave PIX conferidas, webhook registrado e situação "ativo".
-- Ativar a mensalidade de uma loja de teste (CPF/CNPJ válido) e ver o primeiro mês e a página `/pagar/<token>`.
+- Conectar em Configurações → Asaas (chave de sandbox): conta e chave PIX conferidas, webhook registrado e situação "ativo".
+- Gerar o link de cobrança de uma loja de teste (CPF/CNPJ válido) com cada um dos três planos e ver o primeiro mês e a página `/pagar/<token>`.
+- Plano anual (`cycle: YEARLY`) e forma `UNDEFINED` (cartão ou Pix): o Asaas aceita, a fatura (`invoiceUrl`) abre e o webhook traz a forma escolhida.
 - Pagar um mês por PIX e outro por boleto no sandbox: o webhook chega e o mês fica pago na hora, sem esperar o agendador.
-- Fluxo de atraso: mês vencido, multa e juros, fila "Para cobrar hoje" e "Avaliar suspensão".
+- Fluxo de atraso: mês vencido, multa e juros.
 - Estorno: sequência de status e eventos, e como o mês aparece.
 - Recebimento em dinheiro e desfazer; pagar em dinheiro e chegar `PAYMENT_OVERDUE` atrasado.
 - Cancelar a mensalidade e arquivar a loja (os meses pendentes somem ou ficam no Asaas?).
@@ -40,7 +41,7 @@ Nada disso foi rodado contra o Asaas de verdade (só o `FakeAsaas`). Roteiro de 
 - Cadastro pela loja até o quiz do pet; agendar, remarcar, cancelar fora do prazo; "Conectar Google Agenda" com o Google de verdade no celular (Android e iPhone).
 - Loja até o Mercado Pago de teste; excluir a conta na loja (com senha e só com Google).
 - `/painel/comecar` completo; envio de logo, foto da equipe e imagens; CSV de relatórios.
-- Cobrança: página `/pagar/<token>` no celular (QR, copiar PIX e linha digitável, abrir o boleto, "Já paguei"); botão WhatsApp e "Copiar mensagem" da fila; as telas Sistema → Asaas e Cobrança (abas, tabelas e a faixa de aviso) em tela estreita.
+- Cobrança: página `/pagar/<token>` no celular (QR, copiar PIX e linha digitável, abrir o boleto, "Já paguei"); as telas Configurações → Asaas e Cobrança (abas Mensalidades e Planos, tabelas e a faixa de aviso) e a aba Cobrança da loja em tela estreita.
 
 ## Produto (decisões a revisar)
 
@@ -50,8 +51,6 @@ Nada disso foi rodado contra o Asaas de verdade (só o `FakeAsaas`). Roteiro de 
 
 ## Técnicas
 
-- O item Cobrança do menu do painel dev não mostra o contador de "Para cobrar hoje": `NavItem` não aceita número e o layout
-  não calcula a fila (roda em toda página). O número aparece na aba "Para cobrar hoje" da página Cobrança.
 - Segurança: CSP completa com nonce (hoje só `frame-ancestors`) e cookies com prefixo `__Host-`.
 - Medir com tráfego real: limite geral por IP, tamanho do pool, espera da trava por profissional (até 15 s).
 - PgBouncer em modo transação pode ignorar `-c timezone=UTC` (a partida confere e recusa).

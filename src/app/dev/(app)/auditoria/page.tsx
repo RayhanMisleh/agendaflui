@@ -8,6 +8,7 @@ import { Button, EmptyState, Field, FiltrosRecolhiveis, Input, LinkButton, Pagin
 import { ShellPage } from '@/ui/shells'
 import { HorariosNota } from '../_lib/HorariosNota'
 import { quando } from '../_lib/format'
+import { AuditoriaTabs } from './AuditoriaTabs'
 import { GlobalAuditTable } from './GlobalAuditTable'
 import { TIPOS_DE_ATOR, lerFiltros } from './filtros'
 
@@ -57,6 +58,7 @@ export default async function AuditoriaPage({ searchParams }: { searchParams: Pr
 
   return (
     <ShellPage title="Auditoria">
+      <AuditoriaTabs />
       <Card className="af-listpanel">
         <form method="get" action="/auditoria" className="af-report__form af-report__form--stack" role="search" aria-label="Filtros da auditoria">
           <div className="af-report__dates">

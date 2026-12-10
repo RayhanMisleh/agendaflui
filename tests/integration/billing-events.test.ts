@@ -174,15 +174,6 @@ describe('pagamentos', () => {
     expect(c.fake.calls.filter((x) => x.op === 'updatePayment')).toHaveLength(1)
   })
 
-  test('mês novo cujo alvo de lembrete já passou registra SKIPPED/before_creation', async () => {
-    const novo = c.fake.addSubscriptionPayment(c.asaasSubscriptionId, '2026-12-08')
-    await processEvent(await evento('PAYMENT_CREATED', pagamento(novo.id)), em(NOW))
-    const p = await prisma.billingPayment.findUniqueOrThrow({ where: { asaasPaymentId: novo.id } })
-    const lembretes = await prisma.billingReminder.findMany({ where: { paymentId: p.id } })
-    expect(lembretes.length).toBeGreaterThan(0)
-    expect(lembretes.every((r) => r.status === 'SKIPPED' && r.skipReason === 'before_creation' && r.adminId === null)).toBe(true)
-  })
-
   test('erro 400 no PUT do dia útil não derruba o mês: cria com o vencimento do Asaas', async () => {
     const novo = c.fake.addSubscriptionPayment(c.asaasSubscriptionId, '2027-01-02')
     c.fake.failNext('updatePayment', new IntegrationError('rejected', 'recusado'))

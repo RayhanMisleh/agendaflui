@@ -22,10 +22,10 @@ export function GoogleForm({ dados, acoes }: { dados: GoogleDados; acoes: { salv
   // A versão vem sempre da página (revalidada por salvar e por remover): a do estado do salvar ficaria velha depois de remover.
   const versao = String(dados.version)
   return (
-    <div className="af-keys__list">
-      <Card as="section" className="af-keycard" aria-labelledby="google-titulo">
-        <div className="af-keycard__head">
-          <h2 id="google-titulo" className="af-keycard__name">
+    <>
+      <Card as="section" aria-labelledby="google-titulo">
+        <div className="af-card__head">
+          <h2 id="google-titulo" className="af-section__title">
             Entrar com Google
           </h2>
           <StatusDot
@@ -37,8 +37,8 @@ export function GoogleForm({ dados, acoes }: { dados: GoogleDados; acoes: { salv
         <p className="af-integration__help">
           Com as chaves salvas, o botão &quot;Continuar com Google&quot; aparece na entrada, no cadastro das lojas e no convite. Sem elas, ele some.
         </p>
-        <div className="af-keycard">
-          <h3 className="af-keys__title">URL de retorno</h3>
+        <div className="af-stack">
+          <h3 className="af-subtitle">URL de retorno</h3>
           <div className="af-integration__url">
             <code>{dados.redirectUrl}</code>
             <CopyButton text={dados.redirectUrl} label="Copiar a URL de retorno" variant="secondary" />
@@ -48,6 +48,7 @@ export function GoogleForm({ dados, acoes }: { dados: GoogleDados; acoes: { salv
         <form action={formAction} className="af-acctform" noValidate>
           <input type="hidden" name="version" value={versao} />
           {state.ok ? null : <FormErrors message={state.message} fields={state.fields} labels={ROTULOS} />}
+          <div className="af-wizard__grid">
           <Field label="ID do cliente" hint="Termina em .apps.googleusercontent.com." error={state.fields.clientId}>
             <Input name="clientId" autoComplete="off" autoCapitalize="none" spellCheck={false} defaultValue={state.values.clientId ?? ''} />
           </Field>
@@ -58,6 +59,7 @@ export function GoogleForm({ dados, acoes }: { dados: GoogleDados; acoes: { salv
           >
             <Input type="password" name="clientSecret" autoComplete="new-password" autoCapitalize="none" spellCheck={false} defaultValue="" />
           </Field>
+          </div>
           <div className="af-acctform__foot">
             <Button type="submit" variant="primary" loading={pending}>
               Salvar
@@ -71,7 +73,7 @@ export function GoogleForm({ dados, acoes }: { dados: GoogleDados; acoes: { salv
         </form>
         {dados.configured ? (
           <div>
-            <Button variant="danger" size="sm" onClick={() => setAberto(true)}>
+            <Button variant="secondary" className="af-button--perigo" size="sm" onClick={() => setAberto(true)}>
               Remover chaves
             </Button>
             <ConfirmDialog
@@ -87,6 +89,6 @@ export function GoogleForm({ dados, acoes }: { dados: GoogleDados; acoes: { salv
           </div>
         ) : null}
       </Card>
-    </div>
+    </>
   )
 }

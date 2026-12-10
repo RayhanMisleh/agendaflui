@@ -9,7 +9,7 @@ import { auditPlatform } from '@/server/domain/audit'
 import { DomainError, isUniqueViolation, parse, z } from '@/server/domain/errors'
 
 /*
- * Chaves do "Entrar com Google" (Sistema > Google do painel dev): ID do cliente e chave secreta. A chave é cifrada aqui
+ * Chaves do "Entrar com Google" (Configurações > Google do painel dev): ID do cliente e chave secreta. A chave é cifrada aqui
  * (`secret-box.ts`, AAD `platform:google:client_secret`) e nunca volta: a tela recebe só a situação, os 4 últimos
  * caracteres e a URL de retorno. Quem lê em texto é `google-secrets.ts`, só para `src/server/auth/google/**`. A tabela tem
  * uma linha só (`id = 1`); sem linha vale versão 0. Toda gravação confere a versão e audita só os nomes dos campos.

@@ -36,7 +36,7 @@ function porGoogle(run: (admin: PlatformAdminActor, v: Campos, segredo: string |
         }
       },
       (view, v) => {
-        revalidatePath('/dev/sistema/google')
+        revalidatePath('/dev/configuracoes/google')
         return feito(mensagem, v, { version: String(view.version), clientId: view.clientId ?? '' })
       },
     )(prev, fd)

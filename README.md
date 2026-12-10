@@ -73,8 +73,8 @@ Publicação em produção (imagem Docker, Coolify): `docs/PUBLICACAO.md`.
 
 Com `INTEGRATIONS_MODE=fake` (padrão fora de produção) o Asaas é falso e nada sai da máquina:
 
-1. Em `dev.localhost:3000`, Sistema → Asaas: conecte com qualquer chave.
-2. Abra uma conta, aba Cobrança, e ative a mensalidade (valor, forma e primeiro vencimento).
+1. Em `dev.localhost:3000`, Configurações → Asaas: conecte com qualquer chave.
+2. Abra uma conta, aba Cobrança, escolha um plano e gere o link de cobrança (primeiro vencimento).
 3. Abra o link `/pagar/<token>` que a aba mostra, no `app.localhost:3000`, para ver a página de pagamento.
 
 Detalhes em `docs/PRODUTO.md` e `docs/PUBLICACAO.md` (conta real do Asaas).
@@ -83,7 +83,7 @@ Detalhes em `docs/PRODUTO.md` e `docs/PUBLICACAO.md` (conta real do Asaas).
 
 - Em desenvolvimento, os e-mails caem em `.local/mail`.
 - Variáveis (veja `.env.example`): `DEV_HOST`, `APP_HOST`, `LEGACY_PAINEL_HOST`, `TRUSTED_PROXY_HOPS`, `SMTP_URL`, `RESEND_API_KEY`, `MAIL_FROM`, `WORKER_ENABLED`.
-- As chaves do Google (ID e segredo do cliente OAuth) ficam no painel dev, em Sistema → Google; o passo a passo está em `docs/PUBLICACAO.md`.
+- As chaves do Google (ID e segredo do cliente OAuth) ficam no painel dev, em Configurações → Google; o passo a passo está em `docs/PUBLICACAO.md`.
 - `npm run worker:once` roda uma rodada de envio de avisos e termina.
 
 ## Comandos

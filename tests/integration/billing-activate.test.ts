@@ -9,7 +9,6 @@ import {
   changeSubscriptionValue,
   previewActivation,
   retryFailedCancellations,
-  setRemindersPaused,
 } from '@/server/domain/platform/billing/subscriptions'
 import { IntegrationError, setIntegrationsForTests, type AsaasGateway } from '@/server/integrations'
 import { disconnectAsaas } from '@/server/domain/platform/billing/settings'
@@ -18,7 +17,7 @@ import { dbDateToLocal } from '@/server/time'
 import { resetDb } from '../setup/db'
 import { CREDS, cenaCobranca, conectarAsaasFalso } from '../setup/billing'
 import { domainError } from '../setup/expect'
-import { makeBusiness, makeMembership, makePlatformAdmin, makeUser } from '../setup/factories'
+import { makeBusiness, makeMembership, makePlan, makePlatformAdmin, makeUser } from '../setup/factories'
 import type { FakeAsaas } from '@/server/integrations/fakes'
 
 type PlatformAdminActor = Extract<Actor, { kind: 'platform_admin' }>
@@ -30,11 +29,14 @@ const CNPJ_ALFA = '12ABC34501DE35'
 let admin: PlatformAdminActor
 let adminId: string
 let fake: FakeAsaas
+/** O plano Pix de R$ 99,00 (padrão das entradas) e um de "Pix ou boleto". */
+let planoPix: string
+let planoBoleto: string
 
 const entrada = (o: Partial<Parameters<typeof activateSubscription>[2]> = {}) => ({
-  valueCents: 9900,
+  planId: planoPix,
+  planVersion: 1,
   firstDueDate: '2026-12-10',
-  method: 'PIX' as const,
   businessVersion: 1,
   ...o,
 })
@@ -54,12 +56,23 @@ beforeEach(async () => {
   const a = await makePlatformAdmin()
   adminId = a.id
   admin = { kind: 'platform_admin', adminId: a.id, name: a.name }
+  planoPix = (await makePlan({ name: 'Pix' })).id
+  planoBoleto = (await makePlan({ name: 'Boleto', method: 'PIX_BOLETO' })).id
 })
 afterEach(() => setIntegrationsForTests(null))
 
 describe('ativar', () => {
   beforeEach(async () => {
     fake = await conectarAsaasFalso()
+  })
+
+  test('plano editado depois que a tela abriu: recusa com versão velha e não cria nada', async () => {
+    const b = await makeBusiness({ document: CPF })
+    await prisma.billingPlan.update({ where: { id: planoPix }, data: { cycle: 'YEARLY', version: { increment: 1 } } })
+    const e = await domainError(activateSubscription(admin, b.id, entrada(), NOW))
+    expect(e.reason).toBe('stale_version')
+    expect(chamadas('createSubscription')).toHaveLength(0)
+    expect(await prisma.billingSubscription.count()).toBe(0)
   })
 
   test('caminho feliz: customer com externalReference, assinatura ACTIVE, um mês e auditoria', async () => {
@@ -86,7 +99,35 @@ describe('ativar', () => {
     expect(dbDateToLocal(meses[0]!.dueDate)).toBe('2026-12-10')
     expect(meses[0]?.pixPayload).not.toBeNull()
     const log = await prisma.auditLog.findFirstOrThrow({ where: { businessId: b.id, action: 'billing.subscription_created' } })
-    expect(log.metadata).toEqual({ valueCents: 9900, firstDueDate: '2026-12-10', method: 'PIX' })
+    expect(log.metadata).toEqual({ planId: planoPix, valueCents: 9900, firstDueDate: '2026-12-10', method: 'PIX', cycle: 'MONTHLY' })
+  })
+
+  test('o plano vira a cópia da cobrança e o plano da conta; o ciclo anual e o cartão vão ao Asaas', async () => {
+    const anual = await makePlan({ name: 'Anual', cycle: 'YEARLY', method: 'PIX_CARD', valueCents: 89000, commitmentMonths: 12 })
+    const b = await makeBusiness({ document: CPF })
+    const r = await activateSubscription(admin, b.id, entrada({ planId: anual.id }), NOW)
+    const sub = await prisma.billingSubscription.findUniqueOrThrow({ where: { id: r.subscriptionId } })
+    expect(sub).toMatchObject({ planId: anual.id, planName: 'Anual', cycle: 'YEARLY', commitmentMonths: 12, method: 'PIX_CARD', valueCents: 89000 })
+    expect((await prisma.business.findUniqueOrThrow({ where: { id: b.id } })).billingPlanId).toBe(anual.id)
+    expect(chamadas('createSubscription')[0]?.args).toMatchObject({ cycle: 'YEARLY', billingType: 'UNDEFINED', valueCents: 89000, description: `Anuidade AgendaFlui — ${b.name}` })
+  })
+
+  test('valor combinado vale no lugar do valor do plano', async () => {
+    const b = await makeBusiness({ document: CPF })
+    const r = await activateSubscription(admin, b.id, entrada({ valueCents: 7000 }), NOW)
+    expect((await prisma.billingSubscription.findUniqueOrThrow({ where: { id: r.subscriptionId } })).valueCents).toBe(7000)
+  })
+
+  test('plano inativo, inexistente ou ausente é recusado e nada vai ao Asaas', async () => {
+    const off = await makePlan({ name: 'Antigo', active: false })
+    const b = await makeBusiness({ document: CPF })
+    const e1 = await domainError(activateSubscription(admin, b.id, entrada({ planId: off.id }), NOW))
+    expect(e1.fields?.planId).toBeDefined()
+    const e2 = await domainError(activateSubscription(admin, b.id, entrada({ planId: '00000000-0000-4000-8000-000000000000' }), NOW))
+    expect(e2.fields?.planId).toBeDefined()
+    await domainError(activateSubscription(admin, b.id, entrada({ planId: undefined as unknown as string }), NOW))
+    expect(chamadas('createSubscription')).toHaveLength(0)
+    expect(await subs(b.id)).toHaveLength(0)
   })
 
   test('desconectar entre a leitura da chave e a reserva: a ativação é recusada e nada vai ao Asaas', async () => {
@@ -111,7 +152,7 @@ describe('ativar', () => {
     const b = await makeBusiness({ document: CPF, email: 'loja@exemplo.test', phone: '+5511999998888' })
     const dono = await makeUser({ phone: '+5521988887777' })
     await makeMembership(b.id, dono.id, 'OWNER')
-    await activateSubscription(admin, b.id, entrada({ method: 'PIX_BOLETO' }), NOW)
+    await activateSubscription(admin, b.id, entrada({ planId: planoBoleto }), NOW)
     expect(chamadas('createSubscription')[0]?.args).toMatchObject({ billingType: 'BOLETO' })
     expect(chamadas('createCustomer')[0]?.args).toMatchObject({ email: dono.email, mobilePhone: '21988887777' })
   })
@@ -621,20 +662,5 @@ describe('cancelar', () => {
     await cancelSubscription(admin, sub.id, { version: sub.version }, NOW)
     const e = await domainError(cancelSubscription(admin, sub.id, { version: sub.version + 1 }, NOW))
     expect(e.reason).toBe('billing_invalid_state')
-  })
-})
-
-describe('pausar avisos', () => {
-  test('pausa, retoma e confere a versão', async () => {
-    const c = await cenaCobranca()
-    const sub = await prisma.billingSubscription.findUniqueOrThrow({ where: { id: c.subscriptionId } })
-    await setRemindersPaused(admin, sub.id, { paused: true, version: sub.version }, NOW)
-    const p = await prisma.billingSubscription.findUniqueOrThrow({ where: { id: sub.id } })
-    expect(p.remindersPaused).toBe(true)
-    expect(p.version).toBe(sub.version + 1)
-    expect((await domainError(setRemindersPaused(admin, sub.id, { paused: false, version: sub.version }, NOW))).reason).toBe('stale_version')
-    await setRemindersPaused(admin, sub.id, { paused: false, version: p.version }, NOW)
-    expect((await prisma.billingSubscription.findUniqueOrThrow({ where: { id: sub.id } })).remindersPaused).toBe(false)
-    expect(await prisma.auditLog.count({ where: { action: { in: ['billing.reminders_paused', 'billing.reminders_resumed'] } } })).toBe(2)
   })
 })
