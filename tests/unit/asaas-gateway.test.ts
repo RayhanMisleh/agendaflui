@@ -20,6 +20,7 @@ const rawPayment = (over: Record<string, unknown> = {}) => ({
   value: 149.9,
   dueDate: '2026-12-10',
   billingType: 'BOLETO',
+  cycle: 'MONTHLY',
   ...over,
 })
 const setup = (...responses: (() => Response)[]) => {
@@ -53,7 +54,7 @@ describe('gateway do Asaas: pedido', () => {
   test('createSubscription manda valor em reais, ciclo mensal, multa e juros em percentual', async () => {
     const t = setup(() => json({ id: 'sub_1', customer: 'cus_1', status: 'ACTIVE', value: 149.9, nextDueDate: '2026-12-10', billingType: 'PIX', externalReference: 'loc-1' }))
     const sub = await t.gw.createSubscription(SANDBOX, {
-      customerId: 'cus_1', billingType: 'PIX', valueCents: 14990, nextDueDate: '2026-12-10', description: 'Mensalidade', externalReference: 'loc-1', fineBp: 200, interestMonthBp: 100,
+      customerId: 'cus_1', billingType: 'PIX', cycle: 'MONTHLY', valueCents: 14990, nextDueDate: '2026-12-10', description: 'Mensalidade', externalReference: 'loc-1', fineBp: 200, interestMonthBp: 100,
     })
     expect(JSON.parse(String(initOf(t.fetchMock).body))).toMatchObject({
       customer: 'cus_1', billingType: 'PIX', value: 149.9, cycle: 'MONTHLY', nextDueDate: '2026-12-10', externalReference: 'loc-1', fine: { value: 2 }, interest: { value: 1 },
@@ -138,7 +139,7 @@ describe('gateway do Asaas: repetição e erros', () => {
   test('POST com 503 faz uma chamada só', async () => {
     const t = setup(() => json({}, 503))
     await expect(
-      t.gw.createSubscription(SANDBOX, { customerId: 'c', billingType: 'PIX', valueCents: 100, nextDueDate: '2026-12-10', description: 'd', externalReference: 'r', fineBp: 0, interestMonthBp: 0 }),
+      t.gw.createSubscription(SANDBOX, { customerId: 'c', billingType: 'PIX', cycle: 'MONTHLY', valueCents: 100, nextDueDate: '2026-12-10', description: 'd', externalReference: 'r', fineBp: 0, interestMonthBp: 0 }),
     ).rejects.toMatchObject({ code: 'unavailable' })
     expect(t.fetchMock).toHaveBeenCalledTimes(1)
   })

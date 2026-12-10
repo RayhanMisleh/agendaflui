@@ -1,6 +1,6 @@
 import { z } from '@/server/domain/errors'
 import { reaisToCents } from '@/server/domain/platform/billing/money'
-import type { AsaasPayment, AsaasSubscription } from './index'
+import type { AsaasBillingType, AsaasPayment, AsaasSubscription } from './index'
 
 /*
  * Formato das respostas do Asaas. Zod em toda resposta: campo mudado vira `invalid_response` na borda, não um `undefined` adiante.
@@ -18,6 +18,7 @@ const cents = z.number().transform((v, ctx) => {
   }
 })
 const BILLING_TYPES = ['PIX', 'BOLETO', 'CREDIT_CARD'] as const
+const billingType = text.transform((v): AsaasBillingType => BILLING_TYPES.find((t) => t === v) ?? 'UNDEFINED')
 
 export const paymentSchema = z
   .object({
@@ -31,7 +32,7 @@ export const paymentSchema = z
     refunds: z.array(z.object({ value: cents, status: z.string().nullish() })).nullish(),
     dueDate: text,
     originalDueDate: textOrNull,
-    billingType: text.transform((v): AsaasPayment['billingType'] => BILLING_TYPES.find((t) => t === v) ?? 'UNDEFINED'),
+    billingType,
     invoiceUrl: textOrNull,
     bankSlipUrl: textOrNull,
     clientPaymentDate: textOrNull,
@@ -66,7 +67,7 @@ export const subscriptionSchema = z
     deleted: z.boolean().nullish().transform((v) => v ?? false),
     value: cents,
     nextDueDate: text,
-    billingType: z.enum(['PIX', 'BOLETO']),
+    billingType,
     externalReference: textOrNull,
   })
   .transform(

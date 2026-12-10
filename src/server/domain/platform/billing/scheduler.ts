@@ -1,11 +1,12 @@
 import 'server-only'
 import { prisma } from '@/server/db/client'
-import type { BillingMethod, BillingPayment, BillingSubscription } from '@/server/db/generated/client'
+import type { BillingPayment, BillingSubscription } from '@/server/db/generated/client'
 import { integrations, IntegrationError, type AsaasCreds, type AsaasPayment } from '@/server/integrations'
 import { failureSummary, summarize } from '@/server/notifications/scheduler-runs'
 import { adjustDueDate, dbDateToLocal, localDayRange, minuteOfDay, todayIn } from '@/server/time'
 import { readAsaasCreds } from '../asaas-secrets'
 import { processEvent, processPendingEvents, recordSyntheticEvent } from './events'
+import { methodFromAsaas } from './methods'
 import { OPEN_STATUSES, localStatusFromAsaas } from './status'
 import { deleteOpenMonthsInAsaas, dropReservation, failReservationCancel, importSubscriptionMonths, recoverReservation, retryFailedCancellations } from './subscriptions'
 import { ensureBusinessDay, type Clock } from './sync'
@@ -214,11 +215,6 @@ async function reconcilePayments(creds: AsaasCreds, today: string, tally: Tally)
   }
 }
 
-function methodDiffers(local: BillingMethod, remote: 'PIX' | 'BOLETO'): boolean {
-  // O boleto do Asaas traz o QR PIX: `PIX_BOLETO` local não é rebaixado para `BOLETO`.
-  return !(remote === 'BOLETO' && local === 'PIX_BOLETO') && local !== remote
-}
-
 /** Assinaturas `ACTIVE`: injeta os meses que faltam (`PAYMENT_CREATED` sintético) e compara valor e forma com o Asaas. */
 async function reconcileSubscriptions(creds: AsaasCreds, tally: Tally): Promise<void> {
   const subs: BillingSubscription[] = await prisma.billingSubscription.findMany({ where: { status: 'ACTIVE', asaasSubscriptionId: { not: null }, business: { status: { not: 'ARCHIVED' } } } })
@@ -233,7 +229,7 @@ async function reconcileSubscriptions(creds: AsaasCreds, tally: Tally): Promise<
         if (await applySynthetic({ type: 'PAYMENT_CREATED', paymentId: p.id })) tally.importados++
       }
       const remote = await asaas.getSubscription(creds, remoteId)
-      if ((remote.deleted || remote.status !== 'ACTIVE' || remote.valueCents !== sub.valueCents || methodDiffers(sub.method, remote.billingType)) && (await applySynthetic({ type: 'SUBSCRIPTION_UPDATED', subscriptionId: remoteId }))) {
+      if ((remote.deleted || remote.status !== 'ACTIVE' || remote.valueCents !== sub.valueCents || methodFromAsaas(remote.billingType, sub.method) !== sub.method) && (await applySynthetic({ type: 'SUBSCRIPTION_UPDATED', subscriptionId: remoteId }))) {
         tally.ajustados++
       }
     } catch (err) {

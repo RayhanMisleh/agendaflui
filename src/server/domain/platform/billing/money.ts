@@ -23,3 +23,15 @@ export function centsToReais(cents: number): number {
   if (!Number.isSafeInteger(cents) || cents < 0) throw new RangeError(`Centavos inválidos: ${String(cents)}`)
   return Number(`${Math.trunc(cents / 100)}.${String(cents % 100).padStart(2, '0')}`)
 }
+
+function percent(bp: number): string {
+  return `${String(bp / 100).replace('.', ',')}%`
+}
+
+/** Texto de multa e juros para a página de pagamento; vazio se ambos forem 0. */
+export function fineInterestText(fineBp: number, interestMonthBp: number): string {
+  const parts: string[] = []
+  if (fineBp > 0) parts.push(`multa de ${percent(fineBp)}`)
+  if (interestMonthBp > 0) parts.push(`juros de ${percent(interestMonthBp)} ao mês`)
+  return parts.length === 0 ? '' : `Após o vencimento: ${parts.join(' e ')}.`
+}

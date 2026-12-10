@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto'
 import type { Actor } from '@/server/auth/actor'
 import { assertPlatformAdmin, requireActiveAdmin } from '@/server/auth/platform-actor'
 import { prisma } from '@/server/db/client'
-import type { BillingMethod, BillingSubscription, Business, Prisma } from '@/server/db/generated/client'
+import type { BillingPlan, BillingSubscription, Business, Prisma } from '@/server/db/generated/client'
 import { lockKeyRaw } from '@/server/db/tenant'
 import { auditPlatform } from '@/server/domain/audit'
 import { DomainError, isUniqueViolation, parse, z } from '@/server/domain/errors'
@@ -13,12 +13,13 @@ import { readAsaasCreds } from '../asaas-secrets'
 import { documentoValido, normalizarDocumento, updateBusinessData } from '../businesses'
 import { credsOrThrow } from './creds'
 import { processEvent, recordSyntheticEvent } from './events'
+import { asaasBillingType } from './methods'
 import { parsePixExpiry } from './pix-expiry'
 import { applyPayment } from './sync'
 import { OPEN_STATUSES } from './status'
 
 /*
- * Mensalidade de uma loja no Asaas: ativar, alterar o valor, cancelar e pausar os avisos. Cada chamada ao Asaas fica fora de
+ * Mensalidade de uma loja no Asaas: ativar (a partir de um plano), alterar o valor e cancelar. Cada chamada ao Asaas fica fora de
  * transação; a trava `billing` da loja só cobre as gravações locais. O `POST /subscriptions` nunca é repetido: a reserva
  * `CREATING` (com o id que vira `externalReference`) é o que impede duas ativações juntas e o que permite reencontrar a
  * assinatura quando a resposta se perde. Os meses entram pelo caminho único de `sync.ts`.
@@ -30,7 +31,8 @@ type Tx = Prisma.TransactionClient
 const PLATFORM_TIME_ZONE = 'America/Sao_Paulo'
 const MAX_VALUE_CENTS = 100_000_000
 
-export type ActivateInput = { valueCents: number; firstDueDate: string; method: BillingMethod; document?: string | null; businessVersion: number }
+/** `valueCents` é o valor combinado só desta loja; sem ele vale o do plano. Ciclo, forma e fidelidade vêm sempre do plano. */
+export type ActivateInput = { planId: string; valueCents?: number | null; firstDueDate: string; document?: string | null; businessVersion: number }
 
 const MSG_NAO_CONECTADO = 'O Asaas não está conectado.'
 const MSG_VALIDACAO = 'Confira os campos informados e tente de novo.'
@@ -46,15 +48,14 @@ const valueSchema = z.number('Informe o valor.').int('Informe o valor.').min(1, 
 const versionSchema = z.number('Versão inválida.').int('Versão inválida.').min(1, 'Versão inválida.')
 const dateSchema = z.string('Informe a data.').refine(isLocalDate, 'Informe uma data válida.')
 const activateSchema = z.strictObject({
-  valueCents: valueSchema,
+  planId: z.uuid('Escolha o plano.'),
+  valueCents: valueSchema.nullish(),
   firstDueDate: dateSchema,
-  method: z.enum(['PIX', 'BOLETO', 'PIX_BOLETO'], 'Escolha a forma de pagamento.'),
   document: z.string().nullish(),
   businessVersion: versionSchema,
 })
 const changeValueSchema = z.strictObject({ valueCents: valueSchema, applyToOpen: z.boolean(), version: versionSchema })
 const versionOnlySchema = z.strictObject({ version: versionSchema })
-const pauseSchema = z.strictObject({ paused: z.boolean(), version: versionSchema })
 
 export const conflito = (): DomainError => new DomainError('conflict', MSG_CONFLITO, { reason: 'stale_version' })
 export const invalidState = (message: string): DomainError => new DomainError('conflict', message, { reason: 'billing_invalid_state' })
@@ -75,10 +76,6 @@ function fromGateway(err: unknown): never {
 /** A resposta ao `POST` pode ter se perdido com a assinatura já criada no Asaas. */
 function mayHaveBeenCreated(err: unknown): boolean {
   return err instanceof IntegrationError && (err.code === 'timeout' || err.code === 'unavailable' || err.code === 'invalid_response')
-}
-
-function asaasType(method: BillingMethod): 'PIX' | 'BOLETO' {
-  return method === 'PIX' ? 'PIX' : 'BOLETO'
 }
 
 /** Celular no formato do Asaas: DDD + número, sem o 55. */
@@ -108,7 +105,7 @@ function checkedDocument(raw: string): string {
   return d
 }
 
-async function reserve(actor: PlatformAdminActor, business: Business, i: { valueCents: number; firstDueDate: string; method: BillingMethod }): Promise<BillingSubscription> {
+async function reserve(actor: PlatformAdminActor, business: Business, i: { plan: BillingPlan; valueCents: number; firstDueDate: string }): Promise<BillingSubscription> {
   try {
     return await prisma.$transaction(async (tx) => {
       await requireActiveAdmin(tx, actor)
@@ -130,7 +127,11 @@ async function reserve(actor: PlatformAdminActor, business: Business, i: { value
           status: 'CREATING',
           valueCents: i.valueCents,
           firstDueDate: localToDbDate(i.firstDueDate),
-          method: i.method,
+          method: i.plan.method,
+          planId: i.plan.id,
+          planName: i.plan.name,
+          cycle: i.plan.cycle,
+          commitmentMonths: i.plan.commitmentMonths,
           fineBp: settings?.fineBp ?? 0,
           interestMonthBp: settings?.interestMonthBp ?? 0,
           createdById: actor.adminId,
@@ -182,10 +183,11 @@ async function createInAsaas(creds: AsaasCreds, reservation: BillingSubscription
   try {
     return await asaas.createSubscription(creds, {
       customerId,
-      billingType: asaasType(reservation.method),
+      billingType: asaasBillingType(reservation.method),
+      cycle: reservation.cycle,
       valueCents: reservation.valueCents,
       nextDueDate: dbDateToLocal(reservation.firstDueDate),
-      description: `Mensalidade AgendaFlui — ${business.name}`,
+      description: `${reservation.cycle === 'YEARLY' ? 'Anuidade' : 'Mensalidade'} AgendaFlui — ${business.name}`,
       externalReference: reservation.id,
       fineBp: reservation.fineBp,
       interestMonthBp: reservation.interestMonthBp,
@@ -332,7 +334,7 @@ async function createWithCustomer(creds: AsaasCreds, reservation: BillingSubscri
 }
 
 /**
- * Ativa a mensalidade (spec 6.5): valida, grava o documento se faltar, reserva, garante o customer (gravado antes do POST, para
+ * Ativa a mensalidade (spec 6.5): valida, confere o plano, grava o documento se faltar, reserva, garante o customer (gravado antes do POST, para
  * o webhook do primeiro mês achar a loja), cria a assinatura no Asaas, ativa a linha local e leva os meses pelo caminho de `sync.ts`.
  */
 export async function activateSubscription(
@@ -346,6 +348,9 @@ export async function activateSubscription(
   checkDueDate(i.firstDueDate, now)
   await requireActiveAdmin(prisma, actor)
   const creds = await credsOrThrow()
+  const plan = await prisma.billingPlan.findUnique({ where: { id: i.planId } })
+  if (plan === null || !plan.active) throw fieldError('planId', 'Escolha um plano ativo.')
+  const valueCents = i.valueCents ?? plan.valueCents
   const idOk = z.uuid().safeParse(businessId).success
   const found = idOk ? await prisma.business.findUnique({ where: { id: businessId } }) : null
   if (found === null) throw new DomainError('not_found', 'Conta não encontrada.')
@@ -362,7 +367,7 @@ export async function activateSubscription(
     business = { ...found, document }
   }
 
-  const reservation = await reserve(actor, business, i)
+  const reservation = await reserve(actor, business, { plan, valueCents, firstDueDate: i.firstDueDate })
   const remote = await createWithCustomer(creds, reservation, business, document)
 
   try {
@@ -370,12 +375,14 @@ export async function activateSubscription(
       await requireActiveAdmin(tx, actor)
       await lockKeyRaw(tx, businessId, 'billing', businessId)
       if (!(await markReservationActive(tx, reservation.id, remote.id))) throw new Error('billing_reservation_lost')
+      // O plano passa a ser o da conta; a versão da conta não anda (não é edição de dados).
+      await tx.business.update({ where: { id: businessId }, data: { billingPlanId: plan.id } })
       await auditPlatform(tx, actor, {
         businessId,
         action: 'billing.subscription_created',
         targetType: 'billing_subscription',
         targetId: reservation.id,
-        metadata: { valueCents: i.valueCents, firstDueDate: i.firstDueDate, method: i.method },
+        metadata: { planId: plan.id, valueCents, firstDueDate: i.firstDueDate, method: plan.method, cycle: plan.cycle },
       })
     })
   } catch (err) {
@@ -565,29 +572,6 @@ export async function cancelSubscriptionForArchive(
   now: Date,
 ): Promise<{ status: 'CANCELED' | 'CANCEL_FAILED' | 'UNCHANGED' }> {
   return { status: await cancelCore(actor, subscriptionId, input, now, true) }
-}
-
-/** Pausa ou retoma os avisos da régua manual; a loja some de "Para cobrar hoje" enquanto pausada. `_now` só mantém a assinatura das ações do admin. */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-export async function setRemindersPaused(actor: PlatformAdminActor, subscriptionId: string, input: { paused: boolean; version: number }, _now: Date): Promise<void> {
-  assertPlatformAdmin(actor)
-  const i = parse(pauseSchema, input)
-  const sub = await loadSubscription(subscriptionId)
-  await prisma.$transaction(async (tx) => {
-    await requireActiveAdmin(tx, actor)
-    await lockKeyRaw(tx, sub.businessId, 'billing', sub.businessId)
-    const r = await tx.billingSubscription.updateMany({
-      where: { id: sub.id, version: i.version, status: 'ACTIVE' },
-      data: { remindersPaused: i.paused, version: { increment: 1 } },
-    })
-    if (r.count !== 1) throw conflito()
-    await auditPlatform(tx, actor, {
-      businessId: sub.businessId,
-      action: i.paused ? 'billing.reminders_paused' : 'billing.reminders_resumed',
-      targetType: 'billing_subscription',
-      targetId: sub.id,
-    })
-  })
 }
 
 /** Conciliação diária: tenta de novo o cancelamento de cada `CANCEL_FAILED`. Devolve quantos terminaram `CANCELED`. */

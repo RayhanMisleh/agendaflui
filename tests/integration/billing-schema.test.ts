@@ -65,10 +65,6 @@ describe('billing_settings', () => {
   test.each([
     ['fineBp', { fineBp: 201 }, 'billing_settings_fine_bp_check'],
     ['interestMonthBp', { interestMonthBp: 101 }, 'billing_settings_interest_month_bp_check'],
-    ['defaultDueDay 29', { defaultDueDay: 29 }, 'billing_settings_default_due_day_check'],
-    ['defaultDueDay 0', { defaultDueDay: 0 }, 'billing_settings_default_due_day_check'],
-    ['defaultValueCents', { defaultValueCents: 0 }, 'billing_settings_default_value_check'],
-    ['suspensionReviewDays', { suspensionReviewDays: 91 }, 'billing_settings_suspension_review_days_check'],
     ['payableWindowDays', { payableWindowDays: 32 }, 'billing_settings_payable_window_days_check'],
   ])('faixa: %s fora do limite é recusada', async (_nome, dados, restricao) => {
     await recusa(prisma.billingSettings.create({ data: { id: 1, ...dados } }), restricao)
@@ -76,38 +72,42 @@ describe('billing_settings', () => {
 
   test('os limites das faixas são aceitos', async () => {
     await prisma.billingSettings.create({
-      data: { id: 1, fineBp: 200, interestMonthBp: 100, defaultDueDay: 28, defaultValueCents: 1, suspensionReviewDays: 90, payableWindowDays: 31 },
+      data: { id: 1, fineBp: 200, interestMonthBp: 100, payableWindowDays: 31 },
     })
   })
 })
 
-describe('billing_reminders', () => {
-  test('skipReason só aceita os três motivos', async () => {
+describe('billing_plans', () => {
+  const base = { name: 'Mensal', valueCents: 11900, cycle: 'MONTHLY', method: 'PIX_CARD' } as const
+
+  test('valor e fidelidade têm faixa', async () => {
+    await recusa(prisma.billingPlan.create({ data: { ...base, valueCents: 0 } }), 'billing_plans_value_check')
+    await recusa(prisma.billingPlan.create({ data: { ...base, commitmentMonths: 37 } }), 'billing_plans_commitment_check')
+    await recusa(prisma.billingPlan.create({ data: { ...base, commitmentMonths: -1 } }), 'billing_plans_commitment_check')
+    await prisma.billingPlan.create({ data: { ...base, commitmentMonths: 36 } })
+  })
+
+  test('o nome é único sem diferenciar maiúsculas', async () => {
+    await prisma.billingPlan.create({ data: base })
+    await recusa(prisma.billingPlan.create({ data: { ...base, name: 'MENSAL' } }), 'billing_plans_name_key')
+  })
+
+  test('apagar o plano solta a conta e a cobrança, que ficam sem plano', async () => {
+    const plano = await prisma.billingPlan.create({ data: base })
+    const b = await makeBusiness({ billingPlanId: plano.id })
+    const sub = await assinatura(b.id, 'ACTIVE')
+    await prisma.billingSubscription.update({ where: { id: sub.id }, data: { planId: plano.id, planName: 'Mensal' } })
+    await prisma.billingPlan.delete({ where: { id: plano.id } })
+    expect((await prisma.business.findUniqueOrThrow({ where: { id: b.id } })).billingPlanId).toBeNull()
+    const depois = await prisma.billingSubscription.findUniqueOrThrow({ where: { id: sub.id } })
+    expect(depois.planId).toBeNull()
+    expect(depois.planName).toBe('Mensal')
+  })
+
+  test('a cobrança também limita a fidelidade', async () => {
     const b = await makeBusiness()
     const sub = await assinatura(b.id, 'ACTIVE')
-    const pagamento = await prisma.billingPayment.create({
-      data: {
-        businessId: b.id,
-        subscriptionId: sub.id,
-        asaasPaymentId: 'pay_1',
-        dueDate: PRIMEIRO_VENCIMENTO,
-        originalDueDate: PRIMEIRO_VENCIMENTO,
-        valueCents: 4990,
-        status: 'PENDING',
-      },
-    })
-    for (const [i, motivo] of (['superseded', 'manual', 'before_creation'] as const).entries()) {
-      const step = (['BEFORE', 'DUE_TODAY', 'OVERDUE_1'] as const)[i]!
-      await prisma.billingReminder.create({ data: { paymentId: pagamento.id, businessId: b.id, step, status: 'SKIPPED', skipReason: motivo } })
-    }
-    await recusa(
-      prisma.billingReminder.create({ data: { paymentId: pagamento.id, businessId: b.id, step: 'PAID', status: 'SKIPPED', skipReason: 'outro' } }),
-      'billing_reminders_skip_reason_check',
-    )
-    await recusa(
-      prisma.billingReminder.create({ data: { paymentId: pagamento.id, businessId: b.id, step: 'BEFORE', status: 'SENT' } }),
-      'billing_reminders_payment_id_step_key',
-    )
+    await recusa(prisma.billingSubscription.update({ where: { id: sub.id }, data: { commitmentMonths: 40 } }), 'billing_subscriptions_commitment_check')
   })
 })
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { centsToReais, reaisToCents } from '@/server/domain/platform/billing/money'
+import { centsToReais, fineInterestText, reaisToCents } from '@/server/domain/platform/billing/money'
 
 describe('reais ↔ centavos (por texto, nunca por float)', () => {
   it.each([
@@ -32,5 +32,15 @@ describe('reais ↔ centavos (por texto, nunca por float)', () => {
   it('rejeita centavos negativos ou fracionados', () => {
     expect(() => centsToReais(-1)).toThrow(RangeError)
     expect(() => centsToReais(1.5)).toThrow(RangeError)
+  })
+})
+
+describe('fineInterestText', () => {
+  it('descreve multa e juros', () => {
+    expect(fineInterestText(200, 100)).toBe('Após o vencimento: multa de 2% e juros de 1% ao mês.')
+    expect(fineInterestText(200, 150)).toBe('Após o vencimento: multa de 2% e juros de 1,5% ao mês.')
+    expect(fineInterestText(200, 0)).toBe('Após o vencimento: multa de 2%.')
+    expect(fineInterestText(0, 100)).toBe('Após o vencimento: juros de 1% ao mês.')
+    expect(fineInterestText(0, 0)).toBe('')
   })
 })

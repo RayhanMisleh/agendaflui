@@ -1,14 +1,15 @@
 import 'server-only'
 import QRCode from 'qrcode'
 import { prisma } from '@/server/db/client'
-import type { BillingMethod, BillingPayment, BillingSubscription } from '@/server/db/generated/client'
+import type { BillingPayment, BillingSubscription } from '@/server/db/generated/client'
 import { integrations, IntegrationError, type AsaasCreds } from '@/server/integrations'
 import { addMinutes, dbDateToLocal, todayIn } from '@/server/time'
 import { readAsaasCreds } from '../asaas-secrets'
-import { fineInterestText } from './messages'
+import { acceptsBoleto, acceptsCard, acceptsPix } from './methods'
+import { fineInterestText } from './money'
 import { parsePixExpiry } from './pix-expiry'
-import { daysOverdue, OPEN_STATUSES, PAID_STATUSES, payableBucket, payableHorizonDays } from './status'
-import { applyPayment, reminderSteps } from './sync'
+import { daysOverdue, OPEN_STATUSES, PAID_STATUSES, payableBucket } from './status'
+import { applyPayment } from './sync'
 
 /*
  * Página pública de pagamento (spec 8): `/pagar/<token>`, sem sessão. O token (32 hex) é a única credencial; token malformado,
@@ -32,8 +33,13 @@ export type PublicPayment = {
   dueDate: string
   daysOverdue: number
   fineInterestText: string
+  /** Cobrança anual: a tela diz "Anuidade" em vez de "Mensalidade". */
+  yearly: boolean
   hasPix: boolean
   hasBoleto: boolean
+  /** O cartão se paga na fatura do Asaas (`cardUrl`); nunca recebemos dado de cartão. */
+  hasCard: boolean
+  cardUrl: string | null
   pixPayload: string | null
   pixQrSvg: string | null
   identificationField: string | null
@@ -87,9 +93,6 @@ function noCodeMark(key: string, now: Date): void {
   noCode.set(key, addMinutes(now, NO_CODE_MINUTES).getTime())
 }
 
-const wantsPix = (m: BillingMethod): boolean => m === 'PIX' || m === 'PIX_BOLETO'
-const wantsBoleto = (m: BillingMethod): boolean => m === 'BOLETO' || m === 'PIX_BOLETO'
-
 /** Um mês sem buscar nada no Asaas (a lista "outros meses" só precisa de valor e data). */
 function summary(row: BillingPayment, sub: BillingSubscription, today: string): PublicPayment {
   const due = dbDateToLocal(row.dueDate)
@@ -100,8 +103,11 @@ function summary(row: BillingPayment, sub: BillingSubscription, today: string): 
     dueDate: due,
     daysOverdue: daysOverdue(due, today),
     fineInterestText: fineInterestText(sub.fineBp, sub.interestMonthBp),
+    yearly: sub.cycle === 'YEARLY',
     hasPix: false,
     hasBoleto: false,
+    hasCard: false,
+    cardUrl: null,
     pixPayload: null,
     pixQrSvg: null,
     identificationField: null,
@@ -113,8 +119,9 @@ function summary(row: BillingPayment, sub: BillingSubscription, today: string): 
 /** O mês em destaque: usa o PIX e a linha digitável guardados e busca no Asaas o que faltar ou expirou. */
 async function detailed(row: BillingPayment, sub: BillingSubscription, today: string, creds: AsaasCreds | null, now: Date): Promise<PublicPayment> {
   const base = summary(row, sub, today)
-  const pix = wantsPix(sub.method)
-  const boleto = wantsBoleto(sub.method)
+  const pix = acceptsPix(sub.method)
+  const boleto = acceptsBoleto(sub.method)
+  const card = acceptsCard(sub.method) && row.invoiceUrl !== null
   let unavailable = false
   let pixPayload = row.pixPayload
   let pixExpiresAt = row.pixExpiresAt
@@ -164,18 +171,21 @@ async function detailed(row: BillingPayment, sub: BillingSubscription, today: st
       data: { pixPayload, pixExpiresAt, identificationField: field },
     })
   }
-  // Um método sem código só some quando o outro está pronto (conta sem chave PIX: só o boleto); senão a tela pede para tentar de novo.
+  // Um método sem código só some quando outro está pronto (conta sem chave PIX: só o boleto ou o cartão); senão a tela pede para tentar de novo.
   const pixReady = pix && pixPayload !== null
   const boletoReady = boleto && (field !== null || row.bankSlipUrl !== null)
   return {
     ...base,
-    hasPix: pix && (pixReady || unavailable || !boletoReady),
-    hasBoleto: boleto && (boletoReady || unavailable || !pixReady),
+    hasPix: pix && (pixReady || unavailable || !(boletoReady || card)),
+    hasBoleto: boleto && (boletoReady || unavailable || !(pixReady || card)),
+    hasCard: card,
+    cardUrl: card ? row.invoiceUrl : null,
     pixPayload,
     pixQrSvg: pixPayload === null ? null : await QRCode.toString(pixPayload, { type: 'svg', margin: 1 }),
     identificationField: field,
     bankSlipUrl: boleto ? row.bankSlipUrl : null,
-    unavailable,
+    // Só cartão e a fatura ainda não chegou: a tela pede para tentar de novo.
+    unavailable: unavailable || (acceptsCard(sub.method) && !card && !pix && !boleto),
   }
 }
 
@@ -212,7 +222,7 @@ async function load(token: string, now: Date): Promise<Loaded | null> {
       where: { subscriptionId: sub.id, status: { in: [...PAID_STATUSES] }, paidAt: { gte: addMinutes(now, -PAID_LOOKBACK_DAYS * 24 * 60) } },
       orderBy: [{ paidAt: 'desc' }, { id: 'asc' }],
     }),
-    prisma.billingSettings.findUnique({ where: { id: 1 }, select: { payableWindowDays: true, reminderSteps: true } }),
+    prisma.billingSettings.findUnique({ where: { id: 1 }, select: { payableWindowDays: true } }),
   ])
   return {
     businessName: customer.business.name,
@@ -220,7 +230,7 @@ async function load(token: string, now: Date): Promise<Loaded | null> {
     sub,
     open,
     recentPaid: paid,
-    windowDays: payableHorizonDays(settings?.payableWindowDays ?? DEFAULT_WINDOW_DAYS, reminderSteps(settings?.reminderSteps)),
+    windowDays: settings?.payableWindowDays ?? DEFAULT_WINDOW_DAYS,
   }
 }
 

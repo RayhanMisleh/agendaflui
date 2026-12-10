@@ -163,7 +163,7 @@ export function createAsaasGateway(o: { fetch?: typeof fetch; sleep?: (ms: numbe
         billingType: i.billingType,
         value: centsToReais(i.valueCents),
         nextDueDate: i.nextDueDate,
-        cycle: 'MONTHLY',
+        cycle: i.cycle,
         description: i.description,
         externalReference: i.externalReference,
         ...(i.fineBp > 0 ? { fine: { value: percent(i.fineBp) } } : {}),
