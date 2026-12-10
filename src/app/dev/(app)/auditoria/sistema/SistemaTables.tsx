@@ -69,7 +69,7 @@ export function FalhasTable({ falhas, vazio }: { falhas: Falha[]; vazio: React.R
 /** Tabela compacta: uma linha por item, também no celular (a tabela rola dentro do cartão, nunca a página). */
 function Compacta({ label, colunas, linhas }: { label: string; colunas: Array<{ chave: string; titulo: string; fim?: boolean; unica?: boolean }>; linhas: Array<{ chave: string; celulas: React.ReactNode[] }> }) {
   return (
-    <div className="af-compact__scroll">
+    <div className="af-matrix__scroll">
       <table className="af-compact">
         <caption className="af-sr">{label}</caption>
         <thead>

@@ -20,6 +20,7 @@ const TELAS = ['src/app/app/painel', 'src/app/dev']
 const TABELAS_PERMITIDAS: Record<string, string> = {
   'src/app/app/painel/configuracoes/Formularios.tsx': 'matriz de avisos por tipo, com rolagem em contêiner',
   'src/app/dev/(app)/contas/[id]/FormsConta.tsx': 'matriz de avisos por tipo, com rolagem em contêiner',
+  'src/app/dev/(app)/auditoria/sistema/SistemaTables.tsx': 'tabelas compactas do banco e do agendador (uma linha por item no celular), com rolagem em contêiner',
 }
 
 describe('tabelas das telas', () => {
