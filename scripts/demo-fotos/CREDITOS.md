@@ -6,6 +6,8 @@ Licença: **Pexels License** (https://www.pexels.com/license/): uso comercial li
 A coluna "Autor" é só registro. O tratamento (corte, WebP, e nos banners a composição com texto) foi feito por nós.
 Os banners 1 a 3 são fotos com o fundo estendido e texto próprio sobre elas; as demais são só cortadas e reduzidas.
 
+pet-2 e pet-4 foram recortados de novo, centrados no rosto do pet. `produto-manta.webp` mostra um cão sobre almofadas listradas e é usada para a "Manta macia listrada". `premio-petisco.webp` e `produto-petisco-natural.webp` vêm da mesma foto.
+
 | Arquivo | Fonte | Endereço | Autor | Licença |
 |---|---|---|---|---|
 | banner-1.webp | Pexels | https://www.pexels.com/photo/5206554/ | Blue Orchid Creations Photography (https://www.pexels.com/@blue-orchid-creations-photography-3485708/) | Pexels License |
