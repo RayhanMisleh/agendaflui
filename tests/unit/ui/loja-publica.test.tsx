@@ -29,7 +29,7 @@ describe('LojaPublica', () => {
   test('anônimo vê serviços com "a partir de R$ 50,00" e o botão Agendar com volta', () => {
     ver({ kind: 'anonymous' })
     expect(screen.getByRole('heading', { level: 1, name: 'Focinho Feliz' })).toBeInTheDocument()
-    expect(screen.getByText(/a partir de R\$\s50,00/)).toBeInTheDocument()
+    expect(screen.getByText('a partir de').parentElement?.textContent).toMatch(/a partir de R\$\s50,00/)
     expect(screen.getByText(/R\$\s120,00/)).toBeInTheDocument()
     expect(screen.getByText('1 h a 1 h 30')).toBeInTheDocument()
     expect(screen.getByText('Clube')).toBeInTheDocument()
