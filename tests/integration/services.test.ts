@@ -1,3 +1,4 @@
+import sharp from 'sharp'
 import { prisma } from '@/server/db/client'
 import {
   archiveService,
@@ -5,7 +6,9 @@ import {
   getService,
   listServices,
   reorderServices,
+  removeServiceImage,
   restoreService,
+  setServiceImage,
   updateService,
 } from '@/server/domain/catalog/services'
 import { resetDb } from '../setup/db'
@@ -42,7 +45,8 @@ describe('createService e getService', () => {
       clubOnly: false,
       active: true,
       displayOrder: 1,
-      archived: false,
+      pricingMode: 'SINGLE',
+      imageUrl: null,
       pricingMode: 'SINGLE',
       prices: [],
     })
@@ -296,5 +300,36 @@ describe('reorderServices', () => {
       [s2.id, 3],
     ])
     expect(await auditorias(b.id, 'service.reordered')).toHaveLength(1)
+  })
+})
+
+describe('foto do serviço', () => {
+  const png = async (cor: string) => ({ bytes: new Uint8Array(await sharp({ create: { width: 640, height: 480, channels: 3, background: cor } }).png().toBuffer()) })
+
+  test('envia, troca, remove, audita e limpa o arquivo antigo', async () => {
+    const b = await makeBusiness()
+    const ctx = await makeCtx(b)
+    const s = await makeService(b.id)
+    expect((await getService(ctx, s.id)).imageUrl).toBeNull()
+    expect((await setServiceImage(ctx, s.id, await png('#aa0000'))).imageUrl).toMatch(/^\/arquivos\//)
+    const primeira = await prisma.service.findUniqueOrThrow({ where: { id: s.id } })
+    await setServiceImage(ctx, s.id, await png('#00aa00'))
+    expect(await prisma.upload.findUnique({ where: { id: primeira.imageUploadId as string } })).toBeNull()
+    expect((await removeServiceImage(ctx, s.id)).imageUrl).toBeNull()
+    expect(await prisma.upload.count({ where: { businessId: b.id } })).toBe(0)
+    expect((await auditorias(b.id, 'service.image_changed')).map((a) => (a.metadata as { change: string }).change)).toEqual(['added', 'replaced', 'removed'])
+  })
+
+  test('cliente do app recebe o endereço absoluto; arquivo ruim, arquivado e cliente são recusados', async () => {
+    const b = await makeBusiness()
+    const ctx = await makeCtx(b)
+    const s = await makeService(b.id)
+    await setServiceImage(ctx, s.id, await png('#123456'))
+    const [visto] = await listServices(await ctxCliente(b))
+    expect(visto?.imageUrl?.startsWith('http')).toBe(true)
+    expect((await domainError(setServiceImage(ctx, s.id, { bytes: new Uint8Array([1, 2, 3]) }))).code).toBe('validation')
+    expect((await domainError(setServiceImage(await ctxCliente(b), s.id, null))).code).toBe('forbidden')
+    await archiveService(ctx, s.id)
+    expect((await domainError(setServiceImage(ctx, s.id, await png('#654321')))).code).toBe('conflict')
   })
 })

@@ -2,7 +2,7 @@ import type { TenantContext } from '@/server/auth/actor'
 import type { Prisma, Product, ProductImage, Upload } from '@/server/db/generated/client'
 import { audit } from '@/server/domain/audit'
 import { authorize, DomainError, orNotFound, parse, z } from '@/server/domain/errors'
-import { definedOnly } from '@/server/domain/input'
+import { definedOnly, fileAuthor } from '@/server/domain/input'
 import { requireModule } from '@/server/domain/modules'
 import { TX_OPTIONS } from '@/server/domain/scheduling/placement'
 import { deleteUploadRecord, ImageError, publicUploadUrl, removeUploadFile, saveImage, uploadUrl } from '@/server/storage/images'
@@ -347,13 +347,6 @@ export async function archiveProduct(ctx: TenantContext, id: string): Promise<vo
     const { count } = await tx.product.updateMany({ where: { id, archivedAt: null }, data: { archivedAt: ctx.clock() } })
     if (count === 1) await audit(ctx, { action: 'product.archived', targetType: 'Product', targetId: id }, tx)
   })
-}
-
-function fileAuthor(ctx: TenantContext): { type: 'USER' | 'PLATFORM_ADMIN'; id: string | null } {
-  const actor = ctx.actor
-  if (actor.kind === 'member') return { type: 'USER', id: actor.userId }
-  if (actor.kind === 'impersonator' || actor.kind === 'platform_admin') return { type: 'PLATFORM_ADMIN', id: actor.adminId }
-  throw new DomainError('forbidden', 'Você não tem permissão para fazer isso.')
 }
 
 const tooManyImages = (): DomainError =>

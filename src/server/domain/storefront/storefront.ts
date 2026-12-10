@@ -17,6 +17,7 @@ export type StorefrontService = {
   name: string
   description: string | null
   icon: ServiceIconName
+  imageUrl: string | null
   from: { cents: number; varies: boolean } | null
   durationLabel: string
   clubOnly: boolean
@@ -83,6 +84,7 @@ export async function getStorefront(ctx: TenantContext): Promise<Storefront> {
       name: s.name,
       description: s.description,
       icon: isIcon(s.icon) ? s.icon : 'sparkles',
+      imageUrl: s.imageUrl,
       from,
       durationLabel: durationLabelOf(s, niche.servesCats),
       clubOnly: s.clubOnly,

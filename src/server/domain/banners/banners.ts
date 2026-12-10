@@ -3,7 +3,7 @@ import type { Banner, Prisma, Upload } from '@/server/db/generated/client'
 import type { TenantTx } from '@/server/db/tenant'
 import { audit } from '@/server/domain/audit'
 import { authorize, DomainError, orNotFound, parse, z } from '@/server/domain/errors'
-import { definedOnly } from '@/server/domain/input'
+import { definedOnly, fileAuthor } from '@/server/domain/input'
 import { requireModule } from '@/server/domain/modules'
 import { TX_OPTIONS } from '@/server/domain/scheduling/placement'
 import { compareLocalDates, dbDateToLocal, isLocalDate, localToDbDate, todayIn } from '@/server/time'
@@ -232,13 +232,6 @@ export async function moveBanner(ctx: TenantContext, id: string, direction: 'up'
     }
     await audit(ctx, { action: 'banner.moved', targetType: 'Banner', targetId: id, metadata: { direction } }, tx)
   }, TX_OPTIONS)
-}
-
-function fileAuthor(ctx: TenantContext): { type: 'USER' | 'PLATFORM_ADMIN'; id: string | null } {
-  const actor = ctx.actor
-  if (actor.kind === 'member') return { type: 'USER', id: actor.userId }
-  if (actor.kind === 'impersonator' || actor.kind === 'platform_admin') return { type: 'PLATFORM_ADMIN', id: actor.adminId }
-  throw new DomainError('forbidden', 'Você não tem permissão para fazer isso.')
 }
 
 /**

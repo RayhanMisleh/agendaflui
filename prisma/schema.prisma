@@ -610,6 +610,7 @@ model Upload {
   customerAvatars     Customer[]         @relation("CustomerAvatar")
   professionalAvatars Professional[]     @relation("ProfessionalAvatar")
   prizeImages         Prize[]            @relation("PrizeImage")
+  serviceImages       Service[]          @relation("ServiceImage")
   bannerImages        Banner[]           @relation("BannerImage")
   productImages       ProductImage[]
   petPhotos           Pet[]              @relation("PetPhoto")
@@ -713,23 +714,25 @@ model Professional {
 }
 
 model Service {
-  id           String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  businessId   String      @map("business_id") @db.Uuid
-  name         String
-  description  String?
-  icon         String      @default("sparkles")
-  priceCents   Int         @map("price_cents")
-  durationMin  Int         @map("duration_min")
-  rewardPoints Int         @default(0) @map("reward_points")
-  clubOnly     Boolean     @default(false) @map("club_only")
-  active       Boolean     @default(true)
-  displayOrder Int         @default(0) @map("display_order")
-  pricingMode  PricingMode @default(SINGLE) @map("pricing_mode")
-  archivedAt   DateTime?   @map("archived_at") @db.Timestamptz(3)
-  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id            String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  businessId    String      @map("business_id") @db.Uuid
+  name          String
+  description   String?
+  icon          String      @default("sparkles")
+  priceCents    Int         @map("price_cents")
+  durationMin   Int         @map("duration_min")
+  rewardPoints  Int         @default(0) @map("reward_points")
+  clubOnly      Boolean     @default(false) @map("club_only")
+  active        Boolean     @default(true)
+  displayOrder  Int         @default(0) @map("display_order")
+  pricingMode   PricingMode @default(SINGLE) @map("pricing_mode")
+  imageUploadId String?     @map("image_upload_id") @db.Uuid
+  archivedAt    DateTime?   @map("archived_at") @db.Timestamptz(3)
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  image    Upload?  @relation("ServiceImage", fields: [imageUploadId], references: [id], onDelete: SetNull)
 
   professionals ProfessionalService[]
   items         AppointmentItem[]
