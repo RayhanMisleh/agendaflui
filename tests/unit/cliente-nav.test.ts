@@ -20,12 +20,16 @@ describe('clienteNav', () => {
     expect(ativos('/a-loja/loja/pedidos/abc')).toEqual(['Loja'])
   })
 
-  test.each(['/a-loja/mais', '/a-loja/horarios', '/a-loja/horarios/abc', '/a-loja/pets/x', '/a-loja/premios', '/a-loja/premios/extrato', '/a-loja/agendar', '/a-loja/boas-vindas', '/a-loja/mais/excluir'])(
+  test.each(['/a-loja/mais', '/a-loja/horarios', '/a-loja/horarios/abc', '/a-loja/pets/x', '/a-loja/premios', '/a-loja/premios/extrato', '/a-loja/agendar', '/a-loja/mais/excluir'])(
     'Mais fica ativo em %s',
     (p) => {
       expect(ativos(p)).toEqual(['Mais'])
     },
   )
+
+  test('no quiz de boas-vindas nenhum item fica ativo', () => {
+    expect(ativos('/a-loja/boas-vindas')).toEqual([])
+  })
 
   test('com a Loja desligada, a rota da loja conta como Mais (ela mostra o aviso de módulo desligado)', () => {
     expect(ativos('/a-loja/loja', false)).toEqual(['Mais'])

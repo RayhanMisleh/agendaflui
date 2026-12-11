@@ -7,9 +7,9 @@ import { EmptyIllustration, LinkButton, OrderStatusBadge, Pagination } from '@/u
 import { formatMoney } from '@/ui/format'
 import { um } from '@/app/_lib/params'
 import { ClientePagina } from '@/ui/shells'
-import { modulosDaLoja } from '../../../_lib/modulos'
-import { ModuloDesligado } from '../../../_lib/ModuloDesligado'
-import { metadataDaLoja } from '../../../_lib/loja'
+import { modulosDaLoja } from '../../../../_lib/modulos'
+import { ModuloDesligado } from '../../../../_lib/ModuloDesligado'
+import { metadataDaLoja } from '../../../../_lib/loja'
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }
 

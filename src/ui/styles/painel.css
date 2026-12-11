@@ -421,8 +421,8 @@
   }
   .af-visit {
     display: grid;
-    grid-template-columns: 5.5rem minmax(0, 1fr);
-    gap: 0.25rem 0.75rem;
+    grid-template-columns: 5.75rem minmax(0, 1fr);
+    gap: 0.25rem 1.25rem;
     padding: 0.75rem 0;
     border-top: 1px solid var(--line);
   }
@@ -432,6 +432,7 @@
   }
   .af-visit__when {
     display: grid;
+    align-content: start;
     gap: 0.125rem;
     font-variant-numeric: tabular-nums;
     font-weight: 700;
@@ -443,6 +444,7 @@
   }
   .af-visit__main {
     display: grid;
+    justify-items: start;
     gap: 0.25rem;
     min-width: 0;
   }

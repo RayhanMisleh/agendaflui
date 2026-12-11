@@ -44,7 +44,7 @@
     max-width: 44rem;
   }
 
-  /* ---- Campos: grade de 2 colunas a partir de 48 rem; a dica vem depois do campo, para as linhas alinharem ---- */
+  /* ---- Campos: grade de 2 colunas a partir de 48 rem ---- */
   .af-shell--dev .af-wizard__grid {
     grid-template-columns: minmax(0, 1fr);
     align-items: start;
@@ -53,12 +53,6 @@
     .af-shell--dev .af-wizard__grid {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-  }
-  .af-shell--dev .af-field__hint {
-    order: 1;
-  }
-  .af-shell--dev .af-field__error {
-    order: 2;
   }
   .af-shell--dev .af-acctform {
     gap: 1rem;

@@ -2,6 +2,7 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import { CircleAlert } from 'lucide-react'
 import { Button } from '@/ui/components'
+import { rolarAte } from '../LevarAoAgendar'
 
 /**
  * Um bloco da cascata: título e conteúdo. Ao surgir (depois da primeira tela) a página rola até ele, suave só com
@@ -25,10 +26,7 @@ export function Bloco({
 }) {
   const ref = useRef<HTMLElement>(null)
   useEffect(() => {
-    const el = ref.current
-    if (!rolar || !el || typeof el.scrollIntoView !== 'function') return
-    const movimento = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: no-preference)').matches
-    el.scrollIntoView({ behavior: movimento ? 'smooth' : 'auto', block: perto ? 'nearest' : 'start' })
+    if (rolar) rolarAte(ref.current, perto ? 'nearest' : 'start')
   }, [rolar, perto])
   return (
     <section ref={ref} className="af-cl-casc__bloco" aria-labelledby={`casc-${id}`}>

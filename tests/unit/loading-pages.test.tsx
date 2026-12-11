@@ -8,11 +8,13 @@ const RAIZ = process.cwd()
 const PAINEL = ['', 'agenda', 'clientes', 'clientes/[id]', 'equipe', 'equipe/[id]', 'servicos', 'relatorios', 'fidelidade', 'banners', 'loja', 'configuracoes'].map(
   (r) => `src/app/app/painel/${r}`,
 )
-const DEV = ['', 'contas', 'contas/[id]', 'auditoria', 'auditoria/sistema', 'configuracoes', 'admins'].map((r) => `src/app/dev/(app)/${r}`)
+const DEV = ['', 'contas', 'contas/nova', 'contas/[id]', 'perfil', 'auditoria', 'auditoria/sistema', 'configuracoes', 'admins'].map((r) => `src/app/dev/(app)/${r}`)
+/** A tela que tem outras dentro mora em `(indice)`, com o esqueleto dela. */
+const esqueletoDe = (rota: string): string => [join(RAIZ, rota, '(indice)/loading.tsx'), join(RAIZ, rota, 'loading.tsx')].find(existsSync) ?? join(RAIZ, rota, 'loading.tsx')
 const ROTAS_COM_DADOS = [...PAINEL, ...DEV].map((r) => r.replace(/\/$/, ''))
 
 test.each(ROTAS_COM_DADOS)('%s tem loading.tsx com ShellSkeleton', async (rota) => {
-  const arquivo = join(RAIZ, rota, 'loading.tsx')
+  const arquivo = esqueletoDe(rota)
   expect(existsSync(arquivo), `falta ${arquivo}`).toBe(true)
   expect(readFileSync(arquivo, 'utf8')).toContain('ShellSkeleton')
   const { default: Loading } = (await import(/* @vite-ignore */ arquivo)) as { default: () => React.JSX.Element }
@@ -42,7 +44,7 @@ const CLIENTE = [
 ].map((r) => `src/app/app/[slug]/(area)/${r}`.replace(/\/$/, ''))
 
 test.each(CLIENTE)('%s tem loading.tsx com ClienteSkeleton', async (rota) => {
-  const arquivo = join(RAIZ, rota, 'loading.tsx')
+  const arquivo = esqueletoDe(rota)
   expect(existsSync(arquivo), `falta ${arquivo}`).toBe(true)
   expect(readFileSync(arquivo, 'utf8')).toContain('ClienteSkeleton')
   const { default: Loading } = (await import(/* @vite-ignore */ arquivo)) as { default: () => React.JSX.Element }
@@ -50,7 +52,7 @@ test.each(CLIENTE)('%s tem loading.tsx com ClienteSkeleton', async (rota) => {
   expect(screen.getByRole('status')).toHaveTextContent('Carregando')
 })
 
-test.each(['dashboard', 'list', 'detail', 'planner'] as const)('ShellSkeleton %s anuncia carregamento', (variant) => {
+test.each(['dashboard', 'list', 'detail', 'form', 'planner'] as const)('ShellSkeleton %s anuncia carregamento', (variant) => {
   render(<ShellSkeleton variant={variant} />)
   const estado = screen.getByRole('status')
   expect(estado).toHaveTextContent('Carregando')

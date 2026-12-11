@@ -1,5 +1,5 @@
 import { ShellSkeleton } from '@/ui/components'
 
 export default function Loading() {
-  return <ShellSkeleton variant="detail" width="column" />
+  return <ShellSkeleton variant="form" width="column" />
 }

@@ -66,7 +66,7 @@ describe('envio de imagem da marca por rota própria (POST)', () => {
     const conta = await makeBusiness()
     await POST(...pedido(conta.id, 'symbol', { file: await png() }))
     const r = await POST(...pedido(conta.id, 'symbol', { intent: 'remove' }))
-    expect(r.headers.get('location')).toBe(volta(conta.id, 'ok'))
+    expect(r.headers.get('location')).toBe(volta(conta.id, 'removed'))
     expect((await prisma.businessBranding.findUniqueOrThrow({ where: { businessId: conta.id } })).symbolUploadId).toBeNull()
   })
 

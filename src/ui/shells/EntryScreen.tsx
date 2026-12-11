@@ -43,7 +43,8 @@ export function EntryFrame(p: FrameProps) {
       <section className="af-entry__hero">
         <Bubbles on="brand" count={4} />
         <header className="af-entry__brand">
-          {p.brand.symbolUrl ? (
+          {p.brand.symbolUrl && !p.brand.logoUrl ? (
+            // A logo já traz o desenho da marca: o símbolo só acompanha o nome em texto.
             // eslint-disable-next-line @next/next/no-img-element -- o símbolo vem do armazenamento da conta
             <img src={p.brand.symbolUrl} alt="" className="af-entry__symbol" />
           ) : null}

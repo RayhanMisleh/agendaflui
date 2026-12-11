@@ -72,7 +72,7 @@ describe('rota de foto do pet do cliente', () => {
     const c = await montar()
     await POST(...pedido(c.slug, c.pet.id, { foto: new File([PNG], 'f.png', { type: 'image/png' }) }, { accept: 'application/json' }))
     const r = await POST(...pedido(c.slug, c.pet.id, { intent: 'remove' }, { accept: 'application/json' }))
-    expect(await r.json()).toEqual({ ok: true, code: 'ok' })
+    expect(await r.json()).toEqual({ ok: true, code: 'removed' })
     expect((await prisma.pet.findUniqueOrThrow({ where: { id: c.pet.id } })).photoUploadId).toBeNull()
   })
 
@@ -110,6 +110,6 @@ describe('rota de foto do pet do cliente', () => {
   test('destino de fora da loja é ignorado', async () => {
     const c = await montar()
     const r = await POST(...pedido(c.slug, c.pet.id, { intent: 'remove', destino: 'https://evil.example/x' }))
-    expect(r.headers.get('location')).toBe(`/${c.slug}/pets/${c.pet.id}?foto=ok`)
+    expect(r.headers.get('location')).toBe(`/${c.slug}/pets/${c.pet.id}?foto=removed`)
   })
 })

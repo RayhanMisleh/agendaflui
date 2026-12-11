@@ -7,7 +7,7 @@ import { THEME_WARNING_TEXT } from '@/shared/theme/derive'
 import type { CoverMaterial } from '@/shared/theme/derive'
 import { PainelForm } from '../../_lib/PainelForm'
 import type { EstadoPainel } from '../../_lib/PainelForm'
-import { ONDE_A_LOGO_APARECE, SEM_LOGO } from '../../_lib/logo-mensagens'
+import { dicaDaLogo } from '../../_lib/logo-mensagens'
 import { salvarMarca } from '../actions'
 
 /** Passo 2: logo e as duas cores, com a prévia do painel mudando enquanto a pessoa escolhe. */
@@ -18,6 +18,7 @@ export function PassoMarca({
   accent,
   material,
   logoUrl,
+  symbolUrl,
   logoAviso,
 }: {
   version: number
@@ -26,12 +27,13 @@ export function PassoMarca({
   accent: string
   material: CoverMaterial
   logoUrl: string | null
+  symbolUrl: string | null
   logoAviso: ImageUploadNotice | null
 }) {
   const inicial: EstadoPainel = { ok: false, message: null, fields: {}, values: { primary, accent } }
   return (
     <div className="af-onb__brand">
-      <ImageUpload variant="logo" action="/painel/comecar/logo" label="Logo da loja" src={logoUrl} notice={logoAviso} hint={logoUrl ? ONDE_A_LOGO_APARECE : SEM_LOGO} />
+      <ImageUpload variant="logo" action="/painel/comecar/logo" label="Logo da loja" src={logoUrl} notice={logoAviso} hint={dicaDaLogo({ logoUrl, symbolUrl })} />
       <PainelForm action={salvarMarca} initial={inicial} submit="Salvar e continuar" labels={{ primary: 'Cor principal', accent: 'Cor de destaque' }}>
         {(state) => (
           <Cores version={version} storeName={storeName} material={material} logoUrl={logoUrl} primary={state.values.primary ?? primary} accent={state.values.accent ?? accent} erros={state.fields} />

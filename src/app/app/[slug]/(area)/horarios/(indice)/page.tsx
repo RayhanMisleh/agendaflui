@@ -6,10 +6,10 @@ import { todayIn } from '@/server/time'
 import { formatMonthYear } from '@/shared/local-date-pt'
 import { NavTabs } from '@/ui/components'
 import { ClientePagina } from '@/ui/shells'
-import { metadataDaLoja } from '../../_lib/loja'
-import { HorarioLinha } from './_lib/HorarioLinha'
-import { HorariosVazios } from './_lib/HorariosVazios'
-import { listarHorarios } from './_lib/listar'
+import { metadataDaLoja } from '../../../_lib/loja'
+import { HorarioLinha } from '../_lib/HorarioLinha'
+import { HorariosVazios } from '../_lib/HorariosVazios'
+import { listarHorarios } from '../_lib/listar'
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }
 

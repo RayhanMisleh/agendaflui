@@ -9,7 +9,7 @@ import type { BusinessStatus } from '@/server/domain/platform/businesses'
 import { Card, EmptyState, LinkButton, NavTabs, Pagination, SearchBar } from '@/ui/components'
 import { ShellPage } from '@/ui/shells'
 import { um } from '@/app/_lib/params'
-import { ContasTable } from './ContasTable'
+import { ContasTable } from '../ContasTable'
 
 export const metadata: Metadata = { title: 'Contas | Agenda Flui' }
 

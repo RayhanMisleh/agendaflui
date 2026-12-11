@@ -462,6 +462,16 @@
     border-radius: var(--radius-chip);
     background-color: var(--surface);
   }
+  .af-entry__hero .af-brand__logo {
+    max-height: 4.5rem;
+  }
+  @media (min-width: 60rem) {
+    .af-entry:not(.af-entry--phone) .af-brand__logo {
+      max-height: 6rem;
+      padding: 0.75rem 1.25rem;
+      border-radius: var(--radius-card);
+    }
+  }
 
   /* ---- Movimento: só em resposta a ação ---- */
   @media (prefers-reduced-motion: no-preference) {

@@ -7,12 +7,12 @@ import { listPublicProducts } from '@/server/domain/store/products'
 import { EmptyIllustration, LinkButton, Pagination } from '@/ui/components'
 import { um } from '@/app/_lib/params'
 import { ClientePagina } from '@/ui/shells'
-import { modulosDaLoja } from '../../_lib/modulos'
-import { ModuloDesligado } from '../../_lib/ModuloDesligado'
-import { metadataDaLoja } from '../../_lib/loja'
-import { BotaoDoCarrinho } from './_lib/BotaoDoCarrinho'
-import { GradeDeProdutos } from './_lib/GradeDeProdutos'
-import { readCart, totalDeUnidades } from './_lib/carrinho'
+import { modulosDaLoja } from '../../../_lib/modulos'
+import { ModuloDesligado } from '../../../_lib/ModuloDesligado'
+import { metadataDaLoja } from '../../../_lib/loja'
+import { BotaoDoCarrinho } from '../_lib/BotaoDoCarrinho'
+import { GradeDeProdutos } from '../_lib/GradeDeProdutos'
+import { readCart, totalDeUnidades } from '../_lib/carrinho'
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }
 

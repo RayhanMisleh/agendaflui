@@ -43,37 +43,64 @@ export function LojaPublica(p: {
         )}
       </section>
       <div className="af-cl-public__body">
-        <div className="af-cl-public__logo">
-          {logo ? (
-            // eslint-disable-next-line @next/next/no-img-element -- a logo vem do armazenamento da conta
-            <img src={logo} alt="" />
-          ) : (
-            <Avatar name={brand.name} size="lg" />
-          )}
-        </div>
-        <h1 id="loja-nome" className="af-cl-public__name">
-          {brand.name}
-        </h1>
-        <ul className="af-cl-contact">
-          {s.address ? (
-            <li>
-              <MapPin size={18} aria-hidden="true" />
-              <span>{s.address}</span>
-            </li>
-          ) : null}
-          {s.phone ? (
-            <li>
-              <Phone size={18} aria-hidden="true" />
-              <a href={s.phone.href}>{s.phone.label}</a>
-              {s.phone.whatsappHref ? (
-                <a href={s.phone.whatsappHref} target="_blank" rel="noopener noreferrer" className="af-cl-contact__wa">
-                  <MessageCircle size={16} aria-hidden="true" />
-                  WhatsApp
-                </a>
+        <div className="af-cl-public__head">
+          <div className="af-cl-public__logo">
+            {logo ? (
+              // eslint-disable-next-line @next/next/no-img-element -- a logo vem do armazenamento da conta
+              <img src={logo} alt="" />
+            ) : (
+              <Avatar name={brand.name} size="lg" />
+            )}
+          </div>
+          <div className="af-cl-public__id">
+            <h1 id="loja-nome" className="af-cl-public__name">
+              {brand.name}
+            </h1>
+            <ul className="af-cl-contact">
+              {s.address ? (
+                <li>
+                  <MapPin size={18} aria-hidden="true" />
+                  <span>{s.address}</span>
+                </li>
               ) : null}
-            </li>
-          ) : null}
-        </ul>
+              {s.phone ? (
+                <li>
+                  <Phone size={18} aria-hidden="true" />
+                  <a href={s.phone.href}>{s.phone.label}</a>
+                  {s.phone.whatsappHref ? (
+                    <a href={s.phone.whatsappHref} target="_blank" rel="noopener noreferrer" className="af-cl-contact__wa">
+                      <MessageCircle size={16} aria-hidden="true" />
+                      WhatsApp
+                    </a>
+                  ) : null}
+                </li>
+              ) : null}
+            </ul>
+          </div>
+          <div className="af-cl-public__actions">
+            {visit.kind === 'anonymous' ? (
+              <>
+                <LinkButton href={`/${p.slug}/entrar?volta=${encodeURIComponent(agendar)}`} variant="primary" size="lg">
+                  Agendar
+                </LinkButton>
+                <LinkButton href={`/${p.slug}/entrar${p.volta ? `?volta=${encodeURIComponent(p.volta)}` : ''}`} variant="secondary" size="lg">
+                  Entrar
+                </LinkButton>
+              </>
+            ) : (
+              <>
+                {visit.isStaff ? (
+                  <LinkButton href="/painel" variant="secondary" size="lg">
+                    Abrir painel
+                  </LinkButton>
+                ) : null}
+                <LinkButton href="/conta" variant="ghost" size="lg">
+                  Minha conta
+                </LinkButton>
+              </>
+            )}
+          </div>
+        </div>
 
         {visit.kind === 'visitor' && !blocked ? (
           <UsarMinhaConta slug={p.slug} volta={voltaOuAgendar} person={visit.person} label="Usar minha conta e agendar" />
@@ -122,29 +149,6 @@ export function LojaPublica(p: {
 
         <p className="af-cl-muted af-cl-public__rule">Prazo para mudar um horário: {s.rules.changeWindowLabel}.</p>
         <FeitoCom />
-      </div>
-      <div className="af-cl-public__actions">
-        {visit.kind === 'anonymous' ? (
-          <>
-            <LinkButton href={`/${p.slug}/entrar?volta=${encodeURIComponent(agendar)}`} variant="primary" size="lg">
-              Agendar
-            </LinkButton>
-            <LinkButton href={`/${p.slug}/entrar${p.volta ? `?volta=${encodeURIComponent(p.volta)}` : ''}`} variant="secondary" size="lg">
-              Entrar
-            </LinkButton>
-          </>
-        ) : (
-          <>
-            {visit.isStaff ? (
-              <LinkButton href="/painel" variant="secondary" size="lg">
-                Abrir painel
-              </LinkButton>
-            ) : null}
-            <LinkButton href="/conta" variant="ghost" size="lg">
-              Minha conta
-            </LinkButton>
-          </>
-        )}
       </div>
     </main>
   )

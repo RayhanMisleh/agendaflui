@@ -10,6 +10,11 @@ function pastas(dir: string): string[] {
 
 const COM_PAGINA = pastas(PAINEL).filter((d) => existsSync(join(d, 'page.tsx')))
 
+test('o loading.tsx de uma tela nunca cobre as telas de dentro: quem tem filhas mora em (indice)', () => {
+  const comEsqueleto = pastas(PAINEL).filter((d) => existsSync(join(d, 'loading.tsx')))
+  expect(comEsqueleto.filter((d) => COM_PAGINA.some((x) => x !== d && x.startsWith(`${d}/`)))).toEqual([])
+})
+
 test('a varredura acha as telas do painel', () => {
   expect(COM_PAGINA.length).toBeGreaterThan(20)
 })

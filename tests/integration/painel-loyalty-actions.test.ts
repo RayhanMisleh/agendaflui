@@ -25,7 +25,7 @@ import {
   salvarPremio,
   salvarRanking,
 } from '@/app/app/painel/fidelidade/actions'
-import FidelidadePage from '@/app/app/painel/fidelidade/page'
+import FidelidadePage from '@/app/app/painel/fidelidade/(indice)/page'
 import NovoPremioPage from '@/app/app/painel/fidelidade/premios/novo/page'
 import PremioPage from '@/app/app/painel/fidelidade/premios/[id]/page'
 

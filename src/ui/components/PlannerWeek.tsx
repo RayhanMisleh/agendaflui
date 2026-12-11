@@ -15,12 +15,12 @@ export function PlannerWeek({ days, hrefFor, label }: { days: PageWeekDay[]; hre
         return (
           <li key={d.date} className={cx('af-week__day', d.isToday && 'af-week__day--today', d.closed && 'af-week__day--closed')}>
             <Link href={hrefFor(d.date)} className="af-week__link" aria-label={`Abrir ${dia}, ${formatLocalDate(d.date)}: ${contagem}`}>
-              <span className="af-week__weekday">{dia}</span>
+              <span className="af-week__weekday">{dia.replace('-feira', '')}</span>
               <span className="af-week__date">{shortDate(d.date)}</span>
             </Link>
             <p className="af-week__count">{d.closed ? 'Fechado' : contagem}</p>
             {d.occupancy !== null ? (
-              <Meter value={d.occupancy} label={`Ocupação de ${dia}`} display={`${Math.round(d.occupancy * 100)}%`} />
+              <Meter value={d.occupancy} label="Ocupação" display={`${Math.round(d.occupancy * 100)}%`} />
             ) : d.closed ? null : (
               <p className="af-week__muted">Sem expediente</p>
             )}

@@ -27,8 +27,8 @@ export type ServicoLinha = {
   pricingMode: PricingMode
   /** Linhas por porte (a equipe vê todas, inclusive a de gato escondida). */
   prices: LinhaPreco[]
-  /** "Por porte · a partir de R$ 50,00" e "4 portes": só em preço por porte. */
-  fromLabel: string | null
+  /** Só em preço por porte: o menor preço e "4 portes e gato". */
+  fromPriceCents: number | null
   linesLabel: string | null
   fromDurationMin: number | null
   rewardPoints: number
@@ -187,6 +187,17 @@ function ServicoCampos({ servico, ctx, state }: { servico: ServicoLinha | null; 
   )
 }
 
+/** Preço ou tempo que muda com o porte: "a partir de" em cima e o menor valor embaixo, para a coluna ficar estreita. */
+function APartirDe({ valor, detalhe = null }: { valor: string; detalhe?: string | null }) {
+  return (
+    <span className="af-service__text">
+      <span className="af-service__desc af-service__desc--line">a partir de</span>
+      <span className="af-tabular">{valor}</span>
+      {detalhe ? <span className="af-service__desc af-service__desc--line">{detalhe}</span> : null}
+    </span>
+  )
+}
+
 /** A lista de serviços: ordem por botões, folha para criar e editar, confirmação para arquivar. */
 export function ServicosPainel({ servicos, arquivados, ctx, fotoEnviada = null }: {
   servicos: ServicoLinha[]
@@ -232,13 +243,9 @@ export function ServicosPainel({ servicos, arquivados, ctx, fotoEnviada = null }
       key: 'preco',
       header: 'Preço',
       nowrap: true,
-      align: 'end',
       cell: (s) =>
-        s.fromLabel ? (
-          <span className="af-service__text">
-            <span className="af-tabular">{s.fromLabel}</span>
-            {s.linesLabel ? <span className="af-service__desc">{s.linesLabel}</span> : null}
-          </span>
+        s.fromPriceCents !== null ? (
+          <APartirDe valor={formatMoney(s.fromPriceCents)} detalhe={s.linesLabel} />
         ) : (
           <span className="af-tabular">{formatMoney(s.priceCents)}</span>
         ),
@@ -247,12 +254,21 @@ export function ServicosPainel({ servicos, arquivados, ctx, fotoEnviada = null }
       key: 'duracao',
       header: 'Duração',
       nowrap: true,
-      cell: (s) => <span className="af-tabular">{s.fromDurationMin !== null ? `A partir de ${formatDuration(s.fromDurationMin)}` : formatDuration(s.durationMin)}</span>,
+      cell: (s) => (s.fromDurationMin !== null ? <APartirDe valor={formatDuration(s.fromDurationMin)} /> : <span className="af-tabular">{formatDuration(s.durationMin)}</span>),
     },
     ...(ctx.loyalty
       ? ([
-          { key: 'pontos', header: ctx.pontos, nowrap: true, align: 'end', cell: (s) => <span className="af-tabular">{formatInt(s.rewardPoints)}</span> },
-          { key: 'clube', header: ctx.clube, nowrap: true, cell: (s) => (s.clubOnly ? 'Só para o clube' : 'Todos') },
+          {
+            key: 'pontos',
+            header: ctx.pontos,
+            nowrap: true,
+            cell: (s) => (
+              <span className="af-service__text">
+                <span className="af-tabular">{formatInt(s.rewardPoints)}</span>
+                {s.clubOnly ? <span className="af-service__desc af-service__desc--line">Só para o clube</span> : null}
+              </span>
+            ),
+          },
         ] satisfies DataColumn<ServicoLinha>[])
       : []),
     {

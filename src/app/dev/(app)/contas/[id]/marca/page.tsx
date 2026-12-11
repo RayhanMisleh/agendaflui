@@ -10,6 +10,7 @@ export const metadata: Metadata = { title: 'Marca da conta | Agenda Flui' }
 /** O que cada `?imagem=` quer dizer. Só códigos fixos: nenhum texto da URL vai para a tela. */
 const IMAGEM: Record<string, { ok: boolean; texto: string }> = {
   ok: { ok: true, texto: 'Imagem salva.' },
+  removed: { ok: true, texto: 'Imagem removida.' },
   too_large: { ok: false, texto: 'A imagem passa de 8 MB. Envie um arquivo menor.' },
   not_an_image: { ok: false, texto: 'O arquivo não é uma imagem. Envie uma imagem JPEG, PNG ou WebP.' },
   unsupported_format: { ok: false, texto: 'Esse formato de imagem não é aceito. Envie uma imagem JPEG, PNG ou WebP.' },

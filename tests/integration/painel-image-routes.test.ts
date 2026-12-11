@@ -58,7 +58,7 @@ describe.each(alvos)('envio de imagem do $nome', ({ rota, base, volta, id, colun
   test('remove com intent=remove', async () => {
     await rota.POST(...pedido(base, id(), { file: await png() }))
     const r = await rota.POST(...pedido(base, id(), { intent: 'remove' }))
-    expect(r.headers.get('location')).toBe(volta(id(), 'ok'))
+    expect(r.headers.get('location')).toBe(volta(id(), 'removed'))
     expect(await coluna()).toBeNull()
     expect(await prisma.upload.count({ where: { businessId } })).toBe(0)
   })
@@ -115,7 +115,7 @@ describe('envio da foto do serviço', () => {
     expect(primeira).not.toBeNull()
     await rotaServico.POST(...pedido('/servicos', servico.id, { file: await png(640, 480) }))
     expect(await prisma.upload.findUnique({ where: { id: primeira as string } })).toBeNull()
-    expect((await rotaServico.POST(...pedido('/servicos', servico.id, { intent: 'remove' }))).headers.get('location')).toBe(volta('ok'))
+    expect((await rotaServico.POST(...pedido('/servicos', servico.id, { intent: 'remove' }))).headers.get('location')).toBe(volta('removed'))
     expect(await coluna()).toBeNull()
     expect(await prisma.upload.count({ where: { businessId } })).toBe(0)
   })

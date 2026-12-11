@@ -3,7 +3,7 @@ import { SkeletonTransition } from '../shells/PageTransition'
 import type { ShellPageWidth } from '../shells/ShellPage'
 import { cx } from './cx'
 
-export type ShellSkeletonVariant = 'dashboard' | 'list' | 'detail' | 'planner'
+export type ShellSkeletonVariant = 'dashboard' | 'list' | 'detail' | 'form' | 'planner'
 
 function Bloco({ w, h, className }: { w?: string; h?: string; className?: string }) {
   const style = { '--w': w, '--h': h } as CSSProperties
@@ -58,6 +58,18 @@ function Corpo({ variant }: { variant: ShellSkeletonVariant }) {
         <div className="af-shellskel__pair">
           <Linhas n={6} />
           <Linhas n={4} />
+        </div>
+      )
+    case 'form':
+      return (
+        <div className="af-shellskel__card">
+          {['6rem', '9rem', '7rem', '8rem'].map((w) => (
+            <div key={w} className="af-shellskel__grow">
+              <Bloco w={w} />
+              <Bloco h="2.75rem" className="af-skel--field" />
+            </div>
+          ))}
+          <Bloco w="10rem" h="2.75rem" />
         </div>
       )
     case 'planner':

@@ -26,7 +26,7 @@ import {
   salvarConfiguracoes,
   salvarProduto,
 } from '@/app/app/painel/loja/actions'
-import LojaPage from '@/app/app/painel/loja/page'
+import LojaPage from '@/app/app/painel/loja/(indice)/page'
 import ProdutoPage from '@/app/app/painel/loja/produtos/[id]/page'
 import NovoProdutoPage from '@/app/app/painel/loja/produtos/novo/page'
 import * as rotaImagens from '@/app/app/painel/loja/produtos/[id]/imagens/route'

@@ -10,10 +10,10 @@ import { Card, EmptyState, LinkButton, StatNumber, StatTile } from '@/ui/compone
 import type { TrendInfo } from '@/ui/components'
 import { formatInt } from '@/ui/format'
 import { ShellPage } from '@/ui/shells'
-import { HorariosNota } from './_lib/HorariosNota'
-import { quando } from './_lib/format'
-import { QuietTable } from './QuietTable'
-import { TestesTable } from './TestesTable'
+import { HorariosNota } from '../_lib/HorariosNota'
+import { quando } from '../_lib/format'
+import { QuietTable } from '../QuietTable'
+import { TestesTable } from '../TestesTable'
 
 export const metadata: Metadata = { title: 'Visão geral | Agenda Flui' }
 
@@ -41,7 +41,7 @@ async function testesParaVer(admin: Awaited<ReturnType<typeof requirePlatformAdm
     return await trialsToWatch(admin, agora)
   } catch (err) {
     console.error(JSON.stringify({ level: 'error', event: 'trials_overview_failed', error: err instanceof Error ? err.name : 'unknown' }))
-    return []
+    return { rows: [], total: 0 }
   }
 }
 
@@ -162,14 +162,19 @@ export default async function VisaoGeralPage() {
           </section>
         )}
 
-        {testes.length === 0 ? null : (
+        {testes.total === 0 ? null : (
           <section aria-labelledby="vg-testes" className="af-overview__section">
             <h3 id="vg-testes" className="af-section__title">
               Testes grátis
             </h3>
             <p className="af-section__help">Os que acabam nos próximos 7 dias e os que acabaram sem cobrança: fale com o dono e gere o link.</p>
             <Card className="af-listpanel">
-              <TestesTable testes={testes} />
+              <TestesTable testes={testes.rows} />
+              {testes.total > testes.rows.length ? (
+                <p className="af-section__help">
+                  Mostrando {formatInt(testes.rows.length)} de {formatInt(testes.total)}. Ficaram de fora os que acabaram há mais tempo.
+                </p>
+              ) : null}
             </Card>
           </section>
         )}

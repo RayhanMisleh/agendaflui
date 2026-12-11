@@ -18,7 +18,7 @@ vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 
 import { avancarEntrega, cancelarPedido, simularPagamento } from '@/app/app/painel/loja/pedidos/actions'
 import PedidoPage from '@/app/app/painel/loja/pedidos/[id]/page'
-import LojaPage from '@/app/app/painel/loja/page'
+import LojaPage from '@/app/app/painel/loja/(indice)/page'
 import { notFound } from 'next/navigation'
 
 const ini = { ok: false, message: null, fields: {}, values: {} } as never

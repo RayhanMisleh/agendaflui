@@ -10,11 +10,11 @@ import { AppointmentStatusBadge, LinkButton } from '@/ui/components'
 import { formatMoney } from '@/ui/format'
 import { todayIn } from '@/server/time'
 import { ClientePagina } from '@/ui/shells'
-import { metadataDaLoja } from '../../../_lib/loja'
-import { agendaDoCliente } from '../_lib/agenda'
-import { GoogleAgenda } from '../_lib/GoogleAgenda'
-import { CancelarHorario } from '../_lib/CancelarHorario'
-import { dataDoHorario } from '../_lib/data'
+import { metadataDaLoja } from '../../../../_lib/loja'
+import { agendaDoCliente } from '../../_lib/agenda'
+import { GoogleAgenda } from '../../_lib/GoogleAgenda'
+import { CancelarHorario } from '../../_lib/CancelarHorario'
+import { dataDoHorario } from '../../_lib/data'
 
 type Props = { params: Promise<{ slug: string; id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }
 

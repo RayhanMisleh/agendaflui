@@ -200,13 +200,19 @@
     outline-offset: 2px;
     border-radius: var(--radius-chip);
   }
+  /* Nome e sobrenome: até duas linhas. */
   .af-cl-face__name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     max-width: 100%;
     overflow: hidden;
     font-size: var(--text-small);
     font-weight: 700;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
   }
   .af-cl-face__detail {
     color: var(--ink-muted);

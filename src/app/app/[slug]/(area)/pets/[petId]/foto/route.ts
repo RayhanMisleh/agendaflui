@@ -7,7 +7,7 @@ import { atualizarLoja } from '../../../../_lib/revalidar'
 
 /**
  * Envia (ou, com `intent=remove`, remove) a foto de um pet do cliente. Formulário POST multipart que funciona sem JavaScript
- * (volta à página de origem com `?foto=ok|<código>`) e, com `Accept: application/json`, responde `{ ok, code }` para o quiz.
+ * (volta à página de origem com `?foto=ok|removed|<código>`) e, com `Accept: application/json`, responde `{ ok, code }` para o quiz.
  * Só POST, só de cliente ativo desta loja e só do mesmo host; o pet de outro cliente é "não encontrado".
  */
 export async function POST(request: Request, { params }: { params: Promise<{ slug: string; petId: string }> }): Promise<Response> {
@@ -21,10 +21,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   const form = corpo === null ? null : await lerFormulario(request, corpo)
   const origem = form?.get('destino')
   const destino = safeReturnPath(slug, typeof origem === 'string' ? origem : null)?.split('?')[0] ?? `/${slug}/pets/${encodeURIComponent(petId)}`
-  const responder = (code: string): Response =>
-    json
-      ? Response.json({ ok: code === 'ok', code }, { status: code === 'ok' ? 200 : 422, headers: CABECALHOS })
-      : para(`${destino}?foto=${code}`)
+  const responder = (code: string): Response => {
+    if (!json) return para(`${destino}?foto=${code}`)
+    const ok = code === 'ok' || code === 'removed'
+    return Response.json({ ok, code }, { status: ok ? 200 : 422, headers: CABECALHOS })
+  }
 
   if (corpo === null) return responder('too_large')
   if (form === null) return responder('no_file')
@@ -32,7 +33,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     if (form.get('intent') === 'remove') {
       await setPetPhoto(visit.ctx, petId, null)
       atualizarLoja()
-      return responder('ok')
+      return responder('removed')
     }
     const arquivo = form.get('foto') ?? form.get('file')
     if (!(arquivo instanceof File) || arquivo.size === 0) return responder('no_file')

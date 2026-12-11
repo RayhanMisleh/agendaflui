@@ -7,8 +7,8 @@ import { FotoDaPessoa } from '@/app/_lib/FotoDaPessoa'
 import { um } from '@/app/_lib/params'
 import { SubmitButton } from '@/ui/components'
 import { ClientePagina, maisItems, type MaisItem } from '@/ui/shells'
-import { metadataDaLoja } from '../../_lib/loja'
-import { sairDaLoja } from './actions'
+import { metadataDaLoja } from '../../../_lib/loja'
+import { sairDaLoja } from '../actions'
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }
 

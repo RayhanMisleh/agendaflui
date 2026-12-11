@@ -521,7 +521,7 @@ describe('rota da foto', () => {
     const p = await makeProfessional(businessId, { name: 'Caio' })
     await enviarFoto(...pedido(p.id, { file: await png() }))
     const r = await enviarFoto(...pedido(p.id, { intent: 'remove' }))
-    expect(r.headers.get('location')).toBe(`/painel/equipe/${p.id}?foto=ok`)
+    expect(r.headers.get('location')).toBe(`/painel/equipe/${p.id}?foto=removed`)
     expect((await prisma.professional.findUniqueOrThrow({ where: { id: p.id } })).avatarUploadId).toBeNull()
   })
 

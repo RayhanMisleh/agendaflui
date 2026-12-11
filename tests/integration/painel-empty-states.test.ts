@@ -11,9 +11,9 @@ vi.mock('next/navigation', async (original) => {
   return { ...real, useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/painel', useSearchParams: () => new URLSearchParams() }
 })
 
-import InicioPage from '@/app/app/painel/page'
-import ClientesPage from '@/app/app/painel/clientes/page'
-import ClientePage from '@/app/app/painel/clientes/[id]/page'
+import InicioPage from '@/app/app/painel/(indice)/page'
+import ClientesPage from '@/app/app/painel/clientes/(indice)/page'
+import ClientePage from '@/app/app/painel/clientes/[id]/(indice)/page'
 
 beforeEach(resetDb)
 afterEach(() => guards.requireTenant.mockReset())

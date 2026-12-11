@@ -70,7 +70,6 @@ const SOFT_ON_FILL = 5.5
 const INK = '#0F2A27'
 const DAY = {
   inkMuted: '#4A615D',
-  line: '#D3E2DE',
   success: '#1E8A4C',
   danger: '#C8412F',
   successTint: '#DDF1E5',
@@ -155,10 +154,16 @@ function foam(brand: string): string {
   return oklchToHex({ l: 97.5, c: Math.min(o.c * 0.07, 0.012), h: o.h - 15 })
 }
 
+/** Bordas, esqueletos e desativados: um cinza claro com um sopro da matiz da cor da conta (a marca: #D3E2DE). */
+function lineOf(brand: string): string {
+  const o = hexToOklch(brand)
+  return oklchToHex({ l: 90, c: Math.min(o.c * 0.197, 0.018), h: o.h - 9 })
+}
+
 type Ground = { ground: string; surface: string; line: string }
 /** Fundo fixo "Espuma": quase branco, com um sopro da cor da conta. */
 function groundFor(brand: string): Ground {
-  return { ground: foam(brand), surface: WHITE, line: DAY.line }
+  return { ground: foam(brand), surface: WHITE, line: lineOf(brand) }
 }
 
 const MATERIALS = { LEATHER: 'leather', LINEN: 'linen', WOOD: 'wood', ENAMEL: 'enamel' } as const

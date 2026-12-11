@@ -75,7 +75,7 @@ Menu conforme capacidade e módulos (`src/ui/shells/painel-nav.ts`):
 - **Serviços**: catálogo com foto (envio no painel; aparece nos cartões da cascata, e sem foto vale a arte do ícone), preço e tempo (único ou por animal e porte), pontos de fidelidade por serviço.
 - **Fidelidade, Banners, Loja**: só com o módulo ligado.
 - **Relatórios** (ou "Meus números" para o profissional), com exportação CSV.
-- **Configurações**: negócio, aparência (a logo, que se troca tocando ou arrastando, e as cores com a prévia), agenda (regras), animais, fechamentos (feriados), avisos.
+- **Configurações**: negócio, aparência (a logo e o símbolo, que se trocam tocando ou arrastando, e as cores com a prévia; com símbolo, é ele que fica no topo do app dos clientes, na página da loja e no painel pelo celular, e sem ele vale a logo), agenda (regras), animais, fechamentos (feriados), avisos.
 - **Começar** (`/painel/comecar`): passos do primeiro acesso do dono: loja, marca, animais, serviços (com sugestões do
   nicho), expediente, equipe (opcional) e link da loja (QR e compartilhar).
 
@@ -212,9 +212,9 @@ Detalhes técnicos em `docs/ARQUITETURA.md`.
   ou outro período (o último dia grátis, até 1 ano à frente). O último dia grátis é a véspera do dia em que a cobrança começa. Na aba Cobrança
   dá para dar, estender (soma ao fim do teste que vale), mudar, encerrar e retirar o teste, também em conta que já existe, enquanto não houver cobrança
   aberta; com o link gerado o teste não muda (cancela-se a cobrança e gera-se outra). O link pode ser gerado durante o teste: o primeiro
-  vencimento vem preenchido com o dia em que a cobrança começa (dia 29, 30 ou 31 vira o dia 1 seguinte) e não pode ser antes dele. O fim do
+  vencimento vem preenchido com o dia em que a cobrança começa (dia 29, 30 ou 31 vira o dia 1 seguinte) e nenhum vencimento fica antes dele, nem ao gerar o link nem ao alterar um mês. O fim do
   teste não bloqueia a loja nem cobra sozinho: a lista de Contas mostra "Em teste até DD/MM" ou "Teste acabou", e a Visão geral lista os testes que
-  acabam nos próximos 7 dias e os que acabaram sem cobrança, com o contato do dono. O plano pode ficar para depois.
+  acabam nos próximos 7 dias e, depois deles, os que acabaram sem cobrança (até 50 linhas, com o total quando há mais), com o contato do dono. O plano pode ficar para depois.
 - **Página pública de pagamento** (`/pagar/<token>` no host do app, sem sessão): o link fixo de cada loja com cobrança. Mostra
   só o nome da loja, o primeiro nome do dono, valor, vencimento e mês (ou "Anuidade", no plano anual), mais PIX (QR e copia e cola),
   boleto (linha digitável e PDF) e cartão (abre a fatura do Asaas; nunca recebemos dado de cartão) conforme a forma do plano e a chave PIX da conta. Estados: a pagar (o mês a pagar mais antigo em destaque, os outros

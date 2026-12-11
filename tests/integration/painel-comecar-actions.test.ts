@@ -16,7 +16,7 @@ vi.mock('next/navigation', async (original) => {
 })
 
 import { convidarEquipe, dispensar, pularPasso, salvarAnimais, salvarExpediente, salvarLoja, salvarServicos, terminar } from '@/app/app/painel/comecar/actions'
-import InicioPage from '@/app/app/painel/page'
+import InicioPage from '@/app/app/painel/(indice)/page'
 import ComecarPage from '@/app/app/painel/comecar/page'
 
 const ini = { ok: false, message: null, fields: {}, values: {} } as never

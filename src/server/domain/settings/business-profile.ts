@@ -130,12 +130,20 @@ export async function setBusinessLogo(ctx: TenantContext, file: { bytes: Uint8Ar
   return getBusinessProfile(ctx)
 }
 
-/** O visual da conta como o painel dev gravou: o dono só vê (e troca a logo); cores e barra lateral são do painel dev. */
+/** Troca (ou, com `null`, remove) o símbolo, o desenho quadrado da marca, com as mesmas regras da logo. */
+export async function setBusinessSymbol(ctx: TenantContext, file: { bytes: Uint8Array } | null): Promise<BusinessAppearance> {
+  authorize(ctx, 'manage_account')
+  await replaceBrandImage(ctx, 'symbol', file)
+  return getBusinessAppearance(ctx)
+}
+
+/** O visual da conta: o dono troca a logo, o símbolo e as cores; a barra lateral é do painel dev. */
 export type BusinessAppearance = {
   primary: string
   accent: string
   material: CoverMaterial
   logoUrl: string | null
+  symbolUrl: string | null
   /** A versão da marca (`business_branding.version`), a mesma que o painel dev usa em `updateBrand`. */
   version: number
 }
@@ -145,11 +153,11 @@ export async function getBusinessAppearance(ctx: TenantContext): Promise<Busines
   const m = orNotFound(
     await ctx.db.businessBranding.findUnique({
       where: { businessId: ctx.businessId },
-      select: { primaryColor: true, accentColor: true, coverMaterial: true, version: true, logo: { select: { path: true } } },
+      select: { primaryColor: true, accentColor: true, coverMaterial: true, version: true, logo: { select: { path: true } }, symbol: { select: { path: true } } },
     }),
     'Marca da conta',
   )
-  return { primary: m.primaryColor, accent: m.accentColor, material: m.coverMaterial, logoUrl: uploadUrl(m.logo), version: m.version }
+  return { primary: m.primaryColor, accent: m.accentColor, material: m.coverMaterial, logoUrl: uploadUrl(m.logo), symbolUrl: uploadUrl(m.symbol), version: m.version }
 }
 
 const coresSchema = z.strictObject({ primary: brandColorSchema, accent: brandColorSchema })

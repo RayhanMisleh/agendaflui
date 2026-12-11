@@ -27,6 +27,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       await addProductImage(ctx, id, { bytes: new Uint8Array(await arquivo.arrayBuffer()) })
     } else if (intent === 'remove' && typeof imageId === 'string') {
       await removeProductImage(ctx, id, imageId)
+      return volta('removed')
     } else if ((intent === 'up' || intent === 'down') && typeof imageId === 'string') {
       await moveProductImage(ctx, id, imageId, intent)
     } else {

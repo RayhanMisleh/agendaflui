@@ -8,9 +8,9 @@ import { getPainelContext } from '@/server/domain/settings/painel-context'
 import { Card, NavTabs, Pagination } from '@/ui/components'
 import { um } from '@/app/_lib/params'
 import { ShellPage } from '@/ui/shells'
-import { requirePainelModule } from '../_lib/modulo'
-import { ClubeLista, PremiosLista, RankingForm, ResgatesLista } from './FidelidadePainel'
-import type { TermosFidelidade } from './FidelidadePainel'
+import { requirePainelModule } from '../../_lib/modulo'
+import { ClubeLista, PremiosLista, RankingForm, ResgatesLista } from '../FidelidadePainel'
+import type { TermosFidelidade } from '../FidelidadePainel'
 import { TERMS } from '@/shared/terms'
 
 export const metadata: Metadata = { title: 'Fidelidade | Agenda Flui' }

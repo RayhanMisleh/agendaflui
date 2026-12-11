@@ -28,7 +28,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   try {
     if (form.get('intent') === 'remove') {
       await setBrandImage(admin, id, alvo, null)
-      return volta('ok')
+      return volta('removed')
     }
     const arquivo = form.get('file')
     if (!(arquivo instanceof File) || arquivo.size === 0) return volta('no_file')

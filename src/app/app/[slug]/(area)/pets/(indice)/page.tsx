@@ -7,8 +7,8 @@ import { listMyPets } from '@/server/domain/pets/pets'
 import { getNicheSettings } from '@/server/domain/settings/niche-settings'
 import { LinkButton } from '@/ui/components'
 import { ClientePagina } from '@/ui/shells'
-import { metadataDaLoja } from '../../_lib/loja'
-import { ListaDePets } from './_lib/ListaDePets'
+import { metadataDaLoja } from '../../../_lib/loja'
+import { ListaDePets } from '../_lib/ListaDePets'
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }
 

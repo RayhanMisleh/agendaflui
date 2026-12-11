@@ -71,6 +71,13 @@ describe('fundo e barra lateral', () => {
     expect(o.c).toBeGreaterThan(0.002)
     expect(o.l).toBeGreaterThan(96)
   })
+  test('a linha (bordas, esqueletos, desativados) toma a matiz da conta e nunca o verde da marca; cinza fica cinza', () => {
+    const linha = (primary: string) => hexToOklch(deriveTheme({ ...AGENDAFLUI_BRAND, primary }).vars['--line'])
+    const roxa = linha('#6B2FA0')
+    expect(Math.abs(((roxa.h - hexToOklch('#6B2FA0').h + 540) % 360) - 180)).toBeLessThan(20)
+    expect(roxa.l).toBeCloseTo(90, 0)
+    expect(linha('#808080').c).toBeLessThan(0.002)
+  })
   test('Cheia usa a cor da conta; Suave a Bolha; Noite a tinta escura; Clara a superfície', () => {
     const v = (material: (typeof COVER_MATERIALS)[number]) => deriveTheme({ ...AGENDAFLUI_BRAND, material }).vars
     expect(v('LEATHER')['--side-bg']).toBe('#0B6E66')

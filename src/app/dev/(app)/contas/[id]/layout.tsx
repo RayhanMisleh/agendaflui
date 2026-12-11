@@ -1,15 +1,26 @@
-import type { ReactNode } from 'react'
+import { Suspense, type ReactNode } from 'react'
 import { DoorOpen, PawPrint } from 'lucide-react'
 import { paidWhileSuspendedFor } from '@/server/domain/platform/billing/queries'
-import { Button, CopyButton, LinkButton, NavTabs, Card, StatusBadge, StatusDot, businessStatusDot } from '@/ui/components'
+import { Button, CopyButton, LinkButton, NavTabs, Card, StatusBadge, StatusDot, businessStatusDot, ShellSkeleton } from '@/ui/components'
 import { ShellPage } from '@/ui/shells'
 import { carregarConta } from './_data'
 import { apagarConta, arquivarConta, reativarConta, suspenderConta } from './actions'
 import { StatusMenu } from './StatusMenu'
 import { accountTabs } from './tabs'
 
+type Props = { children: ReactNode; params: Promise<{ id: string }> }
+
+/** O cabeçalho da conta lê o banco no próprio layout, que o `loading.tsx` desta pasta não cobre: o esqueleto dele vem daqui. */
+export default function ContaLayout(p: Props) {
+  return (
+    <Suspense fallback={<ShellSkeleton variant="detail" />}>
+      <Conta {...p} />
+    </Suspense>
+  )
+}
+
 /** Cabeçalho da conta (carrega uma vez): nome, situação, "Entrar como", menu de situação e as abas. */
-export default async function ContaLayout({ children, params }: { children: ReactNode; params: Promise<{ id: string }> }) {
+async function Conta({ children, params }: Props) {
   const { id } = await params
   const { admin, conta } = await carregarConta(id)
   // Suspensa e sem nada vencido: a mensalidade foi paga e a loja pode voltar.

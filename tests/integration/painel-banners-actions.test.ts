@@ -15,7 +15,7 @@ vi.mock('next/navigation', async (original) => {
 })
 
 import { alternarBanner, criarBanner, excluirBanner, moverBanner, salvarBanner } from '@/app/app/painel/banners/actions'
-import BannersPage from '@/app/app/painel/banners/page'
+import BannersPage from '@/app/app/painel/banners/(indice)/page'
 import BannerPage from '@/app/app/painel/banners/[id]/page'
 import NovoBannerPage from '@/app/app/painel/banners/novo/page'
 

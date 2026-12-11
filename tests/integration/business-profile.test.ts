@@ -10,6 +10,7 @@ import type { BrandInput } from '@/server/domain/platform/customization'
 import {
   getBusinessProfile,
   setBusinessLogo,
+  setBusinessSymbol,
   updateBusinessProfile,
 } from '@/server/domain/settings/business-profile'
 import { createLocalDiskStorage } from '@/server/storage/local-disk'
@@ -161,6 +162,7 @@ describe('dados do negócio', () => {
       const ctx = await ctxWithRole(b, papel)
       expect((await domainError(updateBusinessProfile(ctx, 1, dados))).code).toBe('forbidden')
       expect((await domainError(setBusinessLogo(ctx, null))).code).toBe('forbidden')
+      expect((await domainError(setBusinessSymbol(ctx, null))).code).toBe('forbidden')
     }
     const admin = await makePlatformAdmin()
     const suporte = await makeCtx(b, { actor: { kind: 'impersonator', adminId: admin.id, name: admin.name } })
@@ -244,5 +246,15 @@ describe('logo', () => {
     const admin = await makePlatformAdmin()
     const suporte = await makeCtx(b, { actor: { kind: 'impersonator', adminId: admin.id, name: admin.name } })
     expect((await setBusinessLogo(suporte, null)).logoUrl).toBeNull()
+  })
+
+  test('o dono troca e remove o símbolo sem mexer na logo', async () => {
+    const ctx = await makeCtx(await makeBusiness())
+    const { logoUrl } = await setBusinessLogo(ctx, await png(400, 200))
+    const com = await setBusinessSymbol(ctx, await png(200, 200))
+    expect(com.symbolUrl).toMatch(/^\/arquivos\//)
+    expect(com.logoUrl).toBe(logoUrl)
+    expect(await setBusinessSymbol(ctx, null)).toMatchObject({ symbolUrl: null, logoUrl })
+    expect(await arquivosNoDisco()).toHaveLength(1)
   })
 })

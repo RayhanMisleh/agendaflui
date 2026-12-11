@@ -860,14 +860,17 @@
     font-size: var(--text-small);
   }
   .af-week__item {
-    display: flex;
-    gap: 0.5rem;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 0.5rem;
     min-width: 0;
   }
   .af-week__item--attention .af-week__itemname {
     border-bottom: 2px solid var(--accent);
   }
   .af-week__itemname {
+    justify-self: start;
+    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -876,8 +879,10 @@
   .af-week__more {
     color: var(--ink-muted);
   }
+  /* O selo Encaixe fica embaixo do nome, que assim tem a largura toda. */
   .af-week__tag {
-    flex: none;
+    grid-column: 2;
+    justify-self: start;
   }
 
   @media (prefers-reduced-motion: no-preference) {

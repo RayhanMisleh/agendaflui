@@ -1,6 +1,7 @@
 /** O que dizer da foto do pet, pelo código que a rota de envio devolve (`?foto=` na ficha, `code` no quiz). */
 export const FOTO: Record<string, { texto: string; ok: boolean }> = {
   ok: { texto: 'Foto atualizada.', ok: true },
+  removed: { texto: 'Foto removida.', ok: true },
   no_file: { texto: 'Escolha uma imagem antes de enviar.', ok: false },
   too_large: { texto: 'A foto passa de 8 MB. Escolha um arquivo menor.', ok: false },
   not_an_image: { texto: 'Este arquivo não é uma imagem. Envie JPEG, PNG ou WebP.', ok: false },

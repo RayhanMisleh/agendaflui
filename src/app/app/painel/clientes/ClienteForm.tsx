@@ -39,7 +39,7 @@ export function ClienteForm({ cliente, clube, singular }: { cliente: ClienteDado
               <Input id="cliente-nome" name="name" defaultValue={v.name ?? ''} maxLength={120} autoComplete="off" required />
             </Field>
             <div className="af-formgrid">
-              <Field label="Telefone" hint="Com DDD. Para número de outro país, comece com + e o código do país, por exemplo +49 151 1234 5678." error={state.fields.phone}>
+              <Field label="Telefone" hint="Com DDD. De outro país, comece com + e o código." error={state.fields.phone}>
                 <Input id="cliente-telefone" name="phone" type="tel" inputMode="tel" defaultValue={v.phone ?? ''} autoComplete="off" />
               </Field>
               <Field label="E-mail" hint={cliente?.hasAccount ? 'O e-mail é da conta do cliente.' : undefined} error={state.fields.email}>

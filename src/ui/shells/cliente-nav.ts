@@ -4,7 +4,7 @@ import { isNavActive, type NavItem } from './nav'
 /**
  * Navegação da área do cliente: Início, Loja (só com o módulo Loja ligado) e Mais. `pathname` é o endereço atual (com a
  * loja): o item ativo sai dele. "Mais" vale para tudo o que não é Início nem Loja (horários, pets, prêmios, agendar...), porque
- * essas telas moram nele ou partem do Início.
+ * essas telas moram nele ou partem do Início. Nas telas de fluxo (boas-vindas) nenhum item fica marcado.
  */
 export function clienteNav(slug: string, i: { store: boolean }, pathname: string): NavItem[] {
   const base = `/${slug}`
@@ -13,7 +13,7 @@ export function clienteNav(slug: string, i: { store: boolean }, pathname: string
   const naLoja = isNavActive(pathname, base)
   const itens: NavItem[] = [{ href: base, label: 'Início', shortLabel: 'Início', icon: House, exact: true, active: inicio }]
   if (i.store) itens.push({ href: `${base}/loja`, label: 'Loja', shortLabel: 'Loja', icon: ShoppingBag, active: loja })
-  itens.push({ href: `${base}/mais`, label: 'Mais', shortLabel: 'Mais', icon: Ellipsis, active: naLoja && !inicio && !loja })
+  itens.push({ href: `${base}/mais`, label: 'Mais', shortLabel: 'Mais', icon: Ellipsis, active: naLoja && !inicio && !loja && !clienteImersivo(slug, pathname) })
   return itens
 }
 

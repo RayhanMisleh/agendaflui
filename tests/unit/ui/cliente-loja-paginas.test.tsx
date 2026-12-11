@@ -21,8 +21,8 @@ vi.mock('@/server/domain/store/orders', () => ({ listOrders: m.listOrders, getOr
 vi.mock('@/server/domain/store/checkout', () => ({ refreshMyOrderPayment: m.refreshMyOrderPayment }))
 vi.mock('@/app/app/[slug]/(area)/loja/pedidos/actions', () => ({ pagarPedido: vi.fn(), cancelarPedido: vi.fn() }))
 
-import LojaVitrinePage from '@/app/app/[slug]/(area)/loja/page'
-import PedidosPage from '@/app/app/[slug]/(area)/loja/pedidos/page'
+import LojaVitrinePage from '@/app/app/[slug]/(area)/loja/(indice)/page'
+import PedidosPage from '@/app/app/[slug]/(area)/loja/pedidos/(indice)/page'
 import PedidoPage from '@/app/app/[slug]/(area)/loja/pedidos/[id]/page'
 
 const produto = (id: string, name: string) => ({ id, name, description: null, priceCents: 1000, promoPriceCents: null, finalPriceCents: 1000, available: true, maxQuantity: 5, images: [] })

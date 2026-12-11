@@ -492,10 +492,20 @@
     display: grid;
     gap: 0.75rem;
   }
-  .af-cl-skel__grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
-    gap: 0.75rem;
+  .af-cl-skel__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+  .af-cl-skel__square {
+    height: auto;
+    aspect-ratio: 1;
+  }
+  @media (min-width: 60rem) {
+    .af-cl-skel__question {
+      justify-items: center;
+    }
   }
   .af-cl-skel__line {
     display: flex;
@@ -514,7 +524,8 @@
     padding: 0.75rem 0.625rem 0;
     box-sizing: border-box;
   }
-  .af-cl-skel__body .af-cl-product__media {
+  .af-cl-skel__body .af-cl-product__media,
+  .af-cl-skel__body .af-cl-skel__media {
     background-color: var(--line);
   }
   @media (min-width: 60rem) {
@@ -571,6 +582,12 @@
     max-width: 44rem;
     margin-inline: auto;
     padding: 0 1rem;
+  }
+  .af-cl-public__head,
+  .af-cl-public__id {
+    display: grid;
+    gap: 1rem;
+    min-width: 0;
   }
   .af-cl-public__logo {
     display: flex;
@@ -766,18 +783,26 @@
     .af-cl-public {
       padding-block: 1.5rem 3rem;
     }
+    /* Nome e contato à esquerda, Agendar e Entrar à direita: os botões já estão na primeira tela. */
+    .af-cl-public__head {
+      grid-template-columns: minmax(0, 1fr) auto;
+      column-gap: 2rem;
+      margin-bottom: 1rem;
+    }
+    .af-cl-public__logo {
+      grid-column: 1 / -1;
+    }
     .af-cl-public__actions {
       position: static;
-      max-width: 44rem;
-      margin: 1.5rem auto 0;
-      padding: 0 1rem;
+      align-self: start;
+      padding: 0;
       border: 0;
       background: none;
       box-shadow: none;
     }
     .af-cl-public__actions > * {
       flex: 0 0 auto;
-      min-width: 10rem;
+      min-width: 8rem;
     }
   }
 
@@ -1571,7 +1596,7 @@
     color: var(--brand-text);
   }
   /* Sem imagem, o presente é só um selo: faixa baixa, não um quadro vazio do tamanho de uma foto. */
-  .af-cl-prize__media:not(:has(img)) {
+  .af-cl-prize__media:not(:has(img), .af-cl-skel__media) {
     aspect-ratio: auto;
     height: 4.5rem;
   }

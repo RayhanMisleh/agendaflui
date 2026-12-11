@@ -6,6 +6,7 @@ import { CABECALHOS, MAX_ARQUIVO, lerCorpo, lerFormulario, mesmaOrigem, para } f
 /** Texto de cada código que a rota de envio põe em `?imagem=` ao voltar para a tela. */
 export const MENSAGENS_DE_IMAGEM: Record<string, { texto: string; ok: boolean }> = {
   ok: { texto: 'Imagem atualizada.', ok: true },
+  removed: { texto: 'Imagem removida.', ok: true },
   no_file: { texto: 'Escolha uma imagem antes de enviar.', ok: false },
   too_large: { texto: 'A imagem passa de 8 MB. Escolha um arquivo menor.', ok: false },
   not_an_image: { texto: 'Este arquivo não é uma imagem. Envie JPEG, PNG ou WebP.', ok: false },
@@ -19,7 +20,7 @@ export const MENSAGENS_DE_IMAGEM: Record<string, { texto: string; ok: boolean }>
 
 /**
  * Corpo comum das rotas de envio de imagem do painel do negócio. Formulário POST multipart que funciona sem JavaScript e
- * sempre volta à tela de origem com `?imagem=ok` ou `?imagem=<código>` (`volta` monta o endereço com o código). A rota
+ * sempre volta à tela de origem com `?imagem=ok`, `?imagem=removed` ou `?imagem=<código>` (`volta` monta o endereço com o código). A rota
  * chama `requireTenant` ANTES e entrega o contexto; aqui a origem do formulário precisa ser este mesmo host (senão 403),
  * o corpo tem teto e `intent=remove` tira a imagem. Quem pode trocar a imagem é decidido pelo domínio em `salvar`.
  */
@@ -38,7 +39,7 @@ export async function receberImagem(
   try {
     if (form.get('intent') === 'remove') {
       await o.salvar(null)
-      return volta('ok')
+      return volta('removed')
     }
     const arquivo = form.get('file')
     if (!(arquivo instanceof File) || arquivo.size === 0) return volta('no_file')

@@ -63,6 +63,7 @@ export default async function ComecarPage({ searchParams }: { searchParams: Prom
           accent={a.accent}
           material={a.material}
           logoUrl={a.logoUrl}
+          symbolUrl={a.symbolUrl}
           logoAviso={porCodigo(LOGO, um(q.logo)) ?? null}
         />
       )

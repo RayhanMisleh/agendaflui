@@ -6,8 +6,8 @@ import { getPainelContext } from '@/server/domain/settings/painel-context'
 import { listTeamOverview } from '@/server/domain/team/sheet'
 import { Card, EmptyState, LinkButton } from '@/ui/components'
 import { ShellPage } from '@/ui/shells'
-import { EquipeTabela } from './EquipeTabela'
-import type { EquipeLinha } from './EquipeTabela'
+import { EquipeTabela } from '../EquipeTabela'
+import type { EquipeLinha } from '../EquipeTabela'
 import { TERMS } from '@/shared/terms'
 
 export const metadata: Metadata = { title: 'Equipe | Agenda Flui' }

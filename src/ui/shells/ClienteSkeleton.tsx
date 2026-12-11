@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react'
 import { cx } from '../components/cx'
 
-export type ClienteSkeletonVariant = 'inicio' | 'lista' | 'detalhe' | 'fluxo' | 'grade' | 'perfil' | 'vitrine'
+export type ClienteSkeletonVariant = 'inicio' | 'lista' | 'detalhe' | 'fluxo' | 'perfil' | 'vitrine' | 'produto' | 'pets' | 'premios' | 'quiz'
 
 function Bloco({ w, h, className }: { w?: string; h?: string; className?: string }) {
   const style = { '--w': w, '--h': h } as CSSProperties
@@ -79,12 +79,76 @@ function Corpo({ variant }: { variant: ClienteSkeletonVariant }) {
           <Bloco h="3.25rem" />
         </>
       )
-    case 'grade':
+    case 'produto':
       return (
-        <div className="af-cl-skel__grid">
-          {Array.from({ length: 6 }, (_, i) => (
-            <Bloco key={i} h="11rem" className="af-skel--card" />
+        <div className="af-cl-pdp">
+          <Bloco className="af-skel--card af-cl-skel__square" />
+          <div className="af-cl-pdp__info">
+            <Bloco w="6rem" />
+            <Bloco w="85%" h="2.25rem" />
+            <Bloco w="8rem" h="2rem" />
+            <Bloco w="5rem" />
+            <Bloco />
+            <Bloco w="92%" />
+            <Bloco w="60%" />
+            <Bloco h="3.25rem" />
+            <Bloco h="8.5rem" className="af-skel--card" />
+          </div>
+        </div>
+      )
+    case 'pets':
+      return (
+        <div className="af-cl-pets">
+          {Array.from({ length: 3 }, (_, i) => (
+            <div key={i} className="af-petcard">
+              <Bloco w="3.5rem" h="3.5rem" className="af-skel--round" />
+              <div className="af-cl-skel__grow">
+                <Bloco w="45%" h="1.25rem" />
+                <Bloco w="80%" />
+                <Bloco w="65%" />
+                <Bloco w="6.5rem" h="2.25rem" />
+              </div>
+            </div>
           ))}
+        </div>
+      )
+    case 'premios':
+      return (
+        <>
+          <Bloco h="9.25rem" className="af-skel--block" />
+          <Bloco w="6rem" h="1.5rem" />
+          <div className="af-cl-prizes">
+            {Array.from({ length: 4 }, (_, i) => (
+              <div key={i} className="af-cl-prize">
+                <span aria-hidden="true" className="af-cl-prize__media af-cl-skel__media" />
+                <Bloco w="80%" h="1.25rem" />
+                <Bloco w="95%" />
+                <Bloco w="45%" />
+                <Bloco h="2.75rem" />
+              </div>
+            ))}
+          </div>
+        </>
+      )
+    case 'quiz':
+      // O mesmo cartão do quiz: largura, altura mínima e o meio da tela vêm das classes dele.
+      return (
+        <div className="af-cl-body">
+          <div className="af-cl-quiz">
+            <div className="af-cl-quiz__top">
+              <Bloco w="1.5rem" h="1.5rem" className="af-skel--round" />
+              <Bloco h="0.5rem" />
+            </div>
+            <div className="af-cl-stage">
+              <div className="af-cl-quiz__question af-cl-skel__question">
+                <Bloco w="min(18rem, 80%)" h="2.25rem" />
+                <Bloco h="4rem" className="af-skel--field" />
+              </div>
+            </div>
+            <div className="af-cl-quiz__foot">
+              <Bloco h="3.25rem" />
+            </div>
+          </div>
         </div>
       )
     case 'vitrine':
@@ -117,10 +181,29 @@ function Corpo({ variant }: { variant: ClienteSkeletonVariant }) {
  * forma da sua tela e a mesma `width` da página. Sem `PageTransition`: o esqueleto não anima, a página real é que entra.
  */
 export function ClienteSkeleton({ variant, width }: { variant: ClienteSkeletonVariant; width?: 'column' | undefined }) {
+  if (variant === 'quiz') {
+    return (
+      <div role="status" className={cx('af-cl-inner', width && `af-cl-inner--${width}`)}>
+        <span className="af-sr">Carregando…</span>
+        <Corpo variant={variant} />
+        {/* O lugar do "feito com", para o cartão parar na mesma altura. */}
+        <p className="af-cl-made" aria-hidden="true">
+          &nbsp;
+        </p>
+      </div>
+    )
+  }
   return (
     <div role="status" className={cx('af-cl-inner', width && `af-cl-inner--${width}`, 'af-cl-skel__body')}>
       <span className="af-sr">Carregando…</span>
-      <Bloco w="12rem" h="2rem" />
+      {variant === 'produto' || variant === 'pets' ? (
+        <div className="af-cl-skel__head">
+          <Bloco w={variant === 'pets' ? '9rem' : '4.5rem'} h={variant === 'pets' ? '2rem' : '1.25rem'} />
+          <Bloco w={variant === 'pets' ? '9.5rem' : '2.75rem'} h="2.75rem" />
+        </div>
+      ) : (
+        <Bloco w="12rem" h="2rem" />
+      )}
       <Corpo variant={variant} />
     </div>
   )

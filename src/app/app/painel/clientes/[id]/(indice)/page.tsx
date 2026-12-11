@@ -20,9 +20,9 @@ import { formatDuration, formatLocalDate, formatMoney } from '@/ui/format'
 import { um } from '@/app/_lib/params'
 import Link from 'next/link'
 import { ShellPage } from '@/ui/shells'
-import { ClienteForm } from '../ClienteForm'
-import { Cuidados } from '../Cuidados'
-import { PontosAcoes } from './PontosAcoes'
+import { ClienteForm } from '../../ClienteForm'
+import { Cuidados } from '../../Cuidados'
+import { PontosAcoes } from '../PontosAcoes'
 import { TERMS } from '@/shared/terms'
 
 export const metadata: Metadata = { title: 'Ficha | Agenda Flui' }

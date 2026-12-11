@@ -11,7 +11,7 @@ import { Card, EmptyHint, ImageUpload, LinkButton, NavTabs } from '@/ui/componen
 import { labelOf, SIDEBAR_FIELD_LABEL, SIDEBAR_OPTIONS } from '@/shared/theme/labels'
 import { tiposDeAviso } from '@/app/_lib/avisos'
 import { porCodigo, um } from '@/app/_lib/params'
-import { LOGO, ONDE_A_LOGO_APARECE, SEM_LOGO } from '../_lib/logo-mensagens'
+import { DICA_DO_SIMBOLO, LOGO, SIMBOLO, dicaDaLogo } from '../_lib/logo-mensagens'
 import { ShellPage } from '@/ui/shells'
 import { AnimaisForm, AvisosForm, CoresForm, FechamentoForm, FechamentosLista, NegocioForm, RegrasForm } from './Formularios'
 
@@ -63,7 +63,8 @@ export default async function ConfiguracoesPage({ searchParams }: { searchParams
         <h2 id="cfg-titulo" className="af-section__title">
           Aparência
         </h2>
-        <ImageUpload variant="logo" action="/painel/configuracoes/logo" label="Logo da loja" src={a.logoUrl} notice={logo} hint={a.logoUrl ? ONDE_A_LOGO_APARECE : SEM_LOGO} />
+        <ImageUpload variant="logo" action="/painel/configuracoes/logo" label="Logo da loja" src={a.logoUrl} notice={logo} hint={dicaDaLogo(a)} />
+        <ImageUpload variant="square" action="/painel/configuracoes/simbolo" label="Símbolo" src={a.symbolUrl} notice={porCodigo(SIMBOLO, um(q.simbolo))} hint={DICA_DO_SIMBOLO} />
         <h3 className="af-settings__subtitle">Cores</h3>
         <CoresForm version={a.version} storeName={perfil.name} primary={a.primary} accent={a.accent} material={a.material} logoUrl={a.logoUrl} />
         <dl className="af-settings__readonly">

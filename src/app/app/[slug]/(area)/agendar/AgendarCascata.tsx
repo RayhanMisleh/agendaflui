@@ -13,7 +13,7 @@ import { BlocoServicos } from './blocos/BlocoServicos'
 import { Comemoracao, type Marcado } from './blocos/Comemoracao'
 import { profissionaisPara, semanasLivres, servicosDoPet, type ProfissionalDaLista } from './consultas'
 import { blocosDe, fluxoReducer, iniciarFluxo, novaChave, type ServicoPedido, type Sugestao } from './fluxo'
-import { rolarAteAgendar } from './LevarAoAgendar'
+import { rolarAte, rolarAteAgendar } from './LevarAoAgendar'
 import type { Consultas, PetDoFluxo } from './tipos'
 import { useConsulta } from './use-consulta'
 
@@ -151,6 +151,17 @@ function Fluxo(p: AgendarCascataProps & { onNovo: () => void; focar: boolean }) 
     else if (unicoId !== null && !professionalChosen) dispatch({ type: 'unico', id: unicoId })
   }, [saiu, nomeDeQuemSaiu, s.serviceIds.length, unicoId, professionalChosen])
   const mostraProf = blocos.profissional && (falhaProf !== null || (listaProf !== null && listaProf.length !== 1))
+
+  // Veio com escolhas prontas ("De novo"): assim que as listas delas chegam, a tela para no primeiro passo ainda em aberto, que é o
+  // último bloco à vista. Uma vez só: depois disso quem rola é cada bloco novo.
+  const parouNoPasso = useRef(false)
+  const listasProntas = !pendentes && (s.petId === null || servicos.pedido !== null) && (idsChave === '' || profissionais.pedido !== null)
+  const { aberta: preSelecionada, modo } = p
+  useEffect(() => {
+    if (parouNoPasso.current || modo !== 'novo' || preSelecionada !== true || !listasProntas) return
+    parouNoPasso.current = true
+    rolarAte(raiz.current?.querySelector('.af-cl-casc__bloco:last-of-type') ?? null)
+  }, [modo, preSelecionada, listasProntas])
 
   const escolhidos = remarcando && p.remarcacao ? p.remarcacao.services : s.serviceIds.flatMap((id) => catalogo.filter((c) => c.id === id).map((c) => ({ name: c.name, priceCents: c.priceCents })))
   const totalCents = remarcando && p.remarcacao ? p.remarcacao.totalCents : s.serviceIds.length > 0 && escolhidos.length === s.serviceIds.length ? escolhidos.reduce((t, x) => t + x.priceCents, 0) : null

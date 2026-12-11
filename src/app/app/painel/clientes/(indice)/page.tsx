@@ -8,9 +8,9 @@ import { getCustomerLink } from '@/server/domain/settings/customer-link'
 import { getPainelContext } from '@/server/domain/settings/painel-context'
 import { Card, EmptyState, LinkButton, NavTabs, Pagination, SearchBar } from '@/ui/components'
 import { um } from '@/app/_lib/params'
-import { LinkParaClientes } from '../_lib/LinkParaClientes'
+import { LinkParaClientes } from '../../_lib/LinkParaClientes'
 import { ShellPage } from '@/ui/shells'
-import { ClientesTabela } from './ClientesTabela'
+import { ClientesTabela } from '../ClientesTabela'
 import { TERMS } from '@/shared/terms'
 
 export const metadata: Metadata = { title: 'Clientes | Agenda Flui' }

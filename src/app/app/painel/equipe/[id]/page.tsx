@@ -30,6 +30,7 @@ const ABAS_DO_PROFISSIONAL: readonly Aba[] = ['expediente', 'bloqueios']
 
 const FOTO: Record<string, { texto: string; ok: boolean }> = {
   ok: { texto: 'Foto atualizada.', ok: true },
+  removed: { texto: 'Foto removida.', ok: true },
   no_file: { texto: 'Escolha uma imagem antes de enviar.', ok: false },
   too_large: { texto: 'A foto passa de 8 MB. Escolha um arquivo menor.', ok: false },
   not_an_image: { texto: 'Este arquivo não é uma imagem. Envie JPEG, PNG ou WebP.', ok: false },

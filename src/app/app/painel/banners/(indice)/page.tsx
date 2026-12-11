@@ -3,9 +3,9 @@ import { requireTenant } from '@/server/auth/guards'
 import { listBanners } from '@/server/domain/banners/banners'
 import { Card } from '@/ui/components'
 import { ShellPage } from '@/ui/shells'
-import { requirePainelModule } from '../_lib/modulo'
-import { BannersPainel } from './BannersPainel'
-import type { BannerLinha } from './BannersPainel'
+import { requirePainelModule } from '../../_lib/modulo'
+import { BannersPainel } from '../BannersPainel'
+import type { BannerLinha } from '../BannersPainel'
 
 export const metadata: Metadata = { title: 'Banners | Agenda Flui' }
 

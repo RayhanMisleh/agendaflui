@@ -66,7 +66,9 @@ proxy do servidor precisa preservar o `Host`; as rotas POST do painel dev confer
   avanço automático opcional (só com `prefers-reduced-motion: no-preference`, pausado por mouse, foco e aba oculta, parado
   de vez por toque, rolagem ou teclado).
 - Cada página desenha só o miolo: `ShellPage` (painel e dev), `AccountPage` (conta) ou `ClientePagina` (área do cliente), que envolvem o
-  conteúdo em `PageTransition` (`ViewTransition` do React). O `loading.tsx` de cada rota é só o esqueleto do miolo.
+  conteúdo em `PageTransition` (`ViewTransition` do React). O `loading.tsx` de cada rota é só o esqueleto do miolo, com a
+  forma da tela. Como ele vale também para as rotas de dentro, a tela que tem outras dentro (`/painel`, `/painel/clientes`, `/contas`...) mora
+  com o esqueleto dela num grupo `(indice)`.
 - Largura: uma por tipo de tela, sempre no meio da área disponível (ao lado da barra lateral, quando há), com o título e o conteúdo
   nas mesmas bordas. Quem decide é a moldura, pela `width` da página; o `loading.tsx` da tela repete a mesma. `ShellPage`: sem `width`,
   1200 px (listas, números, agenda, fichas largas); `medium`, 60 rem (Começar, configurações, ficha do profissional, nova conta);
@@ -78,7 +80,7 @@ proxy do servidor precisa preservar o `Host`; as rotas POST do painel dev confer
 - Ritmo do painel dev (`src/ui/styles/dev.css`, escopo `.af-shell--dev`): o miolo empilha os blocos com 1,5 rem; cartão tem 1 rem de
   respiro no celular e 1,5 rem a partir de 48 rem, com 1 rem entre título, ajuda e conteúdo. A página só põe um bloco depois do outro:
   nenhuma tela cria margem própria. Título de cartão é `af-section__title` (h3), subtítulo `af-subtitle`; campos vão em
-  `af-wizard__grid` (2 colunas a partir de 48 rem, dica depois do campo para as linhas alinharem); fatos rótulo e valor em
+  `af-wizard__grid` (2 colunas a partir de 48 rem; no painel e no dev a dica vem depois do campo, para as linhas alinharem); fatos rótulo e valor em
   `af-facts`; números em `af-metrics` e `af-tiles` (grade automática, número de 1,75 rem); tabela que não vira cartão no celular
   é `af-compact`; ação de perigo discreta é `af-button--perigo`.
 - Envio de imagem: um componente só, `ImageUpload` (`src/ui/components`), com as formas `logo`, `square`, `wide` (16:9) e `round`

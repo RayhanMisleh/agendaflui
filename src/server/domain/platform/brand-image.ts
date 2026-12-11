@@ -43,7 +43,7 @@ function autorDoArquivo(ctx: TenantContext): { type: 'USER' | 'PLATFORM_ADMIN'; 
 }
 
 /**
- * Único caminho de troca (ou, com `file: null`, remoção) de uma imagem da marca: o admin do painel dev e o dono (logo)
+ * Único caminho de troca (ou, com `file: null`, remoção) de uma imagem da marca: o admin do painel dev e o dono (logo e símbolo)
  * passam por aqui; quem chama confere a permissão. Ordem: grava a nova, vincula na transação (com a linha da marca
  * travada, para duas trocas seguidas não deixarem imagem sem vínculo) e só depois apaga a antiga. O tipo vem dos bytes,
  * nunca do `mime` declarado. Se o vínculo falhar, a imagem nova é desfeita. Não mexe na versão da marca.

@@ -5,7 +5,6 @@ import { listServices } from '@/server/domain/catalog/services'
 import { getPainelContext } from '@/server/domain/settings/painel-context'
 import { getSchedulingRules } from '@/server/domain/settings/scheduling-rules'
 import { Card } from '@/ui/components'
-import { formatMoney } from '@/ui/format'
 import { porCodigo, um } from '@/app/_lib/params'
 import { ShellPage } from '@/ui/shells'
 import { MENSAGENS_DE_IMAGEM } from '../_lib/imagem'
@@ -51,7 +50,7 @@ export default async function ServicosPage({ searchParams }: { searchParams: Pro
       durationMin: s.durationMin,
       pricingMode: s.pricingMode,
       prices: s.prices,
-      fromLabel: aPartirDe ? `Por porte · a partir de ${formatMoney(aPartirDe.cents)}` : null,
+      fromPriceCents: aPartirDe ? aPartirDe.cents : null,
       linesLabel: porPorte ? linhasDe(s.prices, servesCats) || null : null,
       fromDurationMin: porPorte && visiveis.length > 0 ? Math.min(...visiveis.map((p) => p.durationMin)) : null,
       rewardPoints: s.rewardPoints,

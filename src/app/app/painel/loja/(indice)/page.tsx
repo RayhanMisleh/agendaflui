@@ -10,9 +10,9 @@ import { ATTENTION_LABELS, Card, EmptyState, LinkButton, NavTabs, orderStatusTex
 import { formatMoney } from '@/ui/format'
 import { um } from '@/app/_lib/params'
 import { ShellPage } from '@/ui/shells'
-import { requirePainelModule } from '../_lib/modulo'
-import { CategoriasLista, ConfiguracoesForm, ProdutosLista } from './LojaPainel'
-import { PedidosLista } from './PedidosLista'
+import { requirePainelModule } from '../../_lib/modulo'
+import { CategoriasLista, ConfiguracoesForm, ProdutosLista } from '../LojaPainel'
+import { PedidosLista } from '../PedidosLista'
 
 export const metadata: Metadata = { title: 'Loja | Agenda Flui' }
 

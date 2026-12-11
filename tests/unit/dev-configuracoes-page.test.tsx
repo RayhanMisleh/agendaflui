@@ -15,7 +15,7 @@ vi.mock('@/server/domain/platform/billing/settings', () => ({
   getBillingSettings: async () => ({ connected: estado.asaas !== 'DISCONNECTED', webhookStatus: estado.asaas }),
 }))
 
-import ConfiguracoesPage from '@/app/dev/(app)/configuracoes/page'
+import ConfiguracoesPage from '@/app/dev/(app)/configuracoes/(indice)/page'
 import SistemaAntigo from '@/app/dev/(app)/sistema/page'
 import GoogleAntigo from '@/app/dev/(app)/sistema/google/page'
 import AsaasAntigo from '@/app/dev/(app)/sistema/asaas/page'

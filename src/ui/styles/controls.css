@@ -159,6 +159,13 @@
     font-weight: 600;
     line-height: var(--text-small-lh);
   }
+  /* Nos painéis a dica vem depois do campo: campos lado a lado ficam na mesma altura, com ou sem dica. */
+  .af-shell .af-field__hint {
+    order: 1;
+  }
+  .af-shell .af-field__error {
+    order: 2;
+  }
   .af-field__error svg {
     flex: none;
     margin-top: 2px;

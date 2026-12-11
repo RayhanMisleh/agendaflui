@@ -7,7 +7,7 @@ import { getGoogleSettings } from '@/server/domain/platform/google-settings'
 import { Card, StatusDot } from '@/ui/components'
 import type { StateTone } from '@/ui/components'
 import { ShellPage } from '@/ui/shells'
-import { ConfiguracoesTabs } from './ConfiguracoesTabs'
+import { ConfiguracoesTabs } from '../ConfiguracoesTabs'
 
 export const metadata: Metadata = { title: 'Configurações | Agenda Flui' }
 

@@ -6,11 +6,11 @@ import { listAudit } from '@/server/domain/platform/audit-log'
 import { findBusinessByRef } from '@/server/domain/platform/businesses'
 import { Button, EmptyState, Field, FiltrosRecolhiveis, Input, LinkButton, Pagination, Card, Select } from '@/ui/components'
 import { ShellPage } from '@/ui/shells'
-import { HorariosNota } from '../_lib/HorariosNota'
-import { quando } from '../_lib/format'
-import { AuditoriaTabs } from './AuditoriaTabs'
-import { GlobalAuditTable } from './GlobalAuditTable'
-import { TIPOS_DE_ATOR, lerFiltros } from './filtros'
+import { HorariosNota } from '../../_lib/HorariosNota'
+import { quando } from '../../_lib/format'
+import { AuditoriaTabs } from '../AuditoriaTabs'
+import { GlobalAuditTable } from '../GlobalAuditTable'
+import { TIPOS_DE_ATOR, lerFiltros } from '../filtros'
 
 export const metadata: Metadata = { title: 'Auditoria | Agenda Flui' }
 
