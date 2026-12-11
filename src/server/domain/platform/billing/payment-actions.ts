@@ -11,7 +11,7 @@ import { adjustDueDate, dbDateToLocal, dueDateAdjustedNotice, isLocalDate, today
 import { processEvent, recordSyntheticEvent } from './events'
 import { OPEN_STATUSES } from './status'
 import { credsOrThrow } from './creds'
-import { conflito, fieldError, gatewayError, invalidState } from './subscriptions'
+import { checkTrial, conflito, fieldError, gatewayError, invalidState } from './subscriptions'
 
 /*
  * Ações do admin sobre um mês (spec 6.7): alterar vencimento e valor, receber em dinheiro, desfazer, estornar, cancelar e
@@ -20,7 +20,7 @@ import { conflito, fieldError, gatewayError, invalidState } from './subscription
  */
 
 type PlatformAdminActor = Extract<Actor, { kind: 'platform_admin' }>
-type PaymentRow = BillingPayment & { subscription: Pick<BillingSubscription, 'status'> }
+type PaymentRow = BillingPayment & { subscription: Pick<BillingSubscription, 'status'>; business: { trialEndsOn: Date | null } }
 
 const PLATFORM_TIME_ZONE = 'America/Sao_Paulo'
 const MAX_VALUE_CENTS = 100_000_000
@@ -50,7 +50,7 @@ export function allowedPaymentActions(p: Pick<BillingPayment, 'status'> & { subs
 }
 
 async function loadPayment(db: Prisma.TransactionClient | typeof prisma, id: string): Promise<PaymentRow> {
-  const row = z.uuid().safeParse(id).success ? await db.billingPayment.findUnique({ where: { id }, include: { subscription: { select: { status: true } } } }) : null
+  const row = z.uuid().safeParse(id).success ? await db.billingPayment.findUnique({ where: { id }, include: { subscription: { select: { status: true } }, business: { select: { trialEndsOn: true } } } }) : null
   if (row === null) throw new DomainError('not_found', 'Mensalidade não encontrada.')
   return row
 }
@@ -69,7 +69,7 @@ function fromGateway(err: unknown): never {
 }
 
 type Step = {
-  /** Texto do erro se o mês não aceita a ação agora; `null` se aceita. */
+  /** Texto do erro se o mês não aceita a ação agora; `null` se aceita. Pode lançar o erro do próprio campo. */
   refuse: (p: PaymentRow) => string | null
   call: (creds: AsaasCreds, p: PaymentRow) => Promise<void>
   event: string
@@ -112,7 +112,7 @@ async function run(actor: PlatformAdminActor, paymentId: string, version: number
   }
 }
 
-/** Altera o vencimento (empurrado para o dia útil) e/ou o valor de um mês em aberto. */
+/** Altera o vencimento (empurrado para o dia útil, nunca antes do fim do teste grátis) e/ou o valor de um mês em aberto. */
 export async function updatePaymentDueOrValue(
   actor: PlatformAdminActor,
   paymentId: string,
@@ -129,7 +129,11 @@ export async function updatePaymentDueOrValue(
     paymentId,
     i.version,
     {
-      refuse: (p) => (ACTION_RULES.edit(p) ? null : 'Só uma mensalidade em aberto pode ser alterada.'),
+      refuse: (p) => {
+        if (!ACTION_RULES.edit(p)) return 'Só uma mensalidade em aberto pode ser alterada.'
+        if (i.dueDate !== undefined) checkTrial(p.business.trialEndsOn, i.dueDate, 'dueDate')
+        return null
+      },
       call: (creds, p) => integrations().asaas.updatePayment(creds, p.asaasPaymentId, { ...(adjusted === null ? {} : { dueDate: adjusted }), ...(i.valueCents === undefined ? {} : { valueCents: i.valueCents }) }),
       event: 'PAYMENT_UPDATED',
       audit: 'billing.payment_updated',

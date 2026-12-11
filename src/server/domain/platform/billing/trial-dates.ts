@@ -11,6 +11,8 @@ export type TrialPeriod = (typeof TRIAL_PERIODS)[number]
 
 export const TRIAL_MAX_DAYS = 365
 
+const CALENDAR_END = '9999-12-31'
+
 export type TrialView = {
   state: 'active' | 'ended'
   /** O dia em que a cobrança começa. */
@@ -30,7 +32,8 @@ export function trialEndFor(period: TrialPeriod, lastFreeDay: string, from: stri
     case 'month':
       return addMonths(from, 1)
     case 'date':
-      return isLocalDate(lastFreeDay) ? addDays(lastFreeDay, 1) : null
+      // O calendário acaba em 9999-12-31: a véspera já passa do limite de 1 ano e `trialProblem` recusa.
+      return isLocalDate(lastFreeDay) ? addDays(lastFreeDay < CALENDAR_END ? lastFreeDay : addDays(CALENDAR_END, -1), 1) : null
   }
 }
 

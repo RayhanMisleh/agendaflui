@@ -17,6 +17,9 @@ describe('fim do teste', () => {
     expect(trialEndFor('date', '', '2026-12-10')).toBeNull()
     expect(trialEndFor('date', '2026-02-30', '2026-12-10')).toBeNull()
   })
+  test('o último dia do calendário é recusado pelo limite, sem estourar a conta de datas', () => {
+    for (const dia of ['9999-12-30', '9999-12-31']) expect(trialProblem(trialEndFor('date', dia, '2026-12-10'), '2026-12-10')).toMatch(/1 ano/)
+  })
   test('vai de 1 a 365 dias', () => {
     expect(trialProblem(null, '2026-12-10')).toMatch(/Escolha/)
     expect(trialProblem('2026-12-10', '2026-12-10')).toMatch(/antes de hoje/)

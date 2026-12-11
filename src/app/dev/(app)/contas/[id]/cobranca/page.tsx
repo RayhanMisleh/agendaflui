@@ -47,8 +47,8 @@ export default async function CobrancaPage({ params }: { params: Promise<{ id: s
     cancelar: cancelarMes.bind(null, conta.id),
     restaurar: restaurarMes.bind(null, conta.id),
   }
-  const meses = dados.payments.length > 0 ? <MesesTable payments={dados.payments} acoes={acoesMes} hoje={hoje} /> : null
   const emTeste = dados.trial?.state === 'active' ? dados.trial : null
+  const meses = dados.payments.length > 0 ? <MesesTable payments={dados.payments} acoes={acoesMes} hoje={hoje} cobrancaEm={emTeste?.endsOn ?? null} /> : null
   const semCobranca = dados.subscription === null
   return (
     <ToastProvider>

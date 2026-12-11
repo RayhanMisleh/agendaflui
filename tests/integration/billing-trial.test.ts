@@ -3,6 +3,7 @@ import type { Actor } from '@/server/auth/actor'
 import { prisma } from '@/server/db/client'
 import { billingSituations, businessBilling } from '@/server/domain/platform/billing/queries'
 import { resolvePublicPage } from '@/server/domain/platform/billing/public-page'
+import { updatePaymentDueOrValue } from '@/server/domain/platform/billing/payment-actions'
 import { activateSubscription, cancelSubscription } from '@/server/domain/platform/billing/subscriptions'
 import { changeTrial, trialsToWatch } from '@/server/domain/platform/billing/trial'
 import { createBusiness } from '@/server/domain/platform/businesses'
@@ -48,7 +49,7 @@ describe('criar a conta com teste', () => {
 
   test('sem teste fica nulo e data inválida não cria a conta', async () => {
     expect(await fim((await createBusiness(admin, entrada('sem', { period: 'none' }), NOW)).business.id)).toBeNull()
-    for (const lastFreeDay of ['', '2026-12-06', '2027-12-08']) {
+    for (const lastFreeDay of ['', '2026-12-06', '2027-12-08', '9999-12-31']) {
       expect((await domainError(createBusiness(admin, entrada('ruim', { period: 'date', lastFreeDay }), NOW))).fields).toHaveProperty(['trial.lastFreeDay'])
     }
     expect(await prisma.business.count({ where: { slug: 'ruim' } })).toBe(0)
@@ -76,6 +77,7 @@ describe('mudar o teste', () => {
     expect((await domainError(changeTrial(admin, 'x', { period: 'days7' }, 1, NOW))).code).toBe('not_found')
     expect((await domainError(mudar(b.id, 'end'))).reason).toBe('billing_invalid_state')
     expect((await domainError(mudar(b.id, 'date', '2026-12-01'))).fields).toHaveProperty('lastFreeDay')
+    expect((await domainError(mudar(b.id, 'date', '9999-12-31'))).fields).toHaveProperty('lastFreeDay')
     await prisma.business.update({ where: { id: b.id }, data: { trialEndsOn: localToDbDate('2027-12-01') } })
     expect((await domainError(mudar(b.id, 'days15'))).fields).toHaveProperty('period')
     const arquivada = await makeBusiness({ status: 'ARCHIVED' })
@@ -117,6 +119,20 @@ describe('cobrança durante o teste', () => {
     expect((await billingSituations(admin, [b.id], DEPOIS))[b.id]).toEqual({ kind: 'none', days: null })
   })
 
+  test('alterar o vencimento do mês não passa por cima do teste; o dia do fim vale, e o valor sozinho também', async () => {
+    const fake = await conectarAsaasFalso()
+    const plano = await makePlan()
+    const b = await makeBusiness({ document: '12345678909', trialEndsOn: localToDbDate('2027-01-07') })
+    await activateSubscription(admin, b.id, { planId: plano.id, planVersion: 1, firstDueDate: '2027-01-11', businessVersion: 1 }, NOW)
+    const mes = async () => prisma.billingPayment.findFirstOrThrow({ where: { businessId: b.id }, orderBy: { dueDate: 'asc' } })
+    const alterar = async (i: { dueDate?: string; valueCents?: number }) => updatePaymentDueOrValue(admin, (await mes()).id, { ...i, version: (await mes()).version }, NOW)
+    expect((await domainError(alterar({ dueDate: '2027-01-06' }))).fields?.dueDate).toBe('A conta está em teste grátis. Escolha um vencimento a partir de 07/01/2027.')
+    expect(fake.calls.filter((c) => c.op === 'updatePayment')).toHaveLength(0)
+    await alterar({ valueCents: 5000 })
+    await alterar({ dueDate: '2027-01-07' })
+    expect(dbDateToLocal((await mes()).dueDate)).toBe('2027-01-07')
+  })
+
   test('primeiro vencimento já pago: a página não fala mais em primeira cobrança', async () => {
     await conectarAsaasFalso()
     const plano = await makePlan()
@@ -128,7 +144,14 @@ describe('cobrança durante o teste', () => {
   })
 })
 
-test('acompanhar: os que acabam em até 7 dias e os que acabaram sem cobrança, do mais antigo ao mais novo', async () => {
+test('acompanhar: os acabados nunca tomam a vaga dos que vão acabar, e o total diz quantos ficaram de fora', async () => {
+  await prisma.business.createMany({ data: Array.from({ length: 50 }, (_, i) => ({ name: `Velha ${i}`, slug: `velha-${i}`, trialEndsOn: localToDbDate('2026-10-01') })) })
+  await makeBusiness({ name: 'Acaba amanhã', trialEndsOn: localToDbDate('2026-12-08') })
+  const r = await trialsToWatch(admin, NOW)
+  expect([r.rows[0]?.businessName, r.rows.length, r.total]).toEqual(['Acaba amanhã', 50, 51])
+})
+
+test('acompanhar: os que acabam em até 7 dias e depois os que acabaram sem cobrança', async () => {
   const com = (name: string, ate: string, extra = {}) => makeBusiness({ name, trialEndsOn: localToDbDate(ate), ...extra })
   const acabou = await com('Acabou', '2026-12-01')
   await com('Em 7 dias', '2026-12-14')
@@ -138,9 +161,10 @@ test('acompanhar: os que acabam em até 7 dias e os que acabaram sem cobrança, 
   await prisma.billingSubscription.create({ data: { businessId: cobrada.id, status: 'ACTIVE', valueCents: 1, firstDueDate: localToDbDate('2026-12-02'), method: 'PIX' } })
   const dona = await makeUser({ name: 'Rita', phone: '5511987654321' })
   await prisma.membership.create({ data: { businessId: acabou.id, userId: dona.id, role: 'OWNER' } })
-  const linhas = await trialsToWatch(admin, NOW)
-  expect(linhas.map((l) => [l.businessName, l.state, l.daysLeft, l.billed])).toEqual([['Acabou', 'ended', 0, false], ['Em 7 dias', 'active', 7, false]])
-  expect(linhas[0]?.owner).toMatchObject({ name: 'Rita', phone: '5511987654321' })
+  const { rows: linhas, total } = await trialsToWatch(admin, NOW)
+  expect(total).toBe(2)
+  expect(linhas.map((l) => [l.businessName, l.state, l.daysLeft, l.billed])).toEqual([['Em 7 dias', 'active', 7, false], ['Acabou', 'ended', 0, false]])
+  expect(linhas[1]?.owner).toMatchObject({ name: 'Rita', phone: '5511987654321' })
   expect((await billingSituations(admin, [acabou.id], NOW))[acabou.id]).toEqual({ kind: 'trial_ended', days: null, lastFreeDay: '2026-11-30' })
   await expect(trialsToWatch({ kind: 'system' } as unknown as PlatformAdminActor, NOW)).rejects.toThrow()
 })

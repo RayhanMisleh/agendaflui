@@ -98,11 +98,11 @@ function checkDueDate(firstDueDate: string, now: Date): void {
   if (firstDueDate < todayIn(PLATFORM_TIME_ZONE, now)) throw fieldError('firstDueDate', 'O vencimento não pode ser no passado.')
 }
 
-/** Durante o teste grátis nada vence: o primeiro vencimento é o dia em que a cobrança começa, ou depois. */
-function checkTrial(trialEndsOn: Date | null, firstDueDate: string): void {
+/** Durante o teste grátis nada vence: o vencimento é o dia em que a cobrança começa, ou depois. `field` é o campo do erro. */
+export function checkTrial(trialEndsOn: Date | null, dueDate: string, field: 'firstDueDate' | 'dueDate' = 'firstDueDate'): void {
   if (trialEndsOn === null) return
   const start = dbDateToLocal(trialEndsOn)
-  if (firstDueDate < start) throw fieldError('firstDueDate', `A conta está em teste grátis. Escolha um vencimento a partir de ${start.split('-').reverse().join('/')}.`)
+  if (dueDate < start) throw fieldError(field, `A conta está em teste grátis. Escolha um vencimento a partir de ${start.split('-').reverse().join('/')}.`)
 }
 
 /** CPF/CNPJ numérico e válido; CNPJ alfanumérico tem motivo próprio (o Asaas ainda não o aceita). */

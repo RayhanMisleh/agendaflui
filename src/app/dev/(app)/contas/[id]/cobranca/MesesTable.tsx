@@ -27,7 +27,7 @@ const ROTULO_ACAO = {
   restore: 'Restaurar mês',
 } as const
 
-function Alterar({ mes, acao, aberto, onClose }: { mes: BusinessBillingPayment; acao: AcaoConta; aberto: boolean; onClose: () => void }) {
+function Alterar({ mes, acao, minimo, aberto, onClose }: { mes: BusinessBillingPayment; acao: AcaoConta; minimo: string; aberto: boolean; onClose: () => void }) {
   return (
     <FolhaForm
       open={aberto}
@@ -37,17 +37,17 @@ function Alterar({ mes, acao, aberto, onClose }: { mes: BusinessBillingPayment; 
       hidden={{ paymentId: mes.paymentId, version: String(mes.version) }}
       rotulo="Salvar"
     >
-      {(state) => <CamposAlterar mes={mes} fields={state.fields} />}
+      {(state) => <CamposAlterar mes={mes} minimo={minimo} fields={state.fields} />}
     </FolhaForm>
   )
 }
 
-function CamposAlterar({ mes, fields }: { mes: BusinessBillingPayment; fields: Record<string, string> }) {
+function CamposAlterar({ mes, minimo, fields }: { mes: BusinessBillingPayment; minimo: string; fields: Record<string, string> }) {
   const [vencimento, setVencimento] = useState(mes.dueDate)
   return (
     <>
       <Field label="Vencimento" hint="Se cair em fim de semana ou feriado, o Asaas passa para o próximo dia útil." error={fields.dueDate}>
-        <Input type="date" name="dueDate" value={vencimento} onChange={(e) => setVencimento(e.target.value)} />
+        <Input type="date" name="dueDate" value={vencimento} min={minimo} onChange={(e) => setVencimento(e.target.value)} />
       </Field>
       <Field label="Valor (R$)" error={fields.value}>
         <MoneyField name="value" defaultValue={formatMoneyInput(mes.valueCents)} />
@@ -111,7 +111,13 @@ function Confirmar({ tipo, mes, acoes, aberto, onClose }: { tipo: keyof typeof C
 }
 
 /** Os meses da cobrança; cada um abre o menu de ações que o domínio aceita agora (`actions`). */
-export function MesesTable({ payments, acoes, hoje }: { payments: BusinessBillingPayment[]; acoes: AcoesMes; hoje: string }) {
+export function MesesTable({ payments, acoes, hoje, cobrancaEm = null }: {
+  payments: BusinessBillingPayment[]
+  acoes: AcoesMes
+  hoje: string
+  /** Conta em teste grátis: o dia em que a cobrança começa; nenhum mês vence antes dele. */
+  cobrancaEm?: string | null
+}) {
   const [id, setId] = useState<string | null>(null)
   const [escolha, setEscolha] = useState<Escolha>('menu')
   const mes = payments.find((p) => p.paymentId === id) ?? null
@@ -169,7 +175,7 @@ export function MesesTable({ payments, acoes, hoje }: { payments: BusinessBillin
               </Button>
             </div>
           </Dialog>
-          <Alterar mes={mes} acao={acoes.alterar} aberto={escolha === 'edit'} onClose={fechar} />
+          <Alterar mes={mes} minimo={cobrancaEm !== null && cobrancaEm > hoje ? cobrancaEm : hoje} acao={acoes.alterar} aberto={escolha === 'edit'} onClose={fechar} />
           <Receber mes={mes} acao={acoes.receber} hoje={hoje} aberto={escolha === 'cash'} onClose={fechar} />
           {(['undoCash', 'refund', 'cancel', 'restore'] as const).map((t) => (
             <Confirmar key={t} tipo={t} mes={mes} acoes={acoes} aberto={escolha === t} onClose={fechar} />

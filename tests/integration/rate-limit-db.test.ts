@@ -139,5 +139,6 @@ test('os limites combinados', () => {
     paymentPage: { limit: 30, windowSec: 60 },
     paymentCheck: { limit: 1, windowSec: 20 },
     availability: { limit: 60, windowSec: 60 },
+    personPhoto: { limit: 20, windowSec: 3600 },
   })
 })

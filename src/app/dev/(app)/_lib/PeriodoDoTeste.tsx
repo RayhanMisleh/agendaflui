@@ -16,6 +16,11 @@ export function inicioDaCobranca(periodo: string, data: string, inicio: string, 
   return trialProblem(fim, hoje) === null ? fim : null
 }
 
+/** "Outro período" sem data, ou com uma que não vale. Só serve para avisar antes do envio: quem decide é o domínio. */
+export const faltaData = (periodo: string, data: string, hoje: string): boolean => periodo === 'date' && inicioDaCobranca(periodo, data, hoje, hoje) === null
+
+export const MSG_DATA = 'Escolha um dia de hoje até 1 ano à frente.'
+
 /** "Grátis até 09/01/2027. A cobrança começa em 10/01/2027." */
 export const fraseDoTeste = (cobrancaEm: string): string => `Grátis até ${formatLocalDate(addDays(cobrancaEm, -1))}. A cobrança começa em ${formatLocalDate(cobrancaEm)}.`
 
@@ -37,6 +42,8 @@ export function PeriodoDoTeste(p: {
 }) {
   const estende = p.inicio !== p.hoje
   const fim = inicioDaCobranca(p.periodo, p.data, p.inicio, p.hoje)
+  // O ano entra dígito a dígito (0002, 0020...): só depois de completo a data recebe o aviso.
+  const foraDoPrazo = p.data >= '1000' && faltaData(p.periodo, p.data, p.hoje)
   const mostraData = p.dataSempre === true || p.periodo === 'date'
   return (
     <div className="af-teste">
@@ -67,7 +74,7 @@ export function PeriodoDoTeste(p: {
       ) : null}
       {mostraData ? (
         <div className="af-teste__data">
-          <Field label="Último dia grátis" hint={p.dataSempre ? `Só vale com "${estende ? 'Outra data' : TITULO.date}".` : 'De hoje até 1 ano à frente.'} error={p.erros.data}>
+          <Field label="Último dia grátis" hint={p.dataSempre ? `Só vale com "${estende ? 'Outra data' : TITULO.date}".` : 'De hoje até 1 ano à frente.'} error={foraDoPrazo ? MSG_DATA : p.erros.data}>
             <Input type="date" name={p.nomes.data} value={p.data} min={p.hoje} max={addDays(p.hoje, TRIAL_MAX_DAYS - 1)} onChange={(e) => p.onData(e.target.value)} />
           </Field>
         </div>

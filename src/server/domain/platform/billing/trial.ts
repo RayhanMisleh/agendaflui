@@ -124,11 +124,14 @@ export type TrialRow = TrialView & {
   billed: boolean
 }
 
-/** Com quem falar: os testes que acabam nos próximos 7 dias e os que acabaram sem cobrança, do mais antigo ao mais novo. */
-export async function trialsToWatch(actor: PlatformAdminActor, now: Date): Promise<TrialRow[]> {
+/**
+ * Com quem falar: primeiro os testes que acabam nos próximos 7 dias (o mais perto do fim antes), depois os que acabaram sem cobrança
+ * (o mais recente antes). Vem até `WATCH_LIMIT` linhas; `total` é quantos existem.
+ */
+export async function trialsToWatch(actor: PlatformAdminActor, now: Date): Promise<{ rows: TrialRow[]; total: number }> {
   assertPlatformAdmin(actor)
   const today = todayIn(TZ, now)
-  const rows = await prisma.business.findMany({
+  const found = await prisma.business.findMany({
     where: { status: { not: 'ARCHIVED' }, trialEndsOn: { not: null, lte: localToDbDate(addDays(today, WATCH_DAYS)) } },
     orderBy: [{ trialEndsOn: 'asc' }, { name: 'asc' }],
     select: {
@@ -138,11 +141,11 @@ export async function trialsToWatch(actor: PlatformAdminActor, now: Date): Promi
       memberships: { where: { role: 'OWNER', active: true }, orderBy: { createdAt: 'asc' }, take: 1, select: { user: { select: { name: true, email: true, phone: true } } } },
     },
   })
-  return rows
-    .flatMap((b) => {
-      const trial = currentTrial(b, today)
-      if (trial === null) return []
-      return [{ ...trial, businessId: b.id, businessName: b.name, owner: b.memberships[0]?.user ?? null, billed: b.billingSubscriptions.some((s) => s.status !== 'CANCELED') }]
-    })
-    .slice(0, WATCH_LIMIT)
+  const all = found.flatMap((b): TrialRow[] => {
+    const trial = currentTrial(b, today)
+    if (trial === null) return []
+    return [{ ...trial, businessId: b.id, businessName: b.name, owner: b.memberships[0]?.user ?? null, billed: b.billingSubscriptions.some((s) => s.status !== 'CANCELED') }]
+  })
+  const rows = [...all.filter((t) => t.state === 'active'), ...all.filter((t) => t.state === 'ended').reverse()]
+  return { rows: rows.slice(0, WATCH_LIMIT), total: rows.length }
 }

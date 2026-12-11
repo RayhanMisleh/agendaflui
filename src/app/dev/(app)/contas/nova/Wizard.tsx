@@ -28,7 +28,7 @@ import { THEME_WARNING_TEXT } from '@/shared/theme/derive'
 import { ACCENT_FIELD_LABEL, PRIMARY_FIELD_LABEL, SIDEBAR_FIELD_LABEL } from '@/shared/theme/labels'
 import type { FormState } from '@/app/_lib/form-state'
 import type { PlanView } from '@/server/domain/platform/billing/plans'
-import { PeriodoDoTeste, fraseDoTeste, inicioDaCobranca } from '../../_lib/PeriodoDoTeste'
+import { MSG_DATA, PeriodoDoTeste, faltaData, fraseDoTeste, inicioDaCobranca } from '../../_lib/PeriodoDoTeste'
 import { resumoDoPlano } from '../../_lib/planos'
 import type { LimitesDeRegras } from '../[id]/FormsConta'
 import { criarConta } from './actions'
@@ -62,6 +62,8 @@ const ROTULOS: Record<string, string> = {
 
 type Estado = FormState<WizardData>
 
+const ETAPA_PLANO = STEPS.findIndex((s) => s.id === 'plano')
+
 /**
  * Assistente de nova conta. Todas as etapas são seções do MESMO formulário: sem JavaScript viram um formulário longo que
  * envia tudo de uma vez; com JavaScript mostra uma etapa por vez, com o trilho no alto e a prévia da marca ao lado.
@@ -82,6 +84,7 @@ function AssistenteDeConta({ initial, grades, limites, planos, hoje, onAgain }: 
   const [visto, setVisto] = useState<Estado>(state)
   const [slugManual, setSlugManual] = useState(() => initial.values.slug !== '' && initial.values.slug !== slugify(initial.values.name))
   const [nomeManual, setNomeManual] = useState(() => initial.values.displayName !== '' && initial.values.displayName !== initial.values.name)
+  const [cobraData, setCobraData] = useState(false)
   const tituloRef = useRef<HTMLHeadingElement>(null)
   const primeiraVez = useRef(true)
 
@@ -101,7 +104,11 @@ function AssistenteDeConta({ initial, grades, limites, planos, hoje, onAgain }: 
     tituloRef.current?.focus()
   }, [step])
 
-  const ir = (i: number) => {
+  const ir = (alvo: number) => {
+    // Sem o último dia grátis não se passa do Plano: a etapa fica (ou volta) e o campo diz o que falta.
+    const preso = alvo > ETAPA_PLANO && faltaData(v.trial, v.trialDate, hoje)
+    const i = preso ? ETAPA_PLANO : alvo
+    setCobraData(preso)
     setStep(i)
     setMaxStep((m) => Math.max(m, i))
   }
@@ -300,7 +307,7 @@ function AssistenteDeConta({ initial, grades, limites, planos, hoje, onAgain }: 
                 data={v.trialDate}
                 onData={(valor) => set('trialDate', valor)}
                 nomes={{ periodo: 'trial', data: 'trialDate' }}
-                erros={{ periodo: erro('trial'), data: erro('trialDate') }}
+                erros={{ periodo: erro('trial'), data: cobraData && faltaData(v.trial, v.trialDate, hoje) ? MSG_DATA : erro('trialDate') }}
                 hoje={hoje}
                 inicio={hoje}
                 comSemTeste
