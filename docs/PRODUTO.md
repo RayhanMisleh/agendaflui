@@ -76,6 +76,15 @@ Menu conforme capacidade e módulos (`src/ui/shells/painel-nav.ts`):
   abre o menu rápido (novo horário ou bloquear, no passo da conta); arrastar nela com o mouse seleciona um intervalo para
   bloquear; clicar num bloqueio o abre; arrastar um atendimento o remarca (também pelo teclado). A cor do cartão é a da
   situação com um profissional e a do profissional com vários. A lista agrupa por dia, com as ações da situação à vista.
+  Clicar num atendimento abre o painel (420 px à direita no computador, folha de baixo no celular; Esc fecha; `?ag=` o abre):
+  situação, data, hora e duração, pet, cliente com telefone e WhatsApp, profissional, serviços, total e anotações, e as
+  ações da situação sempre à vista: Confirmar, Concluir, Falta, Remarcar, Editar, Cancelar, Já estou livre (confirmado, hoje,
+  antes de começar, só o próprio profissional ou quem vê tudo) e Desfazer. Concluir age direto; Falta e Cancelar pedem uma
+  confirmação curta. Editar troca pet, serviços, duração, valor e observação na própria folha. Novo horário: dia, hora e
+  profissional do clique ficam numa linha ("Mudar" abre os campos); `?acao=marcar&cliente=<id>` (usado na ficha do cliente)
+  já escolhe o cliente. Bloquear: profissional (quem vê tudo), dia, "Dia inteiro" ou início e fim no passo da grade, e motivo;
+  avisa quantos atendimentos o bloqueio atinge. Clicar num bloqueio mostra horário e motivo e remove depois de confirmar.
+  Remarcar mostra os horários livres contando o próprio horário do atendimento como livre.
 - **Clientes**: lista, ficha, pets do cliente, arquivar e restaurar.
 - **Profissionais**: equipe, convites, papéis, expediente, folgas, serviços de cada um, foto.
 - **Serviços**: catálogo com foto (envio no painel; aparece nos cartões da cascata, e sem foto vale a arte do ícone), preço e tempo (único ou por animal e porte), pontos de fidelidade por serviço.

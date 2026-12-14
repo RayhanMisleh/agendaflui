@@ -37,7 +37,7 @@ Nada disso foi rodado contra o Asaas de verdade (só o `FakeAsaas`). Roteiro de 
 ## Conferir no navegador (nenhum agente abre navegador; só há testes e `npm run smoke`)
 
 - Telas a 360–375 px, foco nos diálogos, movimento reduzido, cor de loja muito clara.
-- Agenda: arrastar a ficha (mouse, teclado, folha), confirmação de conflito e encaixe na grade.
+- Agenda: arrastar a ficha (mouse, teclado, folha), confirmação de conflito e encaixe na grade; menu rápido, painel do atendimento e folhas no celular com toque real; remover bloqueio pela grade.
 - Cadastro pela loja até o quiz do pet; agendar, remarcar, cancelar fora do prazo; "Conectar Google Agenda" com o Google de verdade no celular (Android e iPhone).
 - Loja até o Mercado Pago de teste; excluir a conta na loja (com senha e só com Google).
 - `/painel/comecar` completo; envio de logo, foto da equipe e imagens; CSV de relatórios.

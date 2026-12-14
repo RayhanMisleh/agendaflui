@@ -208,7 +208,7 @@ export function AppointmentSheet({ detalhe, page, onClose, onReschedule }: { det
               <AppointmentStatusBadge status={d.status} />
               {d.squeezeIn ? <span className="af-slipdetail__tag">Encaixe</span> : null}
               <p className="af-slipdetail__when">
-                <time dateTime={d.date}>{formatLongDate(d.date)}</time>, {d.startLabel} às {d.endLabel} · {formatDuration(d.totalDurationMin)}
+                <time dateTime={d.date}>{formatLongDate(d.date)}</time>, {d.startLabel} às {d.endLabel} · <span className="af-nowrap">{formatDuration(d.totalDurationMin)}</span>
               </p>
             </div>
 

@@ -1090,6 +1090,9 @@
     flex-wrap: wrap;
     gap: 0.5rem;
   }
+  .af-slipdetail__when .af-nowrap {
+    white-space: nowrap;
+  }
   .af-slipdetail__zap {
     display: inline-flex;
     gap: 0.25rem;
