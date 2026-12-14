@@ -3,13 +3,13 @@ import { useEffect, useState } from 'react'
 import { ChevronLeft, Info } from 'lucide-react'
 import { Button, ProgressBar, StepStage } from '@/ui/components'
 import { formatDuration, formatMoney } from '@/ui/format'
-import type { AgendarCascataProps } from '../agendar/AgendarCascata'
 import { BlocoPet } from '../agendar/blocos/BlocoPet'
 import { BlocoProfissional } from '../agendar/blocos/BlocoProfissional'
 import { BlocoQuando } from '../agendar/blocos/BlocoQuando'
 import { BlocoResumo } from '../agendar/blocos/BlocoResumo'
 import { BlocoServicos } from '../agendar/blocos/BlocoServicos'
 import { Comemoracao } from '../agendar/blocos/Comemoracao'
+import type { AgendarProps } from '../agendar/tipos'
 import { useAgendar } from '../agendar/use-agendar'
 import { completo, passoValido, passosDe, proximoPasso, type Passo } from './passos'
 
@@ -18,12 +18,12 @@ import { completo, passoValido, passosDe, proximoPasso, type Passo } from './pas
  * barra de progresso e o "Continuar" que sobe quando a escolha vale. O estado e as consultas são os da cascata (`useAgendar`);
  * cada passo desenha o bloco dela. Marcou: a comemoração toma o lugar, e "Agendar outro horário" recomeça sem a pré-seleção.
  */
-export function AgendarPassos(p: AgendarCascataProps) {
+export function AgendarPassos(p: AgendarProps) {
   const [ciclo, setCiclo] = useState(0)
   return <Passos key={ciclo} {...p} {...(ciclo > 0 ? { inicial: {} } : {})} onNovo={() => setCiclo((n) => n + 1)} />
 }
 
-function Passos(p: AgendarCascataProps & { onNovo: () => void }) {
+function Passos(p: AgendarProps & { onNovo: () => void }) {
   const { s, dispatch, marcado, pet, servicos, catalogo, profissionais, prontaProf, listaProf, falhaProf, resumo, dia, hora, enviar, escopo, consultas } = useAgendar(p)
   const [pedido, setPedido] = useState<Passo>(() => passoValido(s, 'pet'))
   const [direcao, setDirecao] = useState<1 | -1>(1)
@@ -80,7 +80,6 @@ function Passos(p: AgendarCascataProps & { onNovo: () => void }) {
           {passo === 'pet' ? <BlocoPet slug={p.slug} pets={p.pets} petId={s.petId} rolar={false} voltaPara={`/${p.slug}/servicos`} onEscolher={(id) => dispatch({ type: 'pet', petId: id })} /> : null}
           {passo === 'servicos' ? (
             <BlocoServicos
-              grade
               pedido={servicos.pedido}
               tentar={servicos.tentar}
               escolhidos={s.serviceIds}

@@ -3,11 +3,10 @@ import { useCallback, useEffect, useMemo, useReducer, useState } from 'react'
 import { formatLongDate } from '@/ui/format'
 import type { EstadoCliente } from '../../_lib/estado'
 import { marcarHorario, remarcarHorario } from './actions'
-import type { AgendarCascataProps } from './AgendarCascata'
 import type { Marcado } from './blocos/Comemoracao'
 import { profissionaisPara, semanasLivres, servicosDoPet, type ProfissionalDaLista } from './consultas'
 import { blocosDe, fluxoReducer, iniciarFluxo, novaChave, type Sugestao } from './fluxo'
-import type { Consultas } from './tipos'
+import type { AgendarProps, Consultas } from './tipos'
 import { useConsulta } from './use-consulta'
 
 function consultasDe(slug: string): Consultas {
@@ -22,7 +21,7 @@ function consultasDe(slug: string): Consultas {
  * Tudo o que o Agendar sabe e faz, sem desenho: o estado das escolhas, as consultas ao servidor (serviços do pet, profissionais),
  * os acertos entre elas e marcar. A cascata do Remarcar e os passos de Serviços desenham o mesmo estado de jeitos diferentes.
  */
-export function useAgendar(p: AgendarCascataProps) {
+export function useAgendar(p: AgendarProps) {
   const consultas = useMemo(() => p.consultas ?? consultasDe(p.slug), [p.consultas, p.slug])
   const remarcando = p.modo === 'remarcar' && p.remarcacao !== undefined
   const [s, dispatch] = useReducer(fluxoReducer, undefined, () =>

@@ -32,8 +32,6 @@ export default async function RemarcarPage({ params }: Props) {
       <AgendarCascata
         slug={slug}
         today={todayIn(visit.ctx.timeZone, visit.ctx.clock())}
-        pets={[]}
-        modo="remarcar"
         remarcacao={{
           id: a.id,
           petId: a.pet?.id ?? null,

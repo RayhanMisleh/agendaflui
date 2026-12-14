@@ -86,11 +86,6 @@
     flex: none;
     margin-top: 0.125rem;
   }
-  .af-cl-casc__soma {
-    margin: 0;
-    color: var(--ink);
-    font-weight: 700;
-  }
   .af-cl-casc .is-busy {
     opacity: 0.55;
   }
@@ -183,9 +178,6 @@
   }
 
   /* Cartão grande de serviço: foto (ou a capa com o ícone), nome, tempo e preço do porte. */
-  .af-cl-casc .af-cl-carousel--card .af-cl-carousel__item {
-    width: 14rem;
-  }
   .af-cl-svcpick {
     position: relative;
     display: flex;
@@ -438,9 +430,6 @@
     }
   }
   @media (min-width: 60rem) {
-    .af-cl-casc .af-cl-carousel--card .af-cl-carousel__item {
-      width: auto;
-    }
     /* A comemoração é leitura curta: coluna no meio. */
     .af-cl-casc__done {
       width: 100%;

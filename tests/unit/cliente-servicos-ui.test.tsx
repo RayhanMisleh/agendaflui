@@ -145,3 +145,47 @@ test('horário tomado na confirmação volta ao horário com aviso e sugestões;
   await user.click(screen.getByRole('button', { name: 'Agendar outro horário' }))
   expect(await servico(/Banho/)).not.toBeChecked()
 })
+
+test('serviço vazio diz o que fazer', async () => {
+  ver(consultas({ servicos: vi.fn(async () => ({ ok: true as const, servicos: [] })) }))
+  expect(await screen.findByText('Nenhum serviço para Cão médio agora. Fale com a loja.')).toBeInTheDocument()
+})
+
+test('falha de consulta mostra a mensagem e Tentar de novo', async () => {
+  const servicos = vi
+    .fn()
+    .mockResolvedValueOnce({ ok: false, message: 'Não foi possível concluir agora.', reentrar: null })
+    .mockResolvedValue({ ok: true, servicos: [banho] })
+  const user = ver(consultas({ servicos }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível concluir agora.')
+  await user.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+  expect(await servico(/Banho/)).toBeInTheDocument()
+  expect(servicos).toHaveBeenCalledTimes(2)
+})
+
+test('dias livres numa faixa: "Mais datas" pede o bloco seguinte ao servidor', async () => {
+  const semanas = vi
+    .fn()
+    .mockResolvedValueOnce({ ok: true, dias: [{ date: '2026-11-28', horarios: [{ iso: '2026-11-28T12:00:00.000Z', label: '09:00' }] }], anterior: null, proximo: '2026-12-23' })
+    .mockResolvedValue({ ok: true, dias: [{ date: '2026-12-23', horarios: [{ iso: '2026-12-23T12:00:00.000Z', label: '09:00' }] }], anterior: '2026-11-25', proximo: null })
+  const user = ver(consultas({ semanas }), [thor], { inicial: { petId: 'thor', serviceIds: ['banho'], professionalId: 'ana' } })
+  await user.click(await screen.findByRole('button', { name: 'Mais datas' }))
+  expect(await screen.findByRole('button', { name: 'quarta-feira, 23 de dezembro' })).toBeInTheDocument()
+  expect(semanas).toHaveBeenLastCalledWith(expect.objectContaining({ from: '2026-12-23' }))
+  expect(screen.getByRole('button', { name: 'sábado, 28 de novembro' })).toBeInTheDocument()
+})
+
+test('marcado com "Qualquer um": o foco vai ao título e a comemoração mostra quem foi designado e o total gravado', async () => {
+  acoes.marcar.mockResolvedValueOnce({ ok: true, message: null, fields: {}, values: { id: 'h9', status: 'CONFIRMED', professionalName: 'Bia', totalCents: '9000' } })
+  Element.prototype.scrollIntoView = vi.fn()
+  const user = ver(consultas(), [thor], { inicial: { petId: 'thor', serviceIds: ['banho'], professionalId: null } })
+  await user.click(await screen.findByRole('button', { name: 'sábado, 28 de novembro' }))
+  await user.click(await screen.findByRole('button', { name: '14:30' }))
+  await continuar(user)
+  await user.click(await screen.findByRole('button', { name: 'Confirmar horário' }))
+  const t = await screen.findByRole('heading', { name: 'Horário marcado' })
+  expect(t).toHaveFocus()
+  const linha = (nome: string) => screen.getByText(nome, { selector: 'dt' }).parentElement as HTMLElement
+  expect(within(linha('Com')).getByText('Bia')).toBeInTheDocument()
+  expect(within(linha('Total')).getByText('R$ 90,00')).toBeInTheDocument()
+})

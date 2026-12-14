@@ -36,10 +36,10 @@ type Parts = { title: string; subject: string; content: FrameContent }
 
 const STAFF_KINDS: readonly NotificationKind[] = ['STAFF_NEW_APPOINTMENT', 'STAFF_APPOINTMENT_CANCELED', 'STAFF_APPOINTMENT_RESCHEDULED']
 
-/** O atalho do e-mail: o cliente vai ao próprio horário (ou à loja, se foi cancelado); a equipe, à agenda do painel. */
+/** O atalho do e-mail: o cliente vai ao próprio horário (ou à tela Serviços da loja, se foi cancelado); a equipe, à agenda do painel. */
 function actionOf(n: LoadedNotification, a: LoadedAppointment): { label: string; href: string } {
   if (STAFF_KINDS.includes(n.kind)) return { label: 'Abrir a agenda', href: areaLink('app', '/painel/agenda') }
-  if (n.kind === 'APPOINTMENT_CANCELED') return { label: 'Marcar outro horário', href: areaLink('app', `/${n.business.slug}`) }
+  if (n.kind === 'APPOINTMENT_CANCELED') return { label: 'Marcar outro horário', href: areaLink('app', `/${n.business.slug}/servicos`) }
   return { label: 'Ver meu horário', href: areaLink('app', `/${n.business.slug}/horarios/${a.id}`) }
 }
 

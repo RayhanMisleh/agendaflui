@@ -120,26 +120,25 @@ Menu conforme capacidade e módulos (`src/ui/shells/painel-nav.ts`):
 - **Link de banner**: `https://` abre em nova aba; um caminho da loja (`/loja`, `/premios`, `/servicos`) vale dentro dela
   (`/<slug>/loja`); `/<slug>/...` também vale. `/<slug>/servicos` abre a tela Serviços do cliente; quem não é cliente vai para o
   bloco de serviços da página pública da loja.
-- **Agendar em cascata** (só no Remarcar): cada escolha faz surgir o bloco seguinte logo abaixo, e o que já
-  foi decidido continua à vista e editável (mudar uma escolha limpa só o que depende dela). Pet (só com 2+ pets), serviços
-  (carrossel de cartões com a foto do serviço, ou a arte do ícone quando não há foto; dá para somar mais de um), profissional
-  (carrossel de rostos; "Qualquer um" primeiro; some quando só um faz os serviços), dia (carrossel só com os dias que têm horário,
-  "Mais datas" traz os 28 dias seguintes), horário (Manhã, Tarde e Noite) e o resumo com o recado opcional e "Confirmar horário".
-  Marcou: a cascata vira a comemoração (dia e hora em destaque, resumo, "Conectar Google Agenda" ou "Na sua Google Agenda", "Ver
-  detalhes" e "Agendar outro horário"). Horário tomado no meio do caminho: aviso e sugestões no bloco do horário, mesma chave de
-  idempotência. A pré-seleção (`?pet=`, `?servicos=`, `?profissional=`, em `/<slug>/servicos`, vinda do Início e dos atalhos): só
-  vale o que é deste cliente e é oferecido ao pet; com um pet só (ou loja sem nicho) abre já nos serviços ou no profissional; com
-  2+ pets abre no pet e guarda os serviços; o que não é oferecido cai com o aviso "X não é oferecido para {pet}" (serviço do Clube
-  para quem não é: "X é só para quem é do Clube"). Remarcar (`/<slug>/horarios/<id>/remarcar`) usa a mesma cascata só com
-  profissional, dia e horário; com um profissional que não faz mais o serviço, mostra o bloco do profissional com o aviso.
+- **Remarcar** (`/<slug>/horarios/<id>/remarcar`): numa tela só, cada escolha faz surgir o bloco seguinte logo abaixo, e o que
+  já foi decidido continua à vista e editável (mudar uma escolha limpa só o que depende dela). O pet e os serviços são os do
+  horário antigo e não aparecem; só profissional (carrossel de rostos; "Qualquer um" primeiro; some quando só um faz os serviços),
+  dia (carrossel só com os dias que têm horário, "Mais datas" traz os 28 dias seguintes), horário (Manhã, Tarde e Noite) e o resumo
+  com "Remarcar para este horário". Com um profissional que não faz mais o serviço, mostra o bloco do profissional com o aviso.
+  Horário tomado no meio do caminho: aviso e sugestões no bloco do horário, mesma chave de idempotência. Remarcou: a comemoração
+  (dia e hora em destaque, resumo, "Conectar Google Agenda" ou "Na sua Google Agenda", "Ver detalhes" e "Voltar ao início").
 - **Serviços** (`/<slug>/servicos`, item do menu, o único lugar de agendar): o Agendar em um passo por tela, com barra de progresso, seta de
   voltar e a barra "Continuar" (com o resumo da escolha: o total e o tempo nos serviços) acima da navegação. Passos: pet (só com
   2+ pets), serviços (grade de cartões com foto ou a arte do ícone, tempo e preço do porte do pet; mais de um), profissional
-  (some quando só um faz os serviços), dia e horário, e o resumo com "Confirmar horário". Marcou: a comemoração, com "Agendar
-  outro horário" para recomeçar. Usa as mesmas escolhas, consultas e ação de marcar da cascata do Remarcar, com a pré-seleção do endereço e
-  os avisos; horário tomado volta ao passo do horário com as sugestões. Pet shop sem pet leva ao quiz e volta para cá; o
-  "Adicionar pet" do passo do pet também volta para cá. `/<slug>/agendar` (endereço antigo, também usado depois do quiz e nos
-  atalhos "Agendar" de pets e horários) leva a `/<slug>/servicos` com a pré-seleção.
+  (some quando só um faz os serviços), dia (só os dias que têm horário, "Mais datas" traz os 28 dias seguintes) e horário (Manhã,
+  Tarde e Noite), e o resumo com o recado opcional e "Confirmar horário". Marcou: a comemoração (dia e hora em destaque, resumo,
+  "Conectar Google Agenda" ou "Na sua Google Agenda", "Ver detalhes" e "Agendar outro horário", que recomeça sem a pré-seleção).
+  Horário tomado volta ao passo do horário com aviso e sugestões, mesma chave de idempotência. A pré-seleção (`?pet=`,
+  `?servicos=`, `?profissional=`, vinda do Início e dos atalhos): só vale o que é deste cliente e é oferecido ao pet; com um pet só
+  (ou loja sem nicho) abre já nos serviços ou no profissional; com 2+ pets abre no pet e guarda os serviços; o que não é oferecido
+  cai com o aviso "X não é oferecido para {pet}" (serviço do Clube para quem não é: "X é só para quem é do Clube"). Pet shop sem
+  pet leva ao quiz e volta para cá; o "Adicionar pet" do passo do pet também volta para cá. `/<slug>/agendar` (endereço antigo,
+  também usado depois do quiz e nos atalhos "Agendar" de pets e horários) leva a `/<slug>/servicos` com a pré-seleção.
 - **Horários**: lista, detalhe, remarcar e cancelar dentro do prazo (fora do prazo, mostra o telefone da loja).
 - **Mais**: a foto da pessoa no centro, com o botão de câmera para enviar, trocar ou remover, o nome e o e-mail logo abaixo, e um
   menu só: Histórico de horários (abre em Anteriores; Próximos continua na aba), Minha conta,
