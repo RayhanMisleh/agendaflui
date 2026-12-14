@@ -55,13 +55,14 @@ function Corpo({ variant }: { variant: ClienteSkeletonVariant }) {
         </>
       )
     case 'fluxo':
+      // Os passos de Serviços: a barra de progresso, o título do passo e a grade de cartões de serviço.
       return (
         <>
           <Bloco h="0.5rem" />
-          <Bloco w="75%" h="2rem" />
+          <Bloco w="10rem" h="1.5rem" />
           <div className="af-cl-skel__choices">
-            {Array.from({ length: 4 }, (_, i) => (
-              <Bloco key={i} h="5rem" className="af-skel--card" />
+            {Array.from({ length: 6 }, (_, i) => (
+              <Bloco key={i} h="13rem" className="af-skel--card" />
             ))}
           </div>
         </>

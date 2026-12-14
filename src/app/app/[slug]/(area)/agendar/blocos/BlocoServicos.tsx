@@ -52,6 +52,7 @@ export function BlocoServicos({
   escolhidos,
   petRotulo,
   rolar,
+  grade = false,
   onAlternar,
 }: {
   pedido: Pedido<{ servicos: ServicoDoPet[] }> | null
@@ -60,6 +61,8 @@ export function BlocoServicos({
   /** "Cão médio": para a mensagem de vazio. */
   petRotulo: string | null
   rolar: boolean
+  /** Os cartões numa grade que desce (a tela Serviços) em vez do carrossel do Início. */
+  grade?: boolean
   onAlternar: (id: string) => void
 }) {
   const marcados = pedido?.ok ? pedido.servicos.filter((s) => escolhidos.includes(s.id)) : []
@@ -75,8 +78,16 @@ export function BlocoServicos({
         </p>
       ) : (
         <>
-          <Carrossel label="Serviços" variant="card" items={pedido.servicos.map((s) => ({ key: s.id, label: s.name, content: <CartaoServico s={s} marcado={escolhidos.includes(s.id)} onAlternar={() => onAlternar(s.id)} /> }))} />
-          {marcados.length > 0 ? (
+          {grade ? (
+            <div className="af-cl-svcpicks" role="group" aria-label="Serviços">
+              {pedido.servicos.map((s) => (
+                <CartaoServico key={s.id} s={s} marcado={escolhidos.includes(s.id)} onAlternar={() => onAlternar(s.id)} />
+              ))}
+            </div>
+          ) : (
+            <Carrossel label="Serviços" variant="card" items={pedido.servicos.map((s) => ({ key: s.id, label: s.name, content: <CartaoServico s={s} marcado={escolhidos.includes(s.id)} onAlternar={() => onAlternar(s.id)} /> }))} />
+          )}
+          {marcados.length > 0 && !grade ? (
             <p className="af-cl-casc__soma af-tabular" aria-live="polite">
               {somaDosServicos(marcados)}
             </p>

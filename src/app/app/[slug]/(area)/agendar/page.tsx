@@ -10,7 +10,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return metadataDaLoja((await params).slug, 'Agendar')
 }
 
-/** `/agendar` não é mais uma página: o agendar mora no Início. Leva para lá com a pré-seleção (`?pet=&servicos=&profissional=`) e a âncora. */
+/** `/agendar` é o endereço antigo do Agendar: leva à tela Serviços com a pré-seleção (`?pet=&servicos=&profissional=`). */
 export default async function AgendarPage({ params, searchParams }: Props) {
   const { slug } = await params
   const sp = await searchParams
@@ -18,5 +18,5 @@ export default async function AgendarPage({ params, searchParams }: Props) {
   const query = new URLSearchParams()
   for (const chave of ['pet', 'servicos', 'profissional']) if (um(sp[chave]) !== '') query.set(chave, um(sp[chave]))
   const texto = query.toString()
-  return redirect(`/${slug}${texto === '' ? '' : `?${texto}`}#agendar`)
+  return redirect(`/${slug}/servicos${texto === '' ? '' : `?${texto}`}`)
 }

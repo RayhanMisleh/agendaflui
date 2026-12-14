@@ -12,7 +12,7 @@ export function StepStage({ stepKey, direction, children }: { stepKey: string; d
   useEffect(() => {
     if (anterior.current === stepKey) return
     anterior.current = stepKey
-    const titulo = ref.current?.querySelector<HTMLElement>('h1[tabindex="-1"], h2[tabindex="-1"]') ?? ref.current?.querySelector<HTMLElement>('h1, h2')
+    const titulo = ref.current?.querySelector<HTMLElement>('h1[tabindex="-1"], h2[tabindex="-1"], h3[tabindex="-1"]') ?? ref.current?.querySelector<HTMLElement>('h1, h2, h3')
     if (!titulo) return
     if (titulo.getAttribute('tabindex') === null) titulo.setAttribute('tabindex', '-1')
     titulo.focus({ preventScroll: true })

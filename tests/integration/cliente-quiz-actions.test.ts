@@ -59,6 +59,12 @@ describe('salvarPetDoQuiz', () => {
     expect(r).toMatchObject({ ok: true, next: `/${c.slug}/agendar?servicos=x&pet=${mel.id}` })
   })
 
+  test('com volta=/a/servicos devolve a pessoa a Serviços, já com o pet', async () => {
+    const c = await montar()
+    const r = await salvarPetDoQuiz(c.slug, form({ name: 'Thor', species: 'DOG', size: 'SMALL', then: 'agendar', volta: `/${c.slug}/servicos` }))
+    expect(r).toMatchObject({ ok: true, next: expect.stringMatching(new RegExp(`^/${c.slug}/servicos\\?pet=`)) })
+  })
+
   test('com volta=/a/agendar?servicos=x devolve a volta; volta de fora é ignorada', async () => {
     const c = await montar()
     const r = await salvarPetDoQuiz(c.slug, form({ name: 'Thor', species: 'DOG', size: 'SMALL', then: 'agendar', volta: `/${c.slug}/agendar?servicos=x` }))

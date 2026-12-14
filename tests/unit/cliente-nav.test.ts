@@ -3,15 +3,15 @@ import { clienteImersivo, clienteNav, maisItems } from '@/ui/shells/cliente-nav'
 const ativos = (path: string, store = true) => clienteNav('a-loja', { store }, path).filter((i) => i.active).map((i) => i.label)
 
 describe('clienteNav', () => {
-  test('três itens: Início, Loja e Mais', () => {
+  test('quatro itens: Início, Serviços, Loja e Mais', () => {
     const itens = clienteNav('a-loja', { store: true }, '/a-loja')
-    expect(itens.map((i) => i.label)).toEqual(['Início', 'Loja', 'Mais'])
-    expect(itens.map((i) => i.href)).toEqual(['/a-loja', '/a-loja/loja', '/a-loja/mais'])
+    expect(itens.map((i) => i.label)).toEqual(['Início', 'Serviços', 'Loja', 'Mais'])
+    expect(itens.map((i) => i.href)).toEqual(['/a-loja', '/a-loja/servicos', '/a-loja/loja', '/a-loja/mais'])
     for (const i of itens) expect((i.shortLabel ?? '').length).toBeLessThanOrEqual(8)
   })
 
   test('Loja some com o módulo desligado', () => {
-    expect(clienteNav('a-loja', { store: false }, '/a-loja').map((i) => i.label)).toEqual(['Início', 'Mais'])
+    expect(clienteNav('a-loja', { store: false }, '/a-loja').map((i) => i.label)).toEqual(['Início', 'Serviços', 'Mais'])
   })
 
   test('Início só ativo em /a-loja; Loja na loja e nas subpáginas', () => {
@@ -20,7 +20,11 @@ describe('clienteNav', () => {
     expect(ativos('/a-loja/loja/pedidos/abc')).toEqual(['Loja'])
   })
 
-  test.each(['/a-loja/mais', '/a-loja/horarios', '/a-loja/horarios/abc', '/a-loja/pets/x', '/a-loja/premios', '/a-loja/premios/extrato', '/a-loja/agendar', '/a-loja/mais/excluir'])(
+  test.each(['/a-loja/servicos', '/a-loja/servicos?pet=x', '/a-loja/agendar'])('Serviços fica ativo em %s (a tela e os passos dela)', (p) => {
+    expect(ativos(p.split('?')[0] ?? p)).toEqual(['Serviços'])
+  })
+
+  test.each(['/a-loja/mais', '/a-loja/horarios', '/a-loja/horarios/abc', '/a-loja/pets/x', '/a-loja/premios', '/a-loja/premios/extrato', '/a-loja/mais/excluir'])(
     'Mais fica ativo em %s',
     (p) => {
       expect(ativos(p)).toEqual(['Mais'])
@@ -60,6 +64,7 @@ describe('clienteImersivo', () => {
     ['/a-loja/boas-vindas', true],
     ['/a-loja/boas-vindas/x', true],
     ['/a-loja/agendar', false],
+    ['/a-loja/servicos', false],
     ['/a-loja/horarios/abc/remarcar', false],
     ['/a-loja', false],
     ['/a-loja/horarios', false],
