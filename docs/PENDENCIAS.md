@@ -57,7 +57,7 @@ Nada disso foi rodado contra o Asaas de verdade (só o `FakeAsaas`). Roteiro de 
 - Telefone estrangeiro sem `+` com 10 ou 11 dígitos é tratado como brasileiro.
 - Relatórios: `byDay` agrega dia a dia (até 366 consultas); `orders` sem índice em `paid_at`.
 - `isUniqueViolation` olha só o código `P2002`, sem conferir qual índice.
-- `labelOfMinute` (`ui/components/planner/drag-math.ts`) repete `minuteLabel` do servidor.
+- `labelOfMinute` (`ui/components/agenda/drag-math.ts`) repete `minuteLabel` do servidor.
 - `scripts/dev.ts` registra `SIGINT`/`SIGTERM` só depois de subir banco e Next: Ctrl+C na partida deixa o banco ligado.
 - Agenda no celular com uma coluna: seta do teclado pode mover a prévia para coluna oculta (`use-drag-reschedule.ts`).
 - `Tabs` com `href` sem `aria-current`; `Dialog` intercepta Esc de filhos.

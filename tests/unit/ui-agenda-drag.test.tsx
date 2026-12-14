@@ -1,36 +1,24 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { PlannerDay } from '@/ui/components'
-import type { PlannerColumn } from '@/ui/components'
+import { AgendaGrid } from '@/ui/components'
+import type { GridColumn } from '@/ui/components'
+import { slip } from './agenda-fixtures'
 
-const slip = (id: string, professionalId: string, topMin: number, extra: Partial<PlannerColumn['slips'][number]> = {}): PlannerColumn['slips'][number] => ({
-  id,
-  professionalId,
-  colorIndex: 0,
-  status: 'CONFIRMED',
-  customerName: `Cliente ${id}`,
-  petName: null,
-  squeezeIn: false,
-  services: 'Banho',
-  startLabel: '14:00',
-  endLabel: '15:00',
-  box: { id, topMin, heightMin: 60, lane: 0, lanes: 1 },
-  attention: false,
-  draggable: true,
-  ...extra,
-})
+const coluna = (key: string, title: string, slips: GridColumn['slips']): GridColumn => ({ key, date: '2026-11-17', professionalId: key, title, subtitle: '', avatarUrl: null, colorIndex: 0, isToday: false, closed: false, inactive: false, working: [], slips, blocks: [] })
 
-const COLUNAS: PlannerColumn[] = [
-  { id: 'ana', name: 'Ana', slips: [slip('s1', 'ana', 360), slip('fixa', 'ana', 120, { status: 'COMPLETED', draggable: false, startLabel: '10:00' })], blocks: [], gaps: [], inactive: false, avatarUrl: null, colorIndex: 0, working: [] },
-  { id: 'caio', name: 'Caio', slips: [], blocks: [], gaps: [], inactive: false, avatarUrl: null, colorIndex: 0, working: [] },
+const COLUNAS: GridColumn[] = [
+  coluna('ana', 'Ana', [slip('s1', 'ana', 360, { draggable: true }), slip('fixa', 'ana', 120, { status: 'COMPLETED', draggable: false, startLabel: '10:00' })]),
+  coluna('caio', 'Caio', []),
 ]
 const HORAS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17].map((h) => ({ min: h * 60, label: `${String(h).padStart(2, '0')}:00` }))
 
-function montar(extra: Partial<React.ComponentProps<typeof PlannerDay>> = {}) {
+const PROPS = { view: 'dia', startMin: 480, endMin: 1080, hours: HORAS, nowMin: null, step: 15, byProfessional: false, canCross: true, canSelect: true, label: 'Agenda', scrollKey: 'a', marker: null, onOpenSlip: () => {}, onOpenBlock: () => {}, onEmptyClick: () => {}, onSelectRange: () => {}, onHeaderClick: () => {} } as const
+
+function montar(extra: Partial<React.ComponentProps<typeof AgendaGrid>> = {}) {
   const onMove = vi.fn()
   const onOpenSlip = vi.fn()
-  render(<PlannerDay columns={COLUNAS} startMin={480} endMin={1080} hours={HORAS} nowMin={null} step={15} canCross onMove={onMove} onOpenSlip={onOpenSlip} onBookGap={() => {}} label="Agenda" {...extra} />)
+  render(<AgendaGrid columns={COLUNAS} {...PROPS} onMove={onMove} onOpenSlip={onOpenSlip} {...extra} />)
   return { onMove, onOpenSlip }
 }
 
@@ -44,7 +32,7 @@ describe('teclado', () => {
     expect(screen.getByRole('status')).toHaveTextContent('14:45')
     await userEvent.keyboard('{Enter}')
     expect(onMove).toHaveBeenCalledTimes(1)
-    expect(onMove).toHaveBeenCalledWith('s1', { professionalId: 'ana', startMin: 840 + 45 })
+    expect(onMove).toHaveBeenCalledWith('s1', { columnId: 'ana', startMin: 840 + 45 })
     expect(onOpenSlip).not.toHaveBeenCalled()
   })
 
@@ -62,7 +50,7 @@ describe('teclado', () => {
     const { onMove } = montar()
     ficha().focus()
     await userEvent.keyboard('{ArrowRight}{Enter}')
-    expect(onMove).toHaveBeenCalledWith('s1', { professionalId: 'caio', startMin: 840 })
+    expect(onMove).toHaveBeenCalledWith('s1', { columnId: 'caio', startMin: 840 })
   })
 
   test('sem poder trocar de coluna, a seta para o lado não faz nada', async () => {
@@ -78,7 +66,7 @@ describe('teclado', () => {
     await userEvent.keyboard('{ArrowDown}'.repeat(40))
     await userEvent.keyboard('{Enter}')
     // 1080 (fim) - 60 (duração) = 1020
-    expect(onMove).toHaveBeenCalledWith('s1', { professionalId: 'ana', startMin: 1020 })
+    expect(onMove).toHaveBeenCalledWith('s1', { columnId: 'ana', startMin: 1020 })
     onMove.mockClear()
     ficha().focus()
     await userEvent.keyboard('{Enter}')
@@ -102,7 +90,7 @@ describe('teclado', () => {
 
 describe('ponteiro', () => {
   function medir() {
-    for (const [i, corpo] of Array.from(document.querySelectorAll<HTMLElement>('.af-planner__body')).entries()) {
+    for (const [i, corpo] of Array.from(document.querySelectorAll<HTMLElement>('.af-grid__body')).entries()) {
       corpo.getBoundingClientRect = () => ({ left: 100 + i * 200, right: 300 + i * 200, top: 50, bottom: 50 + 600 * 1.6, width: 200, height: 960, x: 100 + i * 200, y: 50, toJSON: () => ({}) })
     }
     ficha().getBoundingClientRect = () => ({ left: 100, right: 300, top: 50 + 360 * 1.6, bottom: 50 + 420 * 1.6, width: 200, height: 96, x: 100, y: 626, toJSON: () => ({}) })
@@ -114,11 +102,11 @@ describe('ponteiro', () => {
     const f = ficha()
     fireEvent.pointerDown(f, { pointerType: 'mouse', button: 0, clientX: 150, clientY: 640, pointerId: 1 })
     fireEvent.pointerMove(window, { pointerType: 'mouse', clientX: 350, clientY: 50 + 96 + 14, pointerId: 1 })
-    expect(document.querySelector('.af-planner__preview')).not.toBeNull()
+    expect(document.querySelector('.af-ev--preview')).not.toBeNull()
     fireEvent.pointerUp(window, { pointerType: 'mouse', clientX: 350, clientY: 50 + 96 + 14, pointerId: 1 })
     // topo da ficha = y - (640 - 626) = 146 -> 60 min depois do começo -> 09:00
-    expect(onMove).toHaveBeenCalledWith('s1', { professionalId: 'caio', startMin: 540 })
-    expect(document.querySelector('.af-planner__preview')).toBeNull()
+    expect(onMove).toHaveBeenCalledWith('s1', { columnId: 'caio', startMin: 540 })
+    expect(document.querySelector('.af-ev--preview')).toBeNull()
     fireEvent.click(f)
     expect(onOpenSlip).not.toHaveBeenCalled()
   })
@@ -141,7 +129,7 @@ describe('ponteiro', () => {
     fireEvent.pointerMove(window, { pointerType: 'touch', clientX: 350, clientY: 200, pointerId: 1 })
     fireEvent.pointerUp(window, { pointerType: 'touch', clientX: 350, clientY: 200, pointerId: 1 })
     expect(onMove).not.toHaveBeenCalled()
-    expect(document.querySelector('.af-planner__preview')).toBeNull()
+    expect(document.querySelector('.af-ev--preview')).toBeNull()
   })
 
   test('soltar fora das colunas ou apertar Esc cancela, e a ficha fica onde estava', () => {
@@ -195,41 +183,33 @@ describe('avisos e foco', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Movimento cancelado.')
   })
 
-  test('quando a ficha enviada troca de coluna, o foco vai com ela', async () => {
+  test('quando o cartão enviado troca de coluna, o foco vai com ele', async () => {
     const onMove = vi.fn()
-    const props = { startMin: 480, endMin: 1080, hours: HORAS, nowMin: null, step: 15, canCross: true, onMove, onOpenSlip: () => {}, onBookGap: () => {}, label: 'Agenda' }
-    const { rerender } = render(<PlannerDay columns={COLUNAS} {...props} />)
+    const { rerender } = render(<AgendaGrid columns={COLUNAS} {...PROPS} onMove={onMove} />)
     ficha().focus()
     await userEvent.keyboard('{ArrowRight}{Enter}')
-    expect(onMove).toHaveBeenCalledWith('s1', { professionalId: 'caio', startMin: 840 })
-    const movida: PlannerColumn[] = [
-      { ...COLUNAS[0]!, slips: COLUNAS[0]!.slips.filter((x) => x.id !== 's1') },
-      { ...COLUNAS[1]!, slips: [slip('s1', 'caio', 360)] },
-    ]
-    rerender(<PlannerDay columns={movida} {...props} />)
+    expect(onMove).toHaveBeenCalledWith('s1', { columnId: 'caio', startMin: 840 })
+    const movida = [coluna('ana', 'Ana', COLUNAS[0]!.slips.filter((x) => x.id !== 's1')), coluna('caio', 'Caio', [slip('s1', 'caio', 360, { draggable: true })])]
+    rerender(<AgendaGrid columns={movida} {...PROPS} onMove={onMove} />)
     expect(ficha()).toHaveFocus()
   })
 
-  test('quem pegou o foco em outro lugar não o perde para a ficha', async () => {
+  test('quem pegou o foco em outro lugar não o perde para o cartão', async () => {
     const onMove = vi.fn()
-    const props = { startMin: 480, endMin: 1080, hours: HORAS, nowMin: null, step: 15, canCross: true, onMove, onOpenSlip: () => {}, onBookGap: () => {}, label: 'Agenda' }
     const { rerender } = render(
       <>
         <button type="button">Outro</button>
-        <PlannerDay columns={COLUNAS} {...props} />
+        <AgendaGrid columns={COLUNAS} {...PROPS} onMove={onMove} />
       </>,
     )
     ficha().focus()
     await userEvent.keyboard('{ArrowRight}{Enter}')
     screen.getByRole('button', { name: 'Outro' }).focus()
-    const movida: PlannerColumn[] = [
-      { ...COLUNAS[0]!, slips: COLUNAS[0]!.slips.filter((x) => x.id !== 's1') },
-      { ...COLUNAS[1]!, slips: [slip('s1', 'caio', 360)] },
-    ]
+    const movida = [coluna('ana', 'Ana', COLUNAS[0]!.slips.filter((x) => x.id !== 's1')), coluna('caio', 'Caio', [slip('s1', 'caio', 360, { draggable: true })])]
     rerender(
       <>
         <button type="button">Outro</button>
-        <PlannerDay columns={movida} {...props} />
+        <AgendaGrid columns={movida} {...PROPS} onMove={onMove} />
       </>,
     )
     expect(screen.getByRole('button', { name: 'Outro' })).toHaveFocus()

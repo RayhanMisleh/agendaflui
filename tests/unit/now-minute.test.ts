@@ -1,4 +1,4 @@
-import { nowMinute } from '@/ui/components/planner/now-minute'
+import { nowMinute } from '@/ui/components/agenda/now-minute'
 
 test('sem minuto do servidor não há linha', () => {
   expect(nowMinute(null, 0, 120_000)).toBeNull()

@@ -297,6 +297,11 @@
     display: flex;
     gap: 0.75rem;
   }
+  .af-shellskel__strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(3.25rem, 1fr));
+    gap: 0.25rem;
+  }
   /* A barra lateral (e o seu menu) só existe no computador; a moldura (`shells.css`) já a desenha. */
   .af-shellskel__nav {
     display: none;

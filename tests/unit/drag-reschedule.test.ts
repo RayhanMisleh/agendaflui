@@ -1,4 +1,4 @@
-import { dropTarget, labelOfMinute, snapToStep } from '@/ui/components/planner/drag-math'
+import { dropTarget, labelOfMinute, snapToStep } from '@/ui/components/agenda/drag-math'
 
 describe('snapToStep', () => {
   test('arredonda para o passo mais próximo da grade da conta', () => {

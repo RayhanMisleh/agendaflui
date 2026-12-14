@@ -1,13 +1,15 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, PointerEvent as ReactPointerEvent, RefObject } from 'react'
-import type { PageColumn, PageSlip } from '@/server/domain/scheduling/agenda-page'
+import type { PageSlip } from '@/server/domain/scheduling/agenda-page'
 import { dropTarget, labelOfMinute } from './drag-math'
-import { PX_PER_MIN } from './metrics'
 
-export type MoveTarget = { professionalId: string; startMin: number }
+/** Para onde a ficha vai: a coluna (um profissional no dia, um dia na semana) e o minuto. */
+export type MoveTarget = { columnId: string; startMin: number }
 
-export type MovePreview = { slipId: string; professionalId: string; startMin: number; heightMin: number; label: string }
+export type DragColumn = { id: string; name: string }
+
+export type MovePreview = { slipId: string; columnId: string; startMin: number; heightMin: number; label: string }
 
 /** Quantos pixels o ponteiro precisa andar para um clique virar arrasto. */
 const LIMIAR = 4
@@ -18,18 +20,18 @@ const ENVIADO = 'Enviado para confirmar.'
 const FOCO_ESPERA_MS = 8000
 
 type Args = {
-  columns: PageColumn[]
+  columns: DragColumn[]
   windowStartMin: number
   windowEndMin: number
   step: number
-  /** `true` para quem vê todas as agendas: pode soltar em outra coluna. Os demais só movem dentro da própria. */
+  /** `true` quando soltar em outra coluna vale (outro profissional no dia, outro dia na semana); senão só dentro da própria. */
   canCross: boolean
   onMove: ((slipId: string, target: MoveTarget) => void) | undefined
   /** O corpo de cada coluna (a área das fichas), por profissional. */
   bodies: RefObject<Map<string, HTMLElement>>
 }
 
-type Session = { slip: PageSlip; startX: number; startY: number; grab: number; started: boolean; cancelled: boolean; target: MoveTarget | null }
+type Session = { slip: PageSlip; columnId: string; startX: number; startY: number; grab: number; started: boolean; cancelled: boolean; target: MoveTarget | null }
 
 /**
  * Remarcar arrastando. Mouse e caneta: arrastar a ficha mostra a prévia encaixada na grade e, ao soltar, entrega o alvo a
@@ -52,12 +54,14 @@ export function useDragReschedule(args: Args) {
 
   const alvoDe = useCallback((s: Session, x: number, y: number): MoveTarget | null => {
     const a = latest.current
-    const permitidas = a.canCross ? a.columns : a.columns.filter((c) => c.id === s.slip.professionalId)
+    const permitidas = a.canCross ? a.columns : a.columns.filter((c) => c.id === s.columnId)
     const rects = permitidas.map((c) => a.bodies.current.get(c.id)?.getBoundingClientRect() ?? { left: 0, right: 0, top: 0, bottom: 0 })
-    const alvo = dropTarget({ x, y: y - s.grab }, rects, a.windowStartMin, PX_PER_MIN, a.step)
+    // Os pixels por minuto saem da própria coluna (a altura da hora é do CSS e muda entre computador e celular).
+    const altura = (rects[0]?.bottom ?? 0) - (rects[0]?.top ?? 0)
+    const alvo = dropTarget({ x, y: y - s.grab }, rects, a.windowStartMin, altura / (a.windowEndMin - a.windowStartMin), a.step)
     const coluna = alvo ? permitidas[alvo.professionalIndex] : undefined
     if (!alvo || !coluna) return null
-    return { professionalId: coluna.id, startMin: Math.min(alvo.startMin, a.windowEndMin - s.slip.box.heightMin) }
+    return { columnId: coluna.id, startMin: Math.min(alvo.startMin, a.windowEndMin - s.slip.box.heightMin) }
   }, [])
 
   const limpar = useCallback(() => {
@@ -69,15 +73,15 @@ export function useDragReschedule(args: Args) {
 
   useEffect(() => limpar, [limpar])
 
-  const origem = (slip: PageSlip): MoveTarget => ({ professionalId: slip.professionalId, startMin: latest.current.windowStartMin + slip.box.topMin })
-  const igual = (a: MoveTarget, b: MoveTarget) => a.professionalId === b.professionalId && a.startMin === b.startMin
+  const origem = (slip: PageSlip, columnId: string): MoveTarget => ({ columnId, startMin: latest.current.windowStartMin + slip.box.topMin })
+  const igual = (a: MoveTarget, b: MoveTarget) => a.columnId === b.columnId && a.startMin === b.startMin
 
   const aoPressionar = useCallback(
-    (slip: PageSlip, e: ReactPointerEvent<HTMLElement>) => {
+    (slip: PageSlip, columnId: string, e: ReactPointerEvent<HTMLElement>) => {
       if (!latest.current.onMove || !slip.draggable || e.pointerType === 'touch' || e.button !== 0) return
       limpar()
       const rect = e.currentTarget.getBoundingClientRect()
-      const s: Session = { slip, startX: e.clientX, startY: e.clientY, grab: e.clientY - rect.top, started: false, cancelled: false, target: null }
+      const s: Session = { slip, columnId, startX: e.clientX, startY: e.clientY, grab: e.clientY - rect.top, started: false, cancelled: false, target: null }
       session.current = s
 
       const mover = (ev: PointerEvent) => {
@@ -97,7 +101,7 @@ export function useDragReschedule(args: Args) {
             suppress.current = false
           }, 0)
         }
-        if (alvo && !igual(alvo, origem(slip))) latest.current.onMove?.(slip.id, alvo)
+        if (alvo && !igual(alvo, origem(slip, columnId))) latest.current.onMove?.(slip.id, alvo)
       }
       const teclar = (ev: KeyboardEvent | globalThis.KeyboardEvent) => {
         if (ev.key !== 'Escape') return
@@ -151,7 +155,7 @@ export function useDragReschedule(args: Args) {
     }
   }, [])
 
-  const aoTeclar = useCallback((slip: PageSlip, e: KeyboardEvent<HTMLElement>) => {
+  const aoTeclar = useCallback((slip: PageSlip, columnId: string, e: KeyboardEvent<HTMLElement>) => {
     const a = latest.current
     if (!a.onMove || !slip.draggable) return
     const atual = teclado.current?.slipId === slip.id ? teclado.current : null
@@ -163,8 +167,8 @@ export function useDragReschedule(args: Args) {
     }
     if (e.key === 'Enter' && atual) {
       e.preventDefault()
-      const alvo = { professionalId: atual.professionalId, startMin: atual.startMin }
-      const mudou = !igual(alvo, origem(slip))
+      const alvo = { columnId: atual.columnId, startMin: atual.startMin }
+      const mudou = !igual(alvo, origem(slip, columnId))
       fixarTeclado(null, undefined, mudou ? ENVIADO : CANCELADO)
       if (mudou) {
         foco.current = { id: slip.id, ate: performance.now() + FOCO_ESPERA_MS }
@@ -172,29 +176,29 @@ export function useDragReschedule(args: Args) {
       }
       return
     }
-    const base = atual ?? { slipId: slip.id, ...origem(slip), heightMin: slip.box.heightMin, label: '' }
-    let { professionalId, startMin } = base
+    const base = atual ?? { slipId: slip.id, ...origem(slip, columnId), heightMin: slip.box.heightMin, label: '' }
+    let { columnId: coluna, startMin } = base
     if (e.key === 'ArrowDown') startMin += a.step
     else if (e.key === 'ArrowUp') startMin -= a.step
     else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       if (!a.canCross) return
-      const i = a.columns.findIndex((c) => c.id === professionalId)
+      const i = a.columns.findIndex((c) => c.id === coluna)
       const vizinha = a.columns[i + (e.key === 'ArrowRight' ? 1 : -1)]
-      if (vizinha) professionalId = vizinha.id
+      if (vizinha) coluna = vizinha.id
     } else return
     e.preventDefault()
     startMin = Math.min(a.windowEndMin - slip.box.heightMin, Math.max(a.windowStartMin, startMin))
     fixarTeclado(
-      { slipId: slip.id, professionalId, startMin, heightMin: slip.box.heightMin, label: labelOfMinute(startMin) },
-      a.columns.find((c) => c.id === professionalId)?.name,
+      { slipId: slip.id, columnId: coluna, startMin, heightMin: slip.box.heightMin, label: labelOfMinute(startMin) },
+      a.columns.find((c) => c.id === coluna)?.name,
     )
   }, [])
 
-  const bind = (slip: PageSlip) => ({
+  const bind = (slip: PageSlip, columnId: string) => ({
     draggable: enabled && slip.draggable,
     lifted: preview?.slipId === slip.id,
-    onPointerDown: (e: ReactPointerEvent<HTMLElement>) => aoPressionar(slip, e),
-    onKeyDown: (e: KeyboardEvent<HTMLElement>) => aoTeclar(slip, e),
+    onPointerDown: (e: ReactPointerEvent<HTMLElement>) => aoPressionar(slip, columnId, e),
+    onKeyDown: (e: KeyboardEvent<HTMLElement>) => aoTeclar(slip, columnId, e),
     onBlur: () => {
       if (teclado.current?.slipId === slip.id) fixarTeclado(null, undefined, CANCELADO)
     },

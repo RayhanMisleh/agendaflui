@@ -75,11 +75,28 @@ function Corpo({ variant }: { variant: ShellSkeletonVariant }) {
     case 'planner':
       return (
         <>
-          <div className="af-shellskel__tools">
-            <Bloco w="9rem" h="2.75rem" className="af-skel--field" />
-            <Bloco w="6rem" h="2.75rem" className="af-skel--field" />
+          <div className="af-shellskel__card">
+            <div className="af-shellskel__tools">
+              <Bloco w="2.75rem" h="2.75rem" className="af-skel--field" />
+              <Bloco w="min(12rem, 40%)" h="2.75rem" className="af-skel--field" />
+              <Bloco w="2.75rem" h="2.75rem" className="af-skel--field" />
+              <Bloco w="5rem" h="2.75rem" className="af-skel--field" />
+            </div>
+            <div className="af-shellskel__strip">
+              {Array.from({ length: 7 }, (_, i) => (
+                <Bloco key={i} h="3.5rem" className="af-skel--field" />
+              ))}
+            </div>
+            <Bloco w="min(16rem, 70%)" />
           </div>
-          <Bloco h="min(28rem, 60dvh)" className="af-skel--card" />
+          <div className="af-shellskel__card">
+            <div className="af-shellskel__strip">
+              {Array.from({ length: 3 }, (_, i) => (
+                <Bloco key={i} h="2.75rem" />
+              ))}
+            </div>
+            <Bloco h="min(26rem, 52dvh)" className="af-skel--card" />
+          </div>
         </>
       )
   }

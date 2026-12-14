@@ -69,7 +69,13 @@ Os comentários e testes citam essas regras pelo número.
 Menu conforme capacidade e módulos (`src/ui/shells/painel-nav.ts`):
 
 - **Início**: resumo do dia e lista do que falta configurar.
-- **Agenda**: dia e semana por profissional; marcar, remarcar (inclusive arrastando), mudar situação, bloquear horário.
+- **Agenda** (`/painel/agenda`, a URL guarda `visao=dia|semana|lista`, `data`, `profissionais=a,b`, `cancelados=1`, `lista=dia|semana`):
+  barra com ‹ data › (o título abre o seletor de data), Hoje, Dia | Semana | Lista, faixa da semana, chips de profissionais
+  (só para quem vê todas as agendas), chip Cancelados e o resumo (marcados, concluídos, livres, bloqueios). Dia e Semana são
+  uma grade só (64 px por hora no computador, 56 no celular; no celular a semana vira a lista da semana). Clicar na área vazia
+  abre o menu rápido (novo horário ou bloquear, no passo da conta); arrastar nela com o mouse seleciona um intervalo para
+  bloquear; clicar num bloqueio o abre; arrastar um atendimento o remarca (também pelo teclado). A cor do cartão é a da
+  situação com um profissional e a do profissional com vários. A lista agrupa por dia, com as ações da situação à vista.
 - **Clientes**: lista, ficha, pets do cliente, arquivar e restaurar.
 - **Profissionais**: equipe, convites, papéis, expediente, folgas, serviços de cada um, foto.
 - **Serviços**: catálogo com foto (envio no painel; aparece nos cartões da cascata, e sem foto vale a arte do ícone), preço e tempo (único ou por animal e porte), pontos de fidelidade por serviço.

@@ -1,13 +1,14 @@
 import type { CSSProperties, KeyboardEventHandler, PointerEventHandler } from 'react'
 import type { PageSlip } from '@/server/domain/scheduling/agenda-page'
 import { SITUACOES } from './AppointmentStatusBadge'
+import { boxVars, slipColor } from './agenda/grid-math'
 import { cx } from './cx'
-import { PX_PER_MIN } from './planner/metrics'
 
 /**
- * A ficha de um atendimento na grade: botão cheio na cor da conta (caramelo quando pede atenção). A altura é proporcional
- * à duração; fichas que se sobrepõem dividem a largura. O conteúdo se adapta à altura (consulta de contêiner no CSS): curta mostra
- * pet e hora numa linha, média acrescenta cliente e serviço, alta mostra tudo, sem nunca sobrepor texto. O nome acessível diz hora, cliente, serviços e situação, nunca só cor.
+ * O cartão de um atendimento na grade: fundo claro na cor (a situação quando só um profissional aparece, o profissional
+ * quando vários dividem a grade) e faixa de 4 px à esquerda. O que cabe depende da ALTURA (consulta de contêiner no CSS):
+ * compacto mostra hora e pet, o normal pet e serviço, o espaçoso acrescenta o horário completo e o cliente. O nome acessível
+ * diz hora, pet ou cliente, serviços e situação, nunca só cor. Quem posiciona é o CSS, pelas variáveis de `boxVars`.
  */
 export type SlipDrag = {
   draggable: boolean
@@ -18,23 +19,18 @@ export type SlipDrag = {
   consumeClick: () => boolean
 }
 
-export function AppointmentSlip({ slip, onOpen, drag }: { slip: PageSlip; onOpen: (id: string) => void; drag?: SlipDrag }) {
+export function AppointmentSlip({ slip, onOpen, drag, byProfessional = false }: { slip: PageSlip; onOpen: (id: string) => void; drag?: SlipDrag; byProfessional?: boolean }) {
   const situacao = SITUACOES[slip.status].texto
-  const { box } = slip
   const principal = slip.petName ?? slip.customerName
-  const style: CSSProperties & Record<`--${string}`, string> = {
-    top: `${box.topMin * PX_PER_MIN}px`,
-    height: `${box.heightMin * PX_PER_MIN}px`,
-    '--lane': String(box.lane),
-    '--lanes': String(box.lanes),
-  }
+  const style: CSSProperties & Record<`--${string}`, string> = { ...boxVars(slip.box), '--ec': slipColor(slip.status, slip.colorIndex, byProfessional) }
   return (
     <button
       type="button"
+      data-event="slip"
       data-slip={slip.id}
       data-status={slip.status}
       aria-label={`${slip.startLabel}, ${principal}, ${slip.services}, ${situacao}${slip.squeezeIn ? ', encaixe' : ''}`}
-      className={cx('af-slip', `af-slip--${slip.status.toLowerCase().replace('_', '-')}`, slip.attention && 'af-slip--attention', slip.squeezeIn && 'af-slip--squeeze', drag?.draggable && 'af-slip--movable', drag?.lifted && 'af-slip--lifted')}
+      className={cx('af-ev', `af-ev--${slip.status.toLowerCase().replace('_', '-')}`, slip.attention && 'af-ev--attention', slip.squeezeIn && 'af-ev--squeeze', drag?.draggable && 'af-ev--movable', drag?.lifted && 'af-ev--lifted')}
       style={style}
       onClick={() => {
         if (drag?.consumeClick()) return
@@ -42,15 +38,16 @@ export function AppointmentSlip({ slip, onOpen, drag }: { slip: PageSlip; onOpen
       }}
       {...(drag?.draggable ? { onPointerDown: drag.onPointerDown, onKeyDown: drag.onKeyDown, onBlur: drag.onBlur } : {})}
     >
-      <span className="af-slip__box">
-        <span className="af-slip__name">{principal}</span>
-        <span className="af-slip__time">
-          {slip.startLabel}
-          <span className="af-slip__end"> às {slip.endLabel}</span>
+      <span className="af-ev__box">
+        <span className="af-ev__time">{slip.startLabel}</span>
+        <span className="af-ev__name">{principal}</span>
+        <span className="af-ev__service">{slip.services}</span>
+        <span className="af-ev__when">
+          {slip.startLabel} – {slip.endLabel}
+          {slip.petName ? ` · ${slip.customerName}` : ''}
         </span>
-        <span className="af-slip__service">{slip.petName ? `${slip.customerName} · ${slip.services}` : slip.services}</span>
-        {slip.status === 'CONFIRMED' ? null : <span className="af-slip__status">{situacao}</span>}
-        {slip.squeezeIn ? <span className="af-slip__tag">Encaixe</span> : null}
+        {slip.status === 'CONFIRMED' ? null : <span className="af-ev__status">{situacao}</span>}
+        {slip.squeezeIn ? <span className="af-ev__tag">Encaixe</span> : null}
       </span>
     </button>
   )

@@ -4,10 +4,10 @@ import { join } from 'node:path'
 const css = (f: string) => readFileSync(join(__dirname, '../../../src/ui/styles', f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
 
 describe('responsivo: regras que não podem se perder', () => {
-  test('a ficha da agenda se adapta à altura por consulta de contêiner (curta, média e alta)', () => {
+  test('o cartão da agenda se adapta à altura por consulta de contêiner (compacto, normal e espaçoso)', () => {
     const planner = css('planner.css')
-    expect(planner).toMatch(/\.af-slip__box\s*\{[^}]*container:\s*af-slip\s*\/\s*size/)
-    expect(planner.match(/@container af-slip/g)?.length).toBeGreaterThanOrEqual(3)
+    expect(planner).toMatch(/\.af-ev\s*\{[^}]*container:\s*af-ev\s*\/\s*size/)
+    expect(planner.match(/@container af-ev/g)?.length).toBeGreaterThanOrEqual(2)
   })
 
   test('a tabela de dados vira lista de cartões no contêiner estreito e tem largura mínima por coluna', () => {

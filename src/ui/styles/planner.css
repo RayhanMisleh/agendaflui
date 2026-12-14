@@ -1,120 +1,308 @@
 /*
- * Agenda do painel do negócio: a grade do dia (horas na margem, uma coluna por profissional, fichas cheias na cor da conta,
- * vagas tracejadas, bloqueios hachurados, linha do agora em caramelo) e a semana em colunas compactas. Como a `DayAgenda`
- * do site. Cartão sem sombra; só o que flutua tem sombra. Movimento só em resposta a ação e desligado com
- * `prefers-reduced-motion`. A hachura e as linhas da grade são traços da própria grade, guardados em variáveis.
+ * Agenda do painel do negócio, no padrão da agenda da SANS: barra (data, visão, faixa da semana, profissionais, resumo), a
+ * grade única de Dia e Semana (horas fixas, 64 px por hora no computador e 56 no celular, cartões por altura), a lista por
+ * dia e o menu rápido da área vazia. A altura da hora (`--af-ph`) é daqui: o JavaScript só manda minutos. Cartão sem
+ * sombra; só o que flutua tem sombra. Movimento só em resposta a ação e desligado com `prefers-reduced-motion`.
  */
 @layer components {
   .af-agenda {
-    display: grid;
-    gap: 1rem;
-    min-width: 0;
-  }
-  .af-agenda__bar {
+    /* Cores dos profissionais: oito, derivadas do tema da conta. */
+    --af-pc-0: var(--brand);
+    --af-pc-1: var(--accent);
+    --af-pc-2: var(--success);
+    --af-pc-3: color-mix(in srgb, var(--brand) 55%, var(--accent));
+    --af-pc-4: color-mix(in srgb, var(--accent) 55%, var(--danger));
+    --af-pc-5: color-mix(in srgb, var(--brand) 55%, var(--ink));
+    --af-pc-6: color-mix(in srgb, var(--success) 50%, var(--accent));
+    --af-pc-7: color-mix(in srgb, var(--danger) 60%, var(--ink));
+    --af-ph: 64px;
+    /* Os traços da grade e as hachuras ficam em variáveis (a marca não usa gradiente de fundo). */
+    --af-hatch-off: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--ink-muted) 26%, transparent) 5px 6px);
+    --af-hatch-block: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--danger) 26%, transparent) 5px 6px);
+    --af-lines:
+      linear-gradient(to bottom, var(--line) 0 1px, transparent 1px),
+      linear-gradient(to bottom, color-mix(in srgb, var(--line) 70%, transparent) 0 1px, transparent 1px),
+      linear-gradient(to bottom, color-mix(in srgb, var(--line) 40%, transparent) 0 1px, transparent 1px);
     display: grid;
     gap: 0.75rem;
     min-width: 0;
   }
-  .af-agenda__bar .af-navtabs {
-    margin-block: 0;
-  }
-  .af-agenda__nav {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
-  }
-  .af-agenda__title {
-    flex: 1 1 12rem;
-    margin: 0;
-    font-family: var(--font-display);
-    font-size: var(--text-h3);
-    font-weight: 700;
-    line-height: var(--text-h3-lh);
-    letter-spacing: -0.015em;
-    text-wrap: balance;
-  }
-  .af-agenda__actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
+  .af-agenda__bar {
+    min-width: 0;
+    padding: 0.75rem;
   }
   .af-agenda__card {
     min-width: 0;
     /* Folga na base: a barra em pílula do celular flutua sobre o fim da página. */
     padding-bottom: 1rem;
   }
-  .af-agenda__summary {
+  .af-agenda__card:has(.af-grid) {
+    padding: 0;
+    overflow: hidden;
+  }
+  .af-agenda__card > .af-planner__warn {
+    margin: 0.75rem 0.75rem 0;
+  }
+  .af-planner__warn {
     margin: 0 0 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--radius-chip);
+    background-color: var(--accent-tint);
+    color: var(--ink);
+    font-size: var(--text-small);
+  }
+
+  /* ---- Barra ---- */
+  .af-bar {
+    display: grid;
+    gap: 0.625rem;
+    min-width: 0;
+  }
+  .af-bar__nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+  .af-bar .af-navtabs {
+    margin-block: 0;
+  }
+  .af-bar__arrow,
+  .af-bar__today {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-chip);
+    background-color: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .af-bar__today {
+    padding-inline: 1rem;
+    border-radius: var(--radius-pill);
+  }
+  .af-bar__today--on {
+    border-color: var(--brand);
+    background-color: var(--brand-tint);
+    color: var(--brand-text);
+  }
+  .af-bar__title {
+    position: relative;
+    margin: 0;
+    min-width: 0;
+    font-family: var(--font-display);
+    font-size: var(--text-h3);
+    font-weight: 700;
+    line-height: var(--text-h3-lh);
+    letter-spacing: -0.015em;
+    white-space: nowrap;
+  }
+  /* O seletor de data fica invisível sobre o título: tocar na data abre o calendário. */
+  .af-bar__date {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .af-bar__short {
+    display: none;
+  }
+  .af-bar__foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+  }
+  .af-bar__actions {
+    display: flex;
+    gap: 0.5rem;
+  }
+  .af-bar__views {
+    margin-inline-start: auto;
+  }
+
+  /* Faixa da semana */
+  .af-strip {
+    display: flex;
+    gap: 0.25rem;
+    min-width: 0;
+    overflow-x: auto;
+    padding-block: 2px;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+  }
+  .af-strip::-webkit-scrollbar {
+    display: none;
+  }
+  .af-strip__day {
+    flex: 1 0 3.25rem;
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    min-height: 56px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background-color: var(--surface);
+    color: var(--ink);
+    text-decoration: none;
+    font-variant-numeric: tabular-nums;
+  }
+  .af-strip__wd {
     color: var(--ink-muted);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    text-transform: uppercase;
+  }
+  .af-strip__num {
+    font-size: 1.0625rem;
+    font-weight: 700;
+    line-height: 1.15;
+  }
+  .af-strip__count {
+    min-height: 0.8125rem;
+    color: var(--brand-text);
+    font-size: 0.6875rem;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+  .af-strip__day--today:not([aria-current]) .af-strip__num {
+    color: var(--brand-text);
+  }
+  .af-strip__day--closed:not([aria-current]) {
+    opacity: 0.6;
+  }
+  .af-strip__day[aria-current] {
+    border-color: var(--brand);
+    background-color: var(--brand);
+    color: var(--on-brand);
+  }
+  .af-strip__day[aria-current] .af-strip__wd,
+  .af-strip__day[aria-current] .af-strip__count {
+    color: inherit;
+  }
+
+  /* Profissionais e Cancelados */
+  .af-bar__filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+  .af-bar__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+    min-width: 0;
+  }
+  .af-pchip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 40px;
+    padding: 0 0.75rem 0 0.5rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-pill);
+    background-color: var(--surface);
+    color: var(--ink-muted);
+    font-size: var(--text-small);
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .af-pchip--plain {
+    padding-inline: 0.875rem;
+  }
+  .af-pchip--on {
+    border-color: var(--brand);
+    background-color: var(--brand-tint);
+    color: var(--brand-text);
+  }
+  .af-pchip__dot {
+    flex: none;
+    width: 0.625rem;
+    height: 0.625rem;
+    border-radius: 50%;
+  }
+  .af-pchip .af-avatar {
+    flex: none;
+  }
+  .af-bar__summary {
+    margin: 0;
+    color: var(--ink-muted);
+    font-size: var(--text-small);
     font-variant-numeric: tabular-nums;
   }
 
-  /* O título tem duas formas: completa no computador e curta no celular (cabe numa linha entre as setas). */
-  .af-agenda__title-short {
-    display: none;
-  }
   /* O botão "+" só existe no celular. */
   .af-fab {
     display: none;
   }
 
   /*
-   * Celular: uma linha só (seta, data, seta, Hoje); o profissional se escolhe nas pílulas do dia (a fileira de cima só
-   * aparece na semana); as ações viram o botão "+" redondo ao alcance do polegar, acima da navegação em pílula.
+   * Celular: uma linha de seta, data, seta e Hoje; as visões numa fileira própria; Marcar e Bloquear viram o botão "+"
+   * redondo ao alcance do polegar, acima da navegação em pílula. A hora vale 56 px.
    */
   @media (max-width: 47.9375rem) {
-    .af-agenda__bar {
-      gap: 0.5rem;
+    .af-agenda {
+      --af-ph: 56px;
+      /* Folga no fim da página para o botão não cobrir a última vaga. */
+      padding-bottom: 4.5rem;
     }
-    .af-agenda__nav {
-      flex-wrap: nowrap;
+    .af-bar__nav {
+      flex-wrap: wrap;
       gap: 0.375rem;
     }
-    .af-agenda__title {
+    .af-bar__title {
       order: 2;
       flex: 1 1 0;
       min-width: 0;
       font-size: var(--text-body);
       line-height: var(--text-body-lh);
       text-align: center;
-      white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    /* Setas quadradas de 44 px e "Hoje" com folga menor: a data cabe inteira entre elas mesmo a 320 px. */
-    .af-agenda__nav > .af-button:nth-child(1),
-    .af-agenda__nav > .af-button:nth-child(3) {
-      min-width: 44px;
-      padding-inline: 0;
-    }
-    .af-agenda__nav > .af-button:nth-child(2) {
-      padding-inline: 0.875rem;
-    }
-    .af-agenda__title-long {
-      display: none;
-    }
-    .af-agenda__title-short {
-      display: inline;
-    }
-    .af-agenda__nav > :nth-child(1) {
+    .af-bar__arrow:first-child {
       order: 1;
     }
-    .af-agenda__nav > :nth-child(2) {
-      order: 4;
-    }
-    .af-agenda__nav > :nth-child(3) {
+    .af-bar__title + .af-bar__arrow {
       order: 3;
     }
-    .af-agenda__profs--dia {
+    .af-bar__today {
+      order: 4;
+      padding-inline: 0.875rem;
+    }
+    .af-bar__views {
+      order: 5;
+      flex: 1 1 100%;
+    }
+    .af-bar__actions {
       display: none;
     }
-    .af-agenda__actions {
+    .af-bar__long {
       display: none;
     }
-    /* Folga no fim da página para o botão não cobrir a última vaga. */
-    .af-agenda {
-      padding-bottom: 4.5rem;
+    .af-bar__short {
+      display: inline;
+    }
+    .af-bar__chips {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+      max-width: 100%;
+    }
+    .af-bar__chips::-webkit-scrollbar {
+      display: none;
     }
     .af-fab {
       position: fixed;
@@ -181,228 +369,677 @@
     }
   }
 
-  /* ---- Grade do dia ---- */
-  .af-planner {
-    --rail: 3rem;
-    --hatch: repeating-linear-gradient(135deg, transparent 0 6px, var(--line) 6px 7px);
-    --hourline: repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px calc(60 * var(--af-pxmin) * 1px));
+  /* ---- Grade (Dia e Semana) ---- */
+  .af-grid {
+    --af-hour-col: 48px;
+    --af-mincol: 112px;
     min-width: 0;
   }
-  .af-planner__tabs {
-    display: flex;
-    gap: 0.375rem;
-    margin-bottom: 0.75rem;
-    padding-block: 6px; /* o anel de foco não é cortado pela rolagem */
-    overflow-x: auto;
+  .af-grid--dia {
+    --af-mincol: 200px;
   }
-  /* Profissionais: a fileira rola até a borda do cartão e as pontas esmaecem. */
-  .af-planner__tabs {
-    margin-inline: calc(var(--bleed) * -1);
-    padding-inline: var(--bleed);
-    scroll-padding-inline: var(--bleed);
-    scrollbar-width: none;
-    overscroll-behavior-x: contain;
-    mask-image: linear-gradient(90deg, transparent 0, var(--ink) var(--bleed), var(--ink) calc(100% - var(--bleed)), transparent 100%);
+  .af-grid--dia.af-grid--single {
+    --af-mincol: 160px;
   }
-  .af-planner__tabs::-webkit-scrollbar {
-    display: none;
+  @media (max-width: 47.9375rem) {
+    .af-grid--dia {
+      --af-mincol: 168px;
+    }
   }
-  .af-planner__tab {
-    flex: none;
-    min-height: 44px;
-    padding: 0 1rem;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-pill);
+  /* A rolagem é só da grade: horas e cabeçalho ficam presos. */
+  .af-grid__scroll {
+    position: relative;
+    height: clamp(26rem, calc(100dvh - 25rem), 90rem);
+    overflow: auto;
+    overscroll-behavior: contain;
     background-color: var(--surface);
-    color: var(--ink);
-    font: inherit;
-    font-weight: 600;
+  }
+  .af-grid__inner {
+    display: grid;
+    grid-template-columns: var(--af-hour-col) repeat(var(--af-cols), minmax(var(--af-mincol), 1fr));
+    min-width: calc(var(--af-hour-col) + var(--af-cols) * var(--af-mincol));
+  }
+  .af-grid__corner,
+  .af-grid__head {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    border-bottom: 1px solid var(--line);
+    background-color: var(--surface);
+  }
+  .af-grid__corner {
+    left: 0;
+    z-index: 40;
+  }
+  .af-grid__head {
+    min-width: 0;
+    min-height: 52px;
+    border-left: 1px solid var(--line);
+  }
+  .af-grid__head--prof {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.25rem 0.25rem 0.25rem 0.5rem;
+  }
+  .af-grid__head--inactive .af-grid__name {
+    color: var(--ink-muted);
+  }
+  .af-grid__dot {
+    flex: none;
+    align-self: stretch;
+    width: 6px;
+    margin-block: 0.5rem;
+    border-radius: 3px;
+  }
+  .af-grid__who {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+  }
+  .af-grid__name {
+    overflow: hidden;
+    font-size: var(--text-small);
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .af-grid__note {
+    color: var(--ink-muted);
+    font-size: 0.6875rem;
+    line-height: 1.2;
+  }
+  .af-grid__blockday {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border: 0;
+    border-radius: var(--radius-chip);
+    background: none;
+    color: var(--ink-muted);
     cursor: pointer;
   }
-  .af-planner__tab--active {
-    border-color: var(--brand);
+  @media (hover: hover) {
+    .af-grid__blockday:hover {
+      background-color: var(--danger-tint);
+      color: var(--danger);
+    }
+    .af-grid__head--day:hover {
+      background-color: var(--brand-tint);
+    }
+  }
+  .af-grid__head--day {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.125rem;
+    padding: 0.375rem 0;
+    border-top: 0;
+    border-right: 0;
+    font: inherit;
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .af-grid__weekday {
+    color: var(--ink-muted);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .af-grid__daynum {
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 50%;
+    font-size: 1rem;
+    font-weight: 700;
+  }
+  .af-grid__head--today .af-grid__weekday {
+    color: var(--brand-text);
+  }
+  .af-grid__head--today .af-grid__daynum {
     background-color: var(--brand);
     color: var(--on-brand);
   }
-  .af-planner__scroll {
-    overflow-x: auto;
-    padding-bottom: 0.25rem;
+  .af-grid__rail {
+    position: sticky;
+    left: 0;
+    z-index: 20;
+    height: calc(var(--af-win) * var(--af-ph) / 60);
+    background-color: var(--surface);
   }
-  .af-planner__grid {
-    display: grid;
-    grid-template-columns: var(--rail) repeat(var(--af-cols), minmax(10rem, 1fr));
-    column-gap: 0.5rem;
-    min-width: min-content;
-  }
-  .af-planner__colhead {
-    height: 2.25rem;
-    margin: 0;
-    padding-top: 0.25rem;
-    font-weight: 700;
-    color: var(--ink);
-  }
-  .af-planner__colnote {
+  .af-grid__hour {
+    position: absolute;
+    top: calc(var(--m) * var(--af-ph) / 60 - 7px);
+    right: 0.375rem;
     color: var(--ink-muted);
+    font-size: 0.6875rem;
+    font-variant-numeric: tabular-nums;
     font-weight: 500;
   }
-  .af-planner__col {
-    min-width: 0;
+  .af-grid__hour[data-first] {
+    top: 2px;
   }
-  .af-planner__col--inactive .af-planner__colhead {
-    color: var(--ink-muted);
-  }
-  .af-planner__rail,
-  .af-planner__body {
+  /* Linhas de hora, meia hora e 15 minutos, cada uma mais fraca que a anterior. */
+  .af-grid__body {
     position: relative;
+    isolation: isolate;
+    height: calc(var(--af-win) * var(--af-ph) / 60);
+    border-left: 1px solid var(--line);
+    background-image: var(--af-lines);
+    background-size: 100% var(--af-ph), 100% calc(var(--af-ph) / 2), 100% calc(var(--af-ph) / 4);
+    cursor: cell;
+    user-select: none;
   }
-  .af-planner__body {
-    background-image: var(--hourline);
-    border-radius: var(--radius-chip);
+  .af-grid__body--today {
+    background-color: color-mix(in srgb, var(--brand) 3%, transparent);
   }
-  .af-planner__hour {
+  /* Fora do expediente e sem expediente: hachurado cinza. */
+  .af-grid__off {
     position: absolute;
-    right: 0.25rem;
-    transform: translateY(-0.6em);
-    color: var(--ink-muted);
-    font-size: var(--text-small);
-    font-variant-numeric: tabular-nums;
+    inset-inline: 0;
+    top: calc(var(--m) * var(--af-ph) / 60);
+    height: calc(var(--len) * var(--af-ph) / 60);
+    background-color: color-mix(in srgb, var(--ink-muted) 6%, transparent);
+    background-image: var(--af-hatch-off);
+    pointer-events: none;
   }
-  .af-planner__rail .af-planner__hour:first-child {
-    transform: none;
+  .af-grid__marker,
+  .af-grid__selection {
+    position: absolute;
+    inset-inline: 2px;
+    top: calc(var(--m) * var(--af-ph) / 60);
+    height: calc(var(--len) * var(--af-ph) / 60);
+    border: 2px solid var(--brand);
+    border-radius: 6px;
+    background-color: color-mix(in srgb, var(--brand) 20%, transparent);
+    pointer-events: none;
+  }
+  .af-grid__marker {
+    z-index: 4;
+  }
+  .af-grid__selection {
+    z-index: 20;
+  }
+  .af-grid__selection span {
+    display: block;
+    padding: 2px 6px;
+    color: var(--brand-text);
+    font-size: 0.6875rem;
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+  }
+  /* Linha do agora: só na coluna de hoje. */
+  .af-grid__now {
+    position: absolute;
+    inset-inline: 0;
+    top: calc(var(--m) * var(--af-ph) / 60);
+    z-index: 30;
+    height: 2px;
+    background-color: var(--danger);
+    pointer-events: none;
+  }
+  .af-grid__now::before {
+    content: '';
+    position: absolute;
+    left: -4px;
+    top: -3px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: var(--danger);
   }
 
   /*
-   * Ficha: bloco cheio na cor da conta; caramelo quando pede atenção. O miolo (`__box`) é um contêiner de tamanho:
-   * o que aparece depende da ALTURA do evento, nunca das linhas que couberam por sorte.
-   *   curta  (até ~25 min): pet e hora de início numa linha só;
-   *   média  (~30 a 60 min): pet e hora na primeira linha, cliente e serviço na segunda;
-   *   alta   (mais que isso): tudo, em linhas separadas, com o horário completo e a situação.
-   * Os limites medem a área útil do miolo (altura da ficha menos borda e margem interna). Cada linha trunca com reticências;
-   * o excesso é cortado pela ficha e nunca sobrepõe outro texto.
+   * Cartão do atendimento: fundo claro na cor (`--ec`) e faixa de 4 px à esquerda. O que aparece depende da ALTURA do cartão, nunca das linhas que couberam por sorte.
+   *   compacto (menos de 36 px): hora e pet numa linha;
+   *   normal: pet em negrito e o serviço;
+   *   espaçoso (72 px ou mais): acrescenta o horário completo, o cliente e a situação.
+   * O cartão é o contêiner de tamanho; os limites medem a altura dele sem a borda de 1 px de cada lado.
    */
-  .af-slip {
+  .af-ev {
     position: absolute;
-    left: calc(var(--lane) * 100% / var(--lanes) + 2px);
-    width: calc(100% / var(--lanes) - 4px);
-    min-height: 1.75rem;
+    top: calc(var(--m) * var(--af-ph) / 60);
+    left: calc(var(--lane) * 100% / var(--lanes) + 1px);
+    z-index: 10;
+    width: calc(100% / var(--lanes) - 3px);
+    height: calc(var(--len) * var(--af-ph) / 60);
+    min-height: 24px;
+    container: af-ev / size;
     padding: 0;
     overflow: hidden;
-    border: 1px solid transparent;
-    border-radius: var(--radius-chip);
-    background-color: var(--brand);
-    color: var(--on-brand);
+    border: 1px solid color-mix(in srgb, var(--ec) 35%, var(--line));
+    border-left: 4px solid var(--ec);
+    border-radius: 6px;
+    background-color: color-mix(in srgb, var(--ec) 18%, var(--surface));
+    color: var(--ink);
     font: inherit;
-    font-size: var(--text-small);
-    line-height: 1.25;
+    font-size: 0.75rem;
+    line-height: 1.2;
     text-align: left;
     cursor: pointer;
   }
-  .af-slip__box {
-    position: absolute;
-    inset: 0;
-    container: af-slip / size;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-auto-rows: min-content;
-    align-content: start;
-    column-gap: 0.5rem;
-    padding: 0.25rem 0.5rem;
+  .af-ev__box {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    height: 100%;
+    padding: 2px 6px;
     overflow: hidden;
   }
-  .af-slip__name,
-  .af-slip__service,
-  .af-slip__status,
-  .af-slip__tag {
-    grid-column: 1 / -1;
+  .af-ev__box > * {
     min-width: 0;
-  }
-  .af-slip__name {
-    grid-column: 1;
-    font-weight: 700;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .af-slip__time {
-    grid-column: 2;
-    grid-row: 1;
-    align-self: baseline;
-    white-space: nowrap;
-  }
-  .af-slip__service {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .af-slip__time,
-  .af-slip__status {
+  .af-ev__time {
+    display: none;
     font-variant-numeric: tabular-nums;
-    font-size: 0.8125rem;
-    opacity: 0.9;
-  }
-  /* Média: a primeira linha leva pet e hora de início; o fim e a situação ficam para a ficha alta. */
-  @container af-slip (max-height: 4.499rem) {
-    .af-slip__end,
-    .af-slip__status,
-    .af-slip__tag {
-      display: none;
-    }
-  }
-  /* Alta: o horário completo desce para a própria linha, abaixo do serviço. */
-  @container af-slip (min-height: 4.5rem) {
-    .af-slip__name {
-      grid-column: 1 / -1;
-    }
-    .af-slip__time {
-      grid-column: 1 / -1;
-      grid-row: 3;
-    }
-    .af-slip__status {
-      font-weight: 600;
-    }
-  }
-  /* Curta: uma linha só (pet e hora de início). */
-  @container af-slip (max-height: 2.18rem) {
-    .af-slip__service {
-      display: none;
-    }
-  }
-  .af-slip--attention {
-    background-color: var(--accent);
-    color: var(--on-accent);
-  }
-  .af-slip--completed,
-  .af-slip--no-show {
-    border-color: var(--line);
-    background-color: var(--brand-tint);
-    color: var(--ink);
-  }
-  .af-slip--no-show {
-    border-style: dashed;
-    border-color: var(--danger);
-  }
-  .af-slip__status {
     font-weight: 600;
   }
-  .af-slip:focus-visible {
-    z-index: 3;
+  .af-ev__name {
+    font-weight: 700;
   }
-  /* Encaixe: marcado por cima de outro atendimento. Borda tracejada e faixa mel, nunca só cor (o selo diz "Encaixe"). */
-  .af-slip--squeeze {
-    border: 2px dashed var(--accent);
-    background-color: var(--brand);
-    border-top: 0.375rem solid var(--accent-tint);
+  .af-ev__service,
+  .af-ev__when {
+    color: var(--ink-muted);
+    font-size: 0.6875rem;
   }
-  .af-slip--squeeze.af-slip--attention {
+  .af-ev__when,
+  .af-ev__status,
+  .af-ev__tag {
+    display: none;
+  }
+  .af-ev__when {
+    font-variant-numeric: tabular-nums;
+  }
+  .af-ev__status {
+    font-size: 0.6875rem;
+    font-weight: 600;
+  }
+  .af-ev__tag {
+    align-self: flex-start;
+    padding: 0 0.375rem;
+    border-radius: 4px;
+    background-color: var(--accent-tint);
+    color: var(--on-accent);
+    font-size: 0.6875rem;
+    font-weight: 700;
+  }
+  /* Compacto: uma linha só, hora e pet. */
+  @container af-ev (max-height: 33.99px) {
+    .af-ev__box {
+      flex-direction: row;
+      align-items: center;
+      gap: 0.375rem;
+    }
+    .af-ev__time {
+      display: block;
+      flex: none;
+    }
+    .af-ev__service {
+      display: none;
+    }
+  }
+  /* Espaçoso: tudo, em linhas separadas. */
+  @container af-ev (min-height: 70px) {
+    .af-ev__when,
+    .af-ev__status {
+      display: block;
+    }
+    .af-ev__tag {
+      display: inline-block;
+    }
+  }
+  .af-ev--pending {
+    border-style: dashed;
+    border-left-style: solid;
+  }
+  .af-ev--attention::after {
+    content: '';
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
     background-color: var(--accent);
-    border-color: var(--on-accent);
+    box-shadow: 0 0 0 2px var(--surface);
   }
-  .af-slip--squeeze.af-slip--completed,
-  .af-slip--squeeze.af-slip--no-show {
-    background-color: var(--brand-tint);
+  .af-ev--completed .af-ev__name::before {
+    content: '✓ ';
   }
-  .af-slip__tag,
-  .af-week__tag,
+  .af-ev--no-show {
+    border-style: dashed;
+    border-left-style: solid;
+    opacity: 0.75;
+  }
+  .af-ev--canceled {
+    z-index: 5;
+    opacity: 0.45;
+  }
+  .af-ev--canceled .af-ev__name {
+    text-decoration: line-through;
+  }
+  .af-ev--squeeze {
+    border-top: 3px solid var(--accent);
+  }
+  .af-ev--movable {
+    cursor: grab;
+    touch-action: manipulation;
+  }
+  .af-ev--lifted {
+    opacity: 0.4;
+  }
+  .af-ev:focus-visible {
+    z-index: 12;
+  }
+  .af-ev--preview {
+    --ec: var(--brand);
+    z-index: 50;
+    border-style: dashed;
+    border-left-style: solid;
+    background-color: color-mix(in srgb, var(--brand) 28%, var(--surface));
+    box-shadow: var(--shadow-pop);
+    pointer-events: none;
+  }
+  .af-ev--preview .af-ev__time {
+    display: block;
+  }
+  @media (hover: hover) {
+    .af-ev:hover {
+      background-color: color-mix(in srgb, var(--ec) 28%, var(--surface));
+    }
+  }
+
+  /* Bloqueio: hachurado na cor de perigo, faixa de 3 px à esquerda, clicável. */
+  .af-block {
+    position: absolute;
+    inset-inline: 1px;
+    top: calc(var(--m) * var(--af-ph) / 60);
+    z-index: 6;
+    container: af-block / size;
+    height: calc(var(--len) * var(--af-ph) / 60);
+    min-height: 22px;
+    padding: 2px 6px;
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--line));
+    border-left: 3px solid var(--danger);
+    border-radius: 6px;
+    background-color: color-mix(in srgb, var(--danger) 8%, var(--surface));
+    background-image: var(--af-hatch-block);
+    color: var(--ink);
+    font: inherit;
+    font-size: 0.6875rem;
+    text-align: left;
+    cursor: pointer;
+  }
+  .af-block__label {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    overflow: hidden;
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .af-block__label svg {
+    flex: none;
+    color: var(--danger);
+  }
+  .af-block__time {
+    display: none;
+    font-variant-numeric: tabular-nums;
+  }
+  @container af-block (min-height: 30px) {
+    .af-block__time {
+      display: block;
+    }
+  }
+
+  /* ---- Menu rápido da área vazia ---- */
+  .af-qmenu__scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+  }
+  .af-qmenu {
+    position: fixed;
+    z-index: 61;
+    display: grid;
+    gap: 0.125rem;
+    padding: 0.375rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    background-color: var(--surface);
+    box-shadow: var(--shadow-pop);
+  }
+  .af-qmenu--sheet {
+    position: static;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+  }
+  .af-qmenu__item {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 48px;
+    padding: 0 0.75rem;
+    border: 0;
+    border-radius: var(--radius-chip);
+    background: none;
+    color: var(--ink);
+    font: inherit;
+    font-weight: 600;
+    text-align: start;
+    cursor: pointer;
+  }
+  .af-qmenu__item svg {
+    flex: none;
+    color: var(--brand-text);
+  }
+  @media (hover: hover) {
+    .af-qmenu__item:hover {
+      background-color: var(--brand-tint);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .af-qmenu:not(.af-qmenu--sheet) {
+      animation: af-qmenu-in var(--af-dur-fast) var(--af-ease);
+    }
+    @keyframes af-qmenu-in {
+      from {
+        opacity: 0;
+        transform: scale(0.96);
+      }
+    }
+  }
+
+  /* ---- Lista ---- */
+  .af-list {
+    display: grid;
+    gap: 1.25rem;
+    min-width: 0;
+  }
+  .af-list__day {
+    display: grid;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+  .af-list__title {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    margin: 0;
+    padding-block: 0.375rem;
+    background-color: var(--surface);
+    font-size: var(--text-body);
+    font-weight: 700;
+  }
+  .af-list__title span {
+    color: var(--ink-muted);
+    font-weight: 500;
+  }
+  .af-list__sub {
+    margin: 0 0 0.5rem;
+    color: var(--ink-muted);
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .af-list__grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+  @media (min-width: 48rem) {
+    .af-list__grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 90rem) {
+    .af-list__grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  .af-lcard {
+    display: grid;
+    align-content: start;
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--ec);
+    border-radius: var(--radius-card);
+    background-color: var(--surface);
+  }
+  .af-lcard[data-status='CANCELED'] {
+    opacity: 0.6;
+  }
+  .af-lcard__main {
+    display: grid;
+    gap: 0.625rem;
+    min-height: 44px;
+    padding: 0.75rem;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .af-lcard__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .af-lcard__time {
+    display: block;
+    font-family: var(--font-display);
+    font-size: 1.375rem;
+    font-variant-numeric: tabular-nums;
+    font-weight: 800;
+    line-height: 1.15;
+  }
+  .af-lcard__dur {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    color: var(--ink-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+  .af-lcard__who {
+    display: grid;
+    min-width: 0;
+  }
+  .af-lcard__who span {
+    color: var(--ink-muted);
+    font-size: var(--text-small);
+  }
+  .af-lcard__who--canceled strong {
+    text-decoration: line-through;
+  }
+  .af-lcard__what {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.25rem 0.5rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--radius-chip);
+    background-color: var(--ground);
+  }
+  .af-lcard__services {
+    flex: 1 1 8rem;
+    min-width: 0;
+    font-weight: 600;
+  }
+  .af-lcard__tag {
+    padding: 0 0.375rem;
+    border-radius: 4px;
+    background-color: var(--accent-tint);
+    color: var(--on-accent);
+    font-size: 0.75rem;
+    font-weight: 700;
+  }
+  .af-lcard__price {
+    font-variant-numeric: tabular-nums;
+    font-weight: 800;
+  }
+  .af-lcard__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    border-top: 1px solid var(--line);
+  }
+  .af-lcard__zap {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--success);
+    border-radius: var(--radius-chip);
+    background-color: var(--success-tint);
+    color: var(--success);
+  }
+  .af-lblock {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 56px;
+    padding: 0 0.875rem;
+    border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--line));
+    border-radius: var(--radius-card);
+    background-color: var(--danger-tint);
+    color: var(--ink);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .af-lblock svg {
+    flex: none;
+    color: var(--danger);
+  }
+  .af-lblock span {
+    display: grid;
+    min-width: 0;
+  }
+  .af-lblock span span {
+    color: var(--ink-muted);
+    font-size: var(--text-small);
+  }
+
   .af-slipdetail__tag {
     align-self: flex-start;
     padding: 0 0.375rem;
@@ -413,144 +1050,6 @@
     font-weight: 700;
     line-height: 1.4;
     white-space: nowrap;
-  }
-  .af-slip--movable {
-    cursor: grab;
-    touch-action: manipulation;
-  }
-  .af-slip--lifted {
-    opacity: 0.45;
-  }
-  .af-planner__preview {
-    border: 2px dashed var(--on-brand);
-    pointer-events: none;
-    /* A posição vem de --y (transform), não de `top`: só compositor. */
-    top: 0;
-    transform: translateY(var(--y, 0px));
-  }
-  .af-slip--dragging {
-    z-index: 5;
-    box-shadow: var(--shadow-pop);
-    cursor: grabbing;
-    opacity: 0.95;
-  }
-
-  /* Vaga livre: borda tracejada; toque para marcar. */
-  .af-planner__gap {
-    position: absolute;
-    inset-inline: 2px;
-    display: flex;
-    align-items: flex-start;
-    padding: 0.25rem 0.5rem;
-    border: 1.5px dashed var(--line);
-    border-radius: var(--radius-chip);
-    background: transparent;
-    color: var(--ink-muted);
-    font: inherit;
-    font-size: var(--text-small);
-    text-align: left;
-    cursor: pointer;
-    opacity: 0.85;
-  }
-  .af-planner__gaplabel {
-    opacity: 0;
-  }
-  .af-planner__gap:focus-visible .af-planner__gaplabel {
-    opacity: 1;
-  }
-  @media (hover: hover) {
-    .af-planner__gap:hover {
-      border-color: var(--brand);
-      background-color: var(--brand-tint);
-      opacity: 1;
-    }
-    .af-planner__gap:hover .af-planner__gaplabel {
-      opacity: 1;
-    }
-    .af-slip:hover {
-      background-color: var(--brand-strong);
-    }
-    .af-slip--attention:hover {
-      background-color: var(--accent);
-      filter: brightness(0.96);
-    }
-  }
-  @media (max-width: 47.9375rem) {
-    .af-planner__gaplabel {
-      opacity: 1;
-    }
-  }
-
-  /* Bloqueio: hachura discreta, com o rótulo em texto. */
-  .af-planner__block {
-    position: absolute;
-    inset-inline: 2px;
-    display: flex;
-    flex-direction: column;
-    padding: 0.25rem 0.5rem;
-    overflow: hidden;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-chip);
-    background-image: var(--hatch);
-    color: var(--ink-muted);
-    font-size: var(--text-small);
-    pointer-events: none;
-  }
-  .af-planner__blocklabel {
-    font-weight: 600;
-  }
-  .af-planner__blocktime {
-    font-variant-numeric: tabular-nums;
-    font-size: 0.8125rem;
-  }
-
-  /* Linha do agora: só no dia de hoje. */
-  .af-planner__now {
-    position: absolute;
-    inset-inline: 0;
-    z-index: 2;
-    height: 2px;
-    border-radius: var(--radius-pill);
-    background-color: var(--accent);
-    pointer-events: none;
-  }
-  .af-planner__now-dot {
-    position: absolute;
-    right: -0.3125rem;
-    width: 0.625rem;
-    height: 0.625rem;
-    border-radius: 50%;
-    background-color: var(--accent);
-    transform: translateY(-50%);
-  }
-  .af-planner__warn {
-    margin: 0 0 0.75rem;
-    padding: 0.5rem 0.75rem;
-    border-radius: var(--radius-chip);
-    background-color: var(--accent-tint);
-    color: var(--ink);
-    font-size: var(--text-small);
-  }
-
-  /* Celular: um profissional por vez. */
-  @media (max-width: 47.9375rem) {
-    .af-planner__grid {
-      grid-template-columns: var(--rail) minmax(0, 1fr);
-    }
-    .af-planner__col[data-active='false'] {
-      display: none;
-    }
-    .af-planner__col .af-planner__colhead {
-      display: none;
-    }
-    .af-planner__railcol .af-planner__colhead {
-      display: none;
-    }
-  }
-  @media (min-width: 48rem) {
-    .af-planner__tabs {
-      display: none;
-    }
   }
 
   /* ---- Folhas: ficha e marcar ---- */
@@ -762,135 +1261,5 @@
   .af-pick__new {
     display: grid;
     gap: 0.5rem;
-  }
-
-  /* ---- Semana ---- */
-  .af-week {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.75rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  @media (min-width: 48rem) {
-    .af-week {
-      grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
-    }
-  }
-  /* Computador: quatro dias em cima e três embaixo, enchendo as duas linhas; com mais largura, a semana numa linha só. */
-  @media (min-width: 64rem) {
-    .af-week {
-      grid-template-columns: repeat(12, minmax(0, 1fr));
-    }
-    .af-week > * {
-      grid-column: span 3;
-    }
-    .af-week > :nth-child(n + 5) {
-      grid-column: span 4;
-    }
-  }
-  @media (min-width: 90rem) {
-    .af-week {
-      grid-template-columns: repeat(7, minmax(0, 1fr));
-    }
-    .af-week > :nth-child(n) {
-      grid-column: auto;
-    }
-  }
-  .af-week__day {
-    position: relative;
-    display: grid;
-    gap: 0.5rem;
-    align-content: start;
-    min-width: 0;
-    padding: 0.75rem;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-card);
-    background-color: var(--surface);
-  }
-  .af-week__day:has(.af-week__link:focus-visible) {
-    outline: 3px solid var(--accent);
-    outline-offset: 2px;
-  }
-  .af-week__day--today {
-    border-color: var(--accent);
-    border-width: 2px;
-  }
-  .af-week__day--closed {
-    background-image: var(--hatch);
-  }
-  .af-week__link {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 0.5rem;
-    color: var(--ink);
-    text-decoration: none;
-  }
-  /* A área de toque é o dia inteiro. */
-  .af-week__link::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: var(--radius-card);
-  }
-  .af-week__weekday {
-    font-family: var(--font-display);
-    font-weight: 700;
-    letter-spacing: -0.015em;
-  }
-  .af-week__date,
-  .af-week__itemtime {
-    font-variant-numeric: tabular-nums;
-    color: var(--ink-muted);
-  }
-  .af-week__count,
-  .af-week__muted {
-    margin: 0;
-    font-size: var(--text-small);
-    color: var(--ink-muted);
-  }
-  .af-week__items {
-    display: grid;
-    gap: 0.25rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    font-size: var(--text-small);
-  }
-  .af-week__item {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    column-gap: 0.5rem;
-    min-width: 0;
-  }
-  .af-week__item--attention .af-week__itemname {
-    border-bottom: 2px solid var(--accent);
-  }
-  .af-week__itemname {
-    justify-self: start;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-weight: 600;
-  }
-  .af-week__more {
-    color: var(--ink-muted);
-  }
-  /* O selo Encaixe fica embaixo do nome, que assim tem a largura toda. */
-  .af-week__tag {
-    grid-column: 2;
-    justify-self: start;
-  }
-
-  @media (prefers-reduced-motion: no-preference) {
-    .af-slip {
-      transition: transform var(--af-dur-fast) var(--af-ease);
-    }
-    .af-planner__preview {
-      transition: transform var(--af-dur-fast) var(--af-ease);
-    }
   }
 }

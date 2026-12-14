@@ -16,3 +16,8 @@ export function PhoneLink({ phone, label, className }: { phone: string | null | 
     </a>
   )
 }
+
+/** Conversa no WhatsApp com o número (mesma regra do DDI de `telHref`). */
+export function whatsappHref(phone: string): string {
+  return telHref(phone).replace('tel:+', 'https://wa.me/')
+}

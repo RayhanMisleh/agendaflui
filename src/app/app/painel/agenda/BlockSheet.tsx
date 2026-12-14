@@ -7,9 +7,12 @@ import { bloquearHorario } from '../equipe/actions'
 
 const ROTULOS = { startDate: 'Data de início', startTime: 'Hora de início', endDate: 'Data do fim', endTime: 'Hora do fim', reason: 'Motivo' }
 
-function Formulario({ page, professionalSingular, onDone }: { page: AgendaPage; professionalSingular: string; onDone: () => void }) {
-  const dono = page.scope === 'own' ? (page.ownProfessionalId ?? '') : page.selected.length === 1 ? (page.selected[0] ?? '') : (page.professionals[0]?.id ?? '')
-  const inicial: EstadoPainel = { ok: false, message: null, fields: {}, values: { id: dono, startDate: page.date, startTime: '12:00', endDate: page.date, endTime: '13:00' } }
+/** O que a grade já sabe do bloqueio: quem, o dia e as horas (o fim pode cair no dia seguinte, no bloqueio do dia todo). */
+export type BloqueioPrefill = { professionalId: string; date: string; startTime: string; endDate: string; endTime: string }
+
+function Formulario({ page, professionalSingular, prefill, onDone }: { page: AgendaPage; professionalSingular: string; prefill: BloqueioPrefill | null; onDone: () => void }) {
+  const dono = page.scope === 'own' ? (page.ownProfessionalId ?? '') : prefill?.professionalId || (page.selected.length === 1 ? (page.selected[0] ?? '') : (page.professionals[0]?.id ?? ''))
+  const inicial: EstadoPainel = { ok: false, message: null, fields: {}, values: { id: dono, startDate: prefill?.date ?? page.date, startTime: prefill?.startTime ?? '12:00', endDate: prefill?.endDate ?? page.date, endTime: prefill?.endTime ?? '13:00' } }
   return (
     <PainelForm action={bloquearHorario} initial={inicial} submit={(s) => (s.values.affected && !s.ok ? 'Bloquear mesmo assim' : 'Bloquear horário')} onDone={onDone} labels={ROTULOS}>
       {(state) => {
@@ -56,10 +59,10 @@ function Formulario({ page, professionalSingular, onDone }: { page: AgendaPage; 
 }
 
 /** Bloquear horário: folga ou compromisso. Se cobrir atendimentos, avisa quantos e pede a confirmação. */
-export function BlockSheet({ open, onClose, page, professionalSingular }: { open: boolean; onClose: () => void; page: AgendaPage; professionalSingular: string }) {
+export function BlockSheet({ open, onClose, page, professionalSingular, prefill }: { open: boolean; onClose: () => void; page: AgendaPage; professionalSingular: string; prefill: BloqueioPrefill | null }) {
   return (
     <Sheet open={open} onClose={onClose} title="Bloquear horário">
-      <Formulario page={page} professionalSingular={professionalSingular} onDone={onClose} />
+      <Formulario key={prefill ? `${prefill.professionalId}-${prefill.date}-${prefill.startTime}-${prefill.endTime}` : 'novo'} page={page} professionalSingular={professionalSingular} prefill={prefill} onDone={onClose} />
     </Sheet>
   )
 }

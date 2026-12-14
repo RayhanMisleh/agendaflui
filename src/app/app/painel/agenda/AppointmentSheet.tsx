@@ -15,7 +15,7 @@ import { ConflitosDialog } from './ConflitosDialog'
 import { EscolherPet, ServicosDoPetLista, useServicosDoPet } from './PetsEServicos'
 import { duracaoBase, nomeCampoDuracao } from './duracao-ajuste'
 
-type Decisao = 'complete' | 'noshow' | 'cancel'
+export type Decisao = 'complete' | 'noshow' | 'cancel'
 
 const DECISOES: Record<Decisao, { titulo: (nome: string) => string; verbo: string; texto: string }> = {
   complete: { titulo: (n) => `Concluir o atendimento de ${n}?`, verbo: 'Concluir atendimento', texto: 'O atendimento passa a contar como feito e a comissão é registrada.' },
@@ -24,7 +24,7 @@ const DECISOES: Record<Decisao, { titulo: (nome: string) => string; verbo: strin
 }
 
 /** Confirmação de concluir, faltou e cancelar: o botão repete o verbo do título. Cancelar leva o motivo. */
-function DecisaoDialog({ detalhe, decisao, onClose, onDone }: { detalhe: PageDetail; decisao: Decisao | null; onClose: () => void; onDone: () => void }) {
+export function DecisaoDialog({ detalhe, decisao, onClose, onDone }: { detalhe: PageDetail; decisao: Decisao | null; onClose: () => void; onDone: () => void }) {
   const d = decisao ? DECISOES[decisao] : null
   const inicial: EstadoPainel = { ok: false, message: null, fields: {}, values: {} }
   return (
