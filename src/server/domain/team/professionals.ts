@@ -1,4 +1,3 @@
-import { cache } from 'react'
 import type { TenantContext } from '@/server/auth/actor'
 import { can } from '@/server/auth/capabilities'
 import type { Prisma } from '@/server/db/generated/client'
@@ -303,8 +302,11 @@ export async function restoreProfessional(ctx: TenantContext, id: string): Promi
   return toView(ctx, await loadRow(ctx, id))
 }
 
-/** Profissional (não arquivado) ligado ao vínculo do ator; `null` para quem não é membro ou não tem ficha. */
-export const ownProfessionalId = cache(async (ctx: TenantContext): Promise<string | null> => {
+/**
+ * Profissional (não arquivado) ligado ao vínculo do ator; `null` para quem não é membro ou não tem ficha.
+ * Sem `cache()`: o começo da conta relê depois de criar a ficha. A agenda evita a releitura pelo cache de `staffScope`.
+ */
+export async function ownProfessionalId(ctx: TenantContext): Promise<string | null> {
   if (ctx.actor.kind !== 'member') return null
   const own = await ctx.db.professional.findFirst({
     where: { membershipId: ctx.actor.membershipId, archivedAt: null },
@@ -312,7 +314,7 @@ export const ownProfessionalId = cache(async (ctx: TenantContext): Promise<strin
     select: { id: true },
   })
   return own?.id ?? null
-})
+}
 
 /** Passa com `manage_team`, ou para o próprio profissional com `manage_own_availability`. */
 export async function assertCanManageProfessional(ctx: TenantContext, professionalId: string): Promise<void> {
