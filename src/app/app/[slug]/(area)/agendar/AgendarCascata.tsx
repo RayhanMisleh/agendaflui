@@ -1,21 +1,17 @@
 'use client'
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { CalendarPlus, Info } from 'lucide-react'
 import { Button } from '@/ui/components'
-import { formatLongDate } from '@/ui/format'
-import type { EstadoCliente } from '../../_lib/estado'
-import { marcarHorario, remarcarHorario } from './actions'
 import { BlocoPet } from './blocos/BlocoPet'
 import { BlocoProfissional } from './blocos/BlocoProfissional'
 import { BlocoQuando } from './blocos/BlocoQuando'
 import { BlocoResumo } from './blocos/BlocoResumo'
 import { BlocoServicos } from './blocos/BlocoServicos'
-import { Comemoracao, type Marcado } from './blocos/Comemoracao'
-import { profissionaisPara, semanasLivres, servicosDoPet, type ProfissionalDaLista } from './consultas'
-import { blocosDe, fluxoReducer, iniciarFluxo, novaChave, type ServicoPedido, type Sugestao } from './fluxo'
+import { Comemoracao } from './blocos/Comemoracao'
+import type { ServicoPedido } from './fluxo'
 import { rolarAte, rolarAteAgendar } from './LevarAoAgendar'
 import type { Consultas, PetDoFluxo } from './tipos'
-import { useConsulta } from './use-consulta'
+import { useAgendar } from './use-agendar'
 
 export type RemarcacaoDaCascata = { id: string; petId: string | null; petName: string | null; serviceIds: string[]; services: { name: string; priceCents: number }[]; totalCents: number; professionalId: string; professionalName: string }
 
@@ -44,14 +40,6 @@ export type AgendarCascataProps = {
   agenda?: ReactNode
   /** Para teste: troca as consultas ao servidor. */
   consultas?: Consultas
-}
-
-function consultasDe(slug: string): Consultas {
-  return {
-    servicos: (petId) => servicosDoPet(slug, petId),
-    profissionais: (ids) => profissionaisPara(slug, ids),
-    semanas: (q) => semanasLivres(slug, q),
-  }
 }
 
 /**
@@ -97,60 +85,9 @@ function Fluxo(p: AgendarCascataProps & { onNovo: () => void; focar: boolean }) 
   useEffect(() => {
     if (focar) raiz.current?.querySelector<HTMLElement>('.af-cl-casc__title')?.focus({ preventScroll: true })
   }, [focar])
-  const consultas = useMemo(() => p.consultas ?? consultasDe(p.slug), [p.consultas, p.slug])
-  const remarcando = p.modo === 'remarcar' && p.remarcacao !== undefined
-  const [s, dispatch] = useReducer(fluxoReducer, undefined, () =>
-    iniciarFluxo({
-      key: novaChave(),
-      modo: p.modo,
-      pets: p.pets.map((x) => ({ id: x.id, bookable: x.bookable })),
-      ...(remarcando && p.remarcacao ? { petId: p.remarcacao.petId, serviceIds: p.remarcacao.serviceIds, professionalId: p.remarcacao.professionalId } : (p.inicial ?? {})),
-    }),
-  )
-  const [marcado, setMarcado] = useState<Marcado | null>(null)
-  const blocos = blocosDe(s)
+  const { s, dispatch, marcado, blocos, pet, servicos, idsChave, profissionais, pendentes, listaProf, falhaProf, prontaProf, mostraProf, resumo, dia, hora, enviar, escopo, consultas, remarcando } = useAgendar(p)
   // O que já estava na tela quando ela abriu não rola até si.
   const [naAbertura] = useState(blocos)
-
-  const pet = p.pets.find((x) => x.id === s.petId) ?? null
-
-  // Os serviços do pet (preço e tempo do porte): lidos uma vez por pet e usados no bloco, no total e no resumo.
-  const buscarServicos = useCallback(() => consultas.servicos(s.petId ?? ''), [consultas, s.petId])
-  const servicos = useConsulta(p.modo === 'novo' && (s.petId !== null || p.pets.length === 0) ? buscarServicos : null)
-  const catalogo = servicos.pedido?.ok ? servicos.pedido.servicos : []
-  const idsChave = s.serviceIds.join(',')
-  const buscarProfissionais = useCallback(() => consultas.profissionais(idsChave === '' ? [] : idsChave.split(',')), [consultas, idsChave])
-  const profissionais = useConsulta(idsChave === '' ? null : buscarProfissionais)
-
-  // Serviço pedido pelo endereço antes do pet: chegada a lista do pet escolhido, ficam só os que valem para ele (com aviso).
-  const pendentes = s.pedidos.length > 0 && s.petId !== null && s.pedidosDoPet !== s.petId
-  const listaDoPet = servicos.pedido?.ok ? servicos.pedido.servicos : null
-  const petEscolhido = s.petId
-  const nomeDoPet = pet?.name ?? ''
-  useEffect(() => {
-    if (!pendentes || petEscolhido === null || listaDoPet === null) return
-    dispatch({ type: 'ofertados', petId: petEscolhido, petName: nomeDoPet, servicos: listaDoPet.map((x) => ({ id: x.id, locked: x.locked })) })
-  }, [pendentes, petEscolhido, nomeDoPet, listaDoPet])
-
-  // A lista de profissionais fica na tela (esmaecida) enquanto a nova carrega: o bloco não pisca nem faz a página rolar.
-  const prontaProf = profissionais.pedido?.ok ? profissionais.pedido.profissionais : null
-  const [vistaProf, setVistaProf] = useState<ProfissionalDaLista[] | null>(null)
-  if (prontaProf !== null && prontaProf !== vistaProf) setVistaProf(prontaProf)
-  const listaProf = prontaProf ?? vistaProf
-  const falhaProf = profissionais.pedido && !profissionais.pedido.ok ? profissionais.pedido.message : null
-
-  // O profissional já escolhido não faz mais estes serviços (remarcar com quem saiu da loja): a grade falharia sempre; o fluxo
-  // limpa a escolha e diz por quê. Só um profissional faz tudo: escolhido sem perguntar, e o bloco some.
-  const profissionalAtual = s.professionalChosen ? s.professionalId : null
-  const saiu = prontaProf !== null && profissionalAtual !== null && !prontaProf.some((x) => x.id === profissionalAtual)
-  const nomeDeQuemSaiu = remarcando && p.remarcacao?.professionalId === profissionalAtual ? p.remarcacao.professionalName : null
-  const unicoId = prontaProf?.length === 1 ? (prontaProf[0]?.id ?? null) : null
-  const { professionalChosen } = s
-  useEffect(() => {
-    if (saiu) dispatch({ type: 'profissionalSaiu', message: `${nomeDeQuemSaiu ?? 'Este profissional'} não atende mais ${s.serviceIds.length === 1 ? 'este serviço' : 'estes serviços'}. Escolha outro profissional.` })
-    else if (unicoId !== null && !professionalChosen) dispatch({ type: 'unico', id: unicoId })
-  }, [saiu, nomeDeQuemSaiu, s.serviceIds.length, unicoId, professionalChosen])
-  const mostraProf = blocos.profissional && (falhaProf !== null || (listaProf !== null && listaProf.length !== 1))
 
   // Veio com escolhas prontas ("De novo"): assim que as listas delas chegam, a tela para no primeiro passo ainda em aberto, que é o
   // último bloco à vista. Uma vez só: depois disso quem rola é cada bloco novo.
@@ -163,34 +100,6 @@ function Fluxo(p: AgendarCascataProps & { onNovo: () => void; focar: boolean }) 
     rolarAte(raiz.current?.querySelector('.af-cl-casc__bloco:last-of-type') ?? null)
   }, [modo, preSelecionada, listasProntas])
 
-  const escolhidos = remarcando && p.remarcacao ? p.remarcacao.services : s.serviceIds.flatMap((id) => catalogo.filter((c) => c.id === id).map((c) => ({ name: c.name, priceCents: c.priceCents })))
-  const totalCents = remarcando && p.remarcacao ? p.remarcacao.totalCents : s.serviceIds.length > 0 && escolhidos.length === s.serviceIds.length ? escolhidos.reduce((t, x) => t + x.priceCents, 0) : null
-  const nomeProfissional = !s.professionalChosen
-    ? ''
-    : s.professionalId === null
-      ? 'Qualquer um'
-      : (listaProf?.find((x) => x.id === s.professionalId)?.name ?? (remarcando && p.remarcacao?.professionalId === s.professionalId ? p.remarcacao.professionalName : 'Profissional'))
-  const dia = s.date ? formatLongDate(s.date) : ''
-  const hora = s.startsLabel ?? ''
-  const resumo = { pet: remarcando && p.remarcacao ? p.remarcacao.petName : (pet?.name ?? null), servicos: escolhidos, totalCents, profissional: nomeProfissional, quando: s.startsAt && s.date ? `${dia}, ${hora}` : '' }
-
-  // Marcar: a ação devolve `conflict` quando o horário foi tomado (o aviso e as sugestões vão ao bloco do horário) e `ok` quando gravou.
-  const acaoMarcar = remarcando ? remarcarHorario : marcarHorario
-  const enviar = useCallback(
-    async (prev: EstadoCliente, fd: FormData): Promise<EstadoCliente> => {
-      const r = await acaoMarcar(p.slug, prev, fd)
-      if (r.conflict) {
-        const sugestoes: Sugestao[] = r.conflict.nearest.map((n) => ({ iso: n.iso, label: n.label, date: n.date }))
-        dispatch({ type: 'ocupado', message: r.message ?? 'Esse horário acabou de ser ocupado. Escolha outro.', sugestoes })
-      } else if (r.ok) {
-        const total = Number(r.values.totalCents)
-        setMarcado({ id: r.values.id ?? '', status: r.values.status === 'PENDING' ? 'PENDING' : 'CONFIRMED', professionalName: r.values.professionalName || null, totalCents: r.values.totalCents && Number.isFinite(total) ? total : null })
-      }
-      return r
-    },
-    [acaoMarcar, p.slug],
-  )
-
   if (marcado !== null) {
     return (
       <div className={`af-cl-casc${remarcando ? ' af-cl-casc--solo' : ''}`}>
@@ -199,7 +108,6 @@ function Fluxo(p: AgendarCascataProps & { onNovo: () => void; focar: boolean }) 
     )
   }
 
-  const escopo = { serviceIds: remarcando ? [] : s.serviceIds, petId: s.petId ?? '', professionalId: s.professionalId, rescheduling: remarcando && p.remarcacao ? p.remarcacao.id : null }
   return (
     <div ref={raiz} className={`af-cl-casc${remarcando ? ' af-cl-casc--solo' : ''}`}>
       {s.avisoFluxo ? (
