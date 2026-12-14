@@ -102,7 +102,7 @@ function Corpo({ consultas, today, escopo, date, startsAt, aviso, sugestoes, rol
             />
             {dias.every((d) => d.horarios.length === 0) ? (
               <p className="af-cl-casc__empty" role="status">
-                Sem horários livres nestes dias. Veja as próximas datas.
+                {haMais ? 'Sem horários livres nestes dias. Veja as próximas datas.' : 'Sem horários livres nestes dias. Veja as datas anteriores.'}
               </p>
             ) : null}
           </>

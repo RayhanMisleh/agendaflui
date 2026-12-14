@@ -372,6 +372,10 @@
     color: var(--line);
     cursor: default;
   }
+  .af-cal__nav[aria-disabled='true'] {
+    opacity: 0.5;
+    cursor: default;
+  }
   .af-cal__week,
   .af-cal__grid {
     display: grid;

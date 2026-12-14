@@ -192,3 +192,18 @@ test('marcado com "Qualquer um": o foco vai ao título e a comemoração mostra 
   expect(within(linha('Com')).getByText('Bia')).toBeInTheDocument()
   expect(within(linha('Total')).getByText('R$ 90,00')).toBeInTheDocument()
 })
+
+test('seta do teclado em outra página anda a partir do dia em foco, não do dia escolhido na página anterior', async () => {
+  const dia = (date: string) => ({ date, horarios: [{ iso: `${date}T12:00:00.000Z`, label: '09:00' }] })
+  const semanas = vi
+    .fn()
+    .mockResolvedValueOnce({ ok: true, dias: [dia('2026-11-28')], anterior: null, proximo: '2026-12-23' })
+    .mockResolvedValue({ ok: true, dias: [dia('2026-12-23'), dia('2026-12-24'), dia('2026-12-25')], anterior: '2026-11-25', proximo: null })
+  const user = ver(consultas({ semanas }), [thor], { inicial: { petId: 'thor', serviceIds: ['banho'], professionalId: 'ana' } })
+  await user.click(await screen.findByRole('radio', { name: 'sábado, 28 de novembro' }))
+  await user.click(screen.getByRole('button', { name: 'Próximas datas' }))
+  const primeiro = await screen.findByRole('radio', { name: 'quarta-feira, 23 de dezembro' })
+  primeiro.focus()
+  await user.keyboard('{ArrowRight}')
+  expect(screen.getByRole('radio', { name: 'quinta-feira, 24 de dezembro' })).toBeChecked()
+})

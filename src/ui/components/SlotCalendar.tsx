@@ -1,5 +1,5 @@
 'use client'
-import { useRef, type KeyboardEvent } from 'react'
+import { useLayoutEffect, useRef, type KeyboardEvent } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { dayNumber, formatLongDate, formatMonthSpan, weekdayIndex } from '@/shared/local-date-pt'
 import { cx } from './cx'
@@ -24,14 +24,31 @@ export function SlotCalendar(p: {
   loading?: boolean
 }) {
   const refs = useRef(new Map<string, HTMLButtonElement>())
+  const prevRef = useRef<HTMLButtonElement>(null)
+  const nextRef = useRef<HTMLButtonElement>(null)
+  const naSeta = useRef<'prev' | 'next' | null>(null)
   const primeiro = p.days[0]?.date ?? null
   const ultimo = p.days.at(-1)?.date ?? null
   const livres = p.days.filter((d) => d.times.length > 0)
   const entrada = p.value !== null && livres.some((d) => d.date === p.value) ? p.value : (livres[0]?.date ?? null)
   const cabecalho = primeiro === null ? [] : Array.from({ length: 7 }, (_, i) => SEMANA[(weekdayIndex(primeiro) + i) % 7] ?? '')
 
+  // Seta que se desliga de vez (começo ou fim das páginas) com o foco nela: o foco vai à outra seta ou ao dia de entrada.
+  useLayoutEffect(() => {
+    const atual = naSeta.current
+    if (atual === null) return
+    const este = atual === 'prev' ? prevRef.current : nextRef.current
+    const outro = atual === 'prev' ? nextRef.current : prevRef.current
+    if (!este?.disabled) return
+    const foco = document.activeElement
+    if (foco !== null && foco !== document.body && foco !== este) return
+    const alvo = outro && !outro.disabled ? outro : entrada !== null ? (refs.current.get(entrada) ?? null) : null
+    alvo?.focus()
+    naSeta.current = null
+  })
+
   const mover = (e: KeyboardEvent, passo: number) => {
-    const atual = p.value ?? entrada
+    const atual = entrada
     if (atual === null) return
     const alvo = passo > 0 ? livres.find((d) => dayNumber(d.date) >= dayNumber(atual) + passo) : [...livres].reverse().find((d) => dayNumber(d.date) <= dayNumber(atual) + passo)
     if (!alvo) return
@@ -43,13 +60,35 @@ export function SlotCalendar(p: {
   return (
     <div className={cx('af-cal', p.loading && 'is-loading')} aria-busy={p.loading || undefined}>
       <div className="af-cal__head">
-        <button type="button" className="af-cal__nav" aria-label="Datas anteriores" disabled={!p.onPrev || p.loading} onClick={p.onPrev}>
+        <button
+          type="button"
+          ref={prevRef}
+          className="af-cal__nav"
+          aria-label="Datas anteriores"
+          disabled={!p.onPrev}
+          aria-disabled={(p.onPrev && p.loading) || undefined}
+          onFocus={() => (naSeta.current = 'prev')}
+          onClick={() => {
+            if (!p.loading) p.onPrev?.()
+          }}
+        >
           <ChevronLeft size={20} aria-hidden="true" />
         </button>
         <p className="af-cal__month" aria-live="polite">
           {primeiro && ultimo ? formatMonthSpan(primeiro, ultimo) : ''}
         </p>
-        <button type="button" className="af-cal__nav" aria-label="Próximas datas" disabled={!p.onNext || p.loading} onClick={p.onNext}>
+        <button
+          type="button"
+          ref={nextRef}
+          className="af-cal__nav"
+          aria-label="Próximas datas"
+          disabled={!p.onNext}
+          aria-disabled={(p.onNext && p.loading) || undefined}
+          onFocus={() => (naSeta.current = 'next')}
+          onClick={() => {
+            if (!p.loading) p.onNext?.()
+          }}
+        >
           <ChevronRight size={20} aria-hidden="true" />
         </button>
       </div>
@@ -62,6 +101,7 @@ export function SlotCalendar(p: {
         className="af-cal__grid"
         role="radiogroup"
         aria-label="Dia"
+        onFocus={() => (naSeta.current = null)}
         onKeyDown={(e) => {
           if (e.key === 'ArrowRight') mover(e, 1)
           else if (e.key === 'ArrowLeft') mover(e, -1)

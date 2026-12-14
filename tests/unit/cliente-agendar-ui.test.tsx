@@ -132,3 +132,65 @@ test('horário tomado que era o último do dia: o aviso e as sugestões continua
   expect(await screen.findByRole('alert')).toHaveTextContent('Esse horário acabou de ser ocupado. Escolha outro.')
   expect(screen.getByRole('button', { name: '09:00 (30/11)' })).toBeInTheDocument()
 })
+
+const dia = (date: string, label = '09:00') => ({ date, horarios: [{ iso: `${date}T12:00:00.000Z`, label }] })
+const porLeva = () =>
+  vi.fn(async (q: { from: string }) =>
+    q.from === '2026-11-25'
+      ? { ok: true as const, dias: [dia('2026-11-28')], anterior: null, proximo: '2026-12-23' }
+      : { ok: true as const, dias: [dia('2026-12-23')], anterior: '2026-11-25', proximo: null },
+  )
+
+test('dia escolhido na segunda leva: a rodada nova segue lendo até ele, mostra a página dele e ‹ volta sem nova consulta; sugestão de dia da leva anterior leva à página dele', async () => {
+  acoes.remarcar.mockResolvedValueOnce({ ok: false, message: 'Esse horário acabou de ser ocupado. Escolha outro.', fields: {}, values: {}, conflict: { nearest: [{ iso: '2026-11-28T12:00:00.000Z', label: '09:00', date: '2026-11-28' }] } })
+  const semanas = porLeva()
+  const user = ver(consultas({ semanas }))
+  await user.click(await screen.findByRole('button', { name: 'Próximas datas' }))
+  await user.click(await screen.findByRole('radio', { name: 'quarta-feira, 23 de dezembro' }))
+  await user.click(await screen.findByRole('button', { name: '09:00' }))
+  await user.click(screen.getByRole('button', { name: 'Remarcar para este horário' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('acabou de ser ocupado')
+  // Recomeçou da primeira consulta, mas o dia 23/12 segue marcado e visível (leu a segunda leva).
+  const marcado = await screen.findByRole('radio', { name: 'quarta-feira, 23 de dezembro' })
+  expect(marcado).toBeChecked()
+  const chamadas = semanas.mock.calls.length
+  await user.click(screen.getByRole('button', { name: 'Datas anteriores' }))
+  expect(screen.getByRole('radio', { name: 'sábado, 28 de novembro' })).toBeInTheDocument()
+  expect(semanas).toHaveBeenCalledTimes(chamadas)
+  // Volta ao 23/12 e aceita a sugestão do dia 28/11: o calendário vai para a página do 28.
+  await user.click(screen.getByRole('button', { name: 'Próximas datas' }))
+  expect(screen.getByRole('radio', { name: 'quarta-feira, 23 de dezembro' })).toBeChecked()
+  await user.click(screen.getByRole('button', { name: '09:00 (28/11)' }))
+  expect(await screen.findByRole('radio', { name: 'sábado, 28 de novembro' })).toBeChecked()
+  expect(screen.queryByRole('radio', { name: 'quarta-feira, 23 de dezembro' })).toBeNull()
+})
+
+test('última página sem dia livre: o aviso manda às datas anteriores, não às próximas', async () => {
+  const semanas = vi.fn(async (q: { from: string }) =>
+    q.from === '2026-11-25'
+      ? { ok: true as const, dias: [dia('2026-11-28')], anterior: null, proximo: '2026-12-23' }
+      : { ok: true as const, dias: [{ date: '2026-12-23', horarios: [] }], anterior: '2026-11-25', proximo: null },
+  )
+  const user = ver(consultas({ semanas }))
+  await user.click(await screen.findByRole('button', { name: 'Próximas datas' }))
+  expect(await screen.findByText(/Veja as datas anteriores/)).toBeInTheDocument()
+  expect(screen.queryByText(/Veja as próximas datas/)).toBeNull()
+})
+
+test('o foco do teclado fica na seta durante a busca e vai ao dia ao chegar à última página', async () => {
+  let solta: () => void = () => {}
+  const semanas = vi.fn(async (q: { from: string }) => {
+    if (q.from === '2026-11-25') return { ok: true as const, dias: [dia('2026-11-28')], anterior: null, proximo: '2026-12-23' }
+    await new Promise<void>((r) => (solta = r))
+    return { ok: true as const, dias: [dia('2026-12-23')], anterior: '2026-11-25', proximo: null }
+  })
+  const user = ver(consultas({ semanas }))
+  const proximas = await screen.findByRole('button', { name: 'Próximas datas' })
+  proximas.focus()
+  await user.keyboard('{Enter}')
+  expect(proximas).toHaveFocus()
+  expect(proximas).toHaveAttribute('aria-disabled', 'true')
+  solta()
+  const anteriores = await screen.findByRole('button', { name: 'Datas anteriores' })
+  await waitFor(() => expect(anteriores).toHaveFocus())
+})
