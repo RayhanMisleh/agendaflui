@@ -4,7 +4,7 @@ import { Search, UserPlus } from 'lucide-react'
 import type { AgendaPage } from '@/server/domain/scheduling/agenda-page'
 import { Button, Checkbox, Field, Input, MinutesField, PetTypePicker, Select, Sheet, Textarea, useToast } from '@/ui/components'
 import type { PetTypeValue } from '@/ui/components'
-import { formatDuration, formatMoney } from '@/ui/format'
+import { formatDuration, formatLongDate, formatMoney } from '@/ui/format'
 import { PainelForm } from '../_lib/PainelForm'
 import type { EstadoPainel } from '../_lib/PainelForm'
 import { marcarHorario } from './actions'
@@ -154,9 +154,11 @@ function EscolherCliente({ valor, onChange, podeCadastrar, termo, erro, niche }:
 function Formulario({ page, prefill, termos, podeCadastrar, onDone }: { page: AgendaPage; prefill: Prefill; termos: TermosAgenda; podeCadastrar: boolean; onDone: () => void }) {
   const toast = useToast()
   const niche = page.niche
-  const [cliente, setCliente] = useState<ClienteBusca | null>(null)
-  const [pets, setPets] = useState<PetResumo[]>([])
-  const [pet, setPet] = useState<PetResumo | null>(null)
+  // `?cliente=` já traz o cliente escolhido (e o pet, se só há um).
+  const doLink = page.prefillCustomer
+  const [cliente, setCliente] = useState<ClienteBusca | null>(doLink)
+  const [pets, setPets] = useState<PetResumo[]>(doLink?.pets ?? [])
+  const [pet, setPet] = useState<PetResumo | null>(doLink && doLink.pets.length === 1 ? (doLink.pets[0] ?? null) : null)
   const [servicos, setServicos] = useState<string[]>([])
   const [duracao, setDuracao] = useState('')
   const [editada, setEditada] = useState(false)
@@ -164,6 +166,9 @@ function Formulario({ page, prefill, termos, podeCadastrar, onDone }: { page: Ag
   const [dia, setDia] = useState(prefill.date)
   const [escolhido, setEscolhido] = useState('')
   const [hora, setHora] = useState(prefill.time)
+  // Dia, hora e profissional vindos do clique na grade ficam numa linha; "Mudar" abre os campos (e um erro de dia, hora ou conflito também).
+  const [mudando, setMudando] = useState(prefill.time === '')
+  const aberto = (state: EstadoPainel) => mudando || Boolean(state.fields.date || state.fields.time || state.conflict)
 
   const petId = niche ? (pet?.id ?? null) : null
   const doPet = useServicosDoPet(petId)
@@ -282,39 +287,52 @@ function Formulario({ page, prefill, termos, podeCadastrar, onDone }: { page: Ag
             />
           ) : null}
 
-          <div className="af-formgrid">
-            {page.scope === 'all' ? (
-              <Field label={termos.professionalSingular} error={state.fields.professionalId}>
-                <Select name="professionalId" value={profissional} onChange={(e) => setProfissional(e.target.value)}>
-                  <option value="">Qualquer um que faça</option>
-                  {page.professionals.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-            ) : (
-              <input type="hidden" name="professionalId" value={page.ownProfessionalId ?? ''} />
-            )}
-          </div>
+          {!aberto(state) ? (
+            <div className="af-bookwhen">
+              <p>
+                {formatLongDate(dia)} às {hora}
+                {page.scope === 'all' ? ` · ${page.professionals.find((p) => p.id === profissional)?.name ?? `Qualquer ${termos.professionalSingular.toLowerCase()}`}` : ''}
+              </p>
+              <Button size="sm" variant="ghost" onClick={() => setMudando(true)}>
+                Mudar
+              </Button>
+            </div>
+          ) : null}
+          <div hidden={!aberto(state)}>
+            <div className="af-formgrid">
+              {page.scope === 'all' ? (
+                <Field label={termos.professionalSingular} error={state.fields.professionalId}>
+                  <Select name="professionalId" value={profissional} onChange={(e) => setProfissional(e.target.value)}>
+                    <option value="">Qualquer um que faça</option>
+                    {page.professionals.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              ) : (
+                <input type="hidden" name="professionalId" value={page.ownProfessionalId ?? ''} />
+              )}
+            </div>
 
-          <HorarioFields
-            serviceIds={niche && petId === null ? [] : servicos}
-            professionalId={profissional}
-            {...(petId ? { petId } : {})}
-            {...(duracaoNum !== undefined ? { durationMin: duracaoNum } : {})}
-            date={dia}
-            onDate={setDia}
-            time={hora}
-            onTime={setHora}
-            chosen={escolhido}
-            onChosen={setEscolhido}
-            prefillTime={prefill.time}
-            conflict={state.conflict}
-            errors={{ date: state.fields.date, time: state.fields.time }}
-            idPrefix="marcar"
-          />
+            <HorarioFields
+              serviceIds={niche && petId === null ? [] : servicos}
+              professionalId={profissional}
+              {...(petId ? { petId } : {})}
+              {...(duracaoNum !== undefined ? { durationMin: duracaoNum } : {})}
+              date={dia}
+              onDate={setDia}
+              time={hora}
+              onTime={setHora}
+              chosen={escolhido}
+              onChosen={setEscolhido}
+              prefillTime={prefill.time}
+              conflict={state.conflict}
+              errors={{ date: state.fields.date, time: state.fields.time }}
+              idPrefix="marcar"
+            />
+          </div>
 
           <Field label="Observação" hint="Opcional. Só a equipe vê." error={state.fields.notes}>
             <Textarea name="notes" rows={2} maxLength={2000} defaultValue={state.values.notes ?? ''} />

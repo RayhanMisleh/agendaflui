@@ -16,6 +16,7 @@ export function HorarioFields({
   professionalId,
   petId,
   durationMin,
+  rescheduling,
   date,
   onDate,
   time,
@@ -31,6 +32,8 @@ export function HorarioFields({
   professionalId: string
   petId?: string
   durationMin?: number
+  /** Remarcando: o id do atendimento, para o horário dele próprio contar como livre. */
+  rescheduling?: string
   date: string
   onDate: (d: string) => void
   time: string
@@ -47,7 +50,7 @@ export function HorarioFields({
   const [resposta, setResposta] = useState<{ consulta: string; horarios: HorarioLivre[]; erro: string | null } | null>(null)
   const [tentativa, setTentativa] = useState(0)
   const chave = serviceIds.join(',')
-  const consulta = [chave, date, professionalId, petId ?? '', durationMin ?? '', prefillTime, tentativa].join('|')
+  const consulta = [chave, date, professionalId, petId ?? '', durationMin ?? '', rescheduling ?? '', prefillTime, tentativa].join('|')
   const consultavel = chave !== '' && date !== ''
   const buscando = consultavel && resposta?.consulta !== consulta
 
@@ -56,7 +59,7 @@ export function HorarioFields({
     if (chosen !== '') onChosen('')
     if (!consultavel) return
     let vivo = true
-    buscarHorarios({ serviceIds: chave.split(','), date, professionalId, ...(petId ? { petId } : {}), ...(durationMin !== undefined ? { durationMin } : {}) })
+    buscarHorarios({ serviceIds: chave.split(','), date, professionalId, ...(petId ? { petId } : {}), ...(durationMin !== undefined ? { durationMin } : {}), ...(rescheduling ? { rescheduling } : {}) })
       .then((r) => {
         if (!vivo) return
         if (r.ok) {

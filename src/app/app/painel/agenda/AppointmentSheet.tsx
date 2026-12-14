@@ -1,9 +1,9 @@
 'use client'
 import { useEffect, useMemo, useState } from 'react'
-import { Ban, BellRing, CalendarClock, Check, CircleCheck, Undo2, UserX } from 'lucide-react'
+import { Ban, BellRing, CalendarClock, Check, CircleCheck, MessageCircle, Pencil, Undo2, UserX } from 'lucide-react'
 import type { AgendaPage, PageDetail } from '@/server/domain/scheduling/agenda-page'
-import { AppointmentStatusBadge, Button, Checkbox, Dialog, Field, MinutesField, MoneyField, PetIllustration, PhoneLink, Sheet, Textarea } from '@/ui/components'
-import { formatDuration, formatLocalDate, formatMoney } from '@/ui/format'
+import { AppointmentStatusBadge, Button, Checkbox, Dialog, Field, MinutesField, MoneyField, PetIllustration, PhoneLink, Sheet, Textarea, whatsappHref } from '@/ui/components'
+import { formatDuration, formatLongDate, formatMoney } from '@/ui/format'
 import { formatMoneyInput } from '@/ui/money'
 import { AcaoDeLinha } from '../_lib/AcaoDeLinha'
 import { PainelForm } from '../_lib/PainelForm'
@@ -15,15 +15,14 @@ import { ConflitosDialog } from './ConflitosDialog'
 import { EscolherPet, ServicosDoPetLista, useServicosDoPet } from './PetsEServicos'
 import { duracaoBase, nomeCampoDuracao } from './duracao-ajuste'
 
-export type Decisao = 'complete' | 'noshow' | 'cancel'
+export type Decisao = 'noshow' | 'cancel'
 
 const DECISOES: Record<Decisao, { titulo: (nome: string) => string; verbo: string; texto: string }> = {
-  complete: { titulo: (n) => `Concluir o atendimento de ${n}?`, verbo: 'Concluir atendimento', texto: 'O atendimento passa a contar como feito e a comissão é registrada.' },
   noshow: { titulo: (n) => `Marcar falta de ${n}?`, verbo: 'Marcar falta', texto: 'O horário fica sem atendimento. Você pode desfazer depois, se foi engano.' },
   cancel: { titulo: (n) => `Cancelar o atendimento de ${n}?`, verbo: 'Cancelar atendimento', texto: 'O horário volta a ficar livre e o cliente é avisado.' },
 }
 
-/** Confirmação de concluir, faltou e cancelar: o botão repete o verbo do título. Cancelar leva o motivo. */
+/** Confirmação de falta e de cancelar: o botão repete o verbo do título. Cancelar leva o motivo. */
 export function DecisaoDialog({ detalhe, decisao, onClose, onDone }: { detalhe: PageDetail; decisao: Decisao | null; onClose: () => void; onDone: () => void }) {
   const d = decisao ? DECISOES[decisao] : null
   const inicial: EstadoPainel = { ok: false, message: null, fields: {}, values: {} }
@@ -65,7 +64,7 @@ function DesfazerFalta({ id, onDone }: { id: string; onDone: () => void }) {
   )
 }
 
-function Ajustes({ detalhe, page, onDone }: { detalhe: PageDetail; page: AgendaPage; onDone: () => void }) {
+function Ajustes({ detalhe, page, onDone, onCancel }: { detalhe: PageDetail; page: AgendaPage; onDone: () => void; onCancel: () => void }) {
   const niche = page.niche
   const [marcados, setMarcados] = useState(detalhe.items.map((i) => i.serviceId))
   const [pets, setPets] = useState<PetResumo[]>(detalhe.pet ? [{ id: detalhe.pet.id, name: detalhe.pet.name, typeLabel: detalhe.pet.typeLabel, variant: detalhe.items[0]?.variant ?? 'DOG_MEDIUM' }] : [])
@@ -98,13 +97,13 @@ function Ajustes({ detalhe, page, onDone }: { detalhe: PageDetail; page: AgendaP
   const lista = niche && petId !== null
 
   return (
-    <details className="af-slipdetail__adjust">
-      <summary>Ajustar pet, serviços, duração, valor e observação</summary>
+    <div>
       <PainelForm
         id="ajustar-form"
         action={ajustarAtendimento}
         initial={inicial}
         submit="Salvar ajustes"
+        secondary={<Button variant="ghost" onClick={onCancel}>Voltar</Button>}
         blocked={doPet.carregando}
         onDone={onDone}
         labels={{ price: 'Valor', notes: 'Observação', serviceIds: 'Serviços', petId: 'Pet', durationMin: 'Duração' }}
@@ -183,98 +182,49 @@ function Ajustes({ detalhe, page, onDone }: { detalhe: PageDetail; page: AgendaP
           </>
         )}
       </PainelForm>
-    </details>
+    </div>
   )
 }
 
-/** A ficha do atendimento: quem, quando, o que, e o que dá para fazer com ele agora. */
+/** O painel do atendimento: quem, quando, o que, e tudo o que dá para fazer com ele agora, sem nada escondido. */
 export function AppointmentSheet({ detalhe, page, onClose, onReschedule }: { detalhe: PageDetail | null; page: AgendaPage; onClose: () => void; onReschedule?: (id: string) => void }) {
   const [decisao, setDecisao] = useState<Decisao | null>(null)
+  const [editando, setEditando] = useState(false)
   const d = detalhe
   const emAberto = d !== null && (d.status === 'PENDING' || d.status === 'CONFIRMED')
   const fechar = () => {
     setDecisao(null)
+    setEditando(false)
     onClose()
   }
   return (
     <>
-      <Sheet open={d !== null} onClose={fechar} title={d ? (d.pet ? `${d.pet.name} · ${d.customer.name}` : d.customer.name) : 'Atendimento'}>
-        {d ? (
+      <Sheet open={d !== null} onClose={fechar} className="af-sheet--ficha" title={d ? (d.pet ? `${d.pet.name} · ${d.customer.name}` : d.customer.name) : 'Atendimento'}>
+        {d && editando && emAberto ? (
+          <Ajustes key={`${d.id}-${d.totalCents}-${d.items.length}`} detalhe={d} page={page} onDone={() => setEditando(false)} onCancel={() => setEditando(false)} />
+        ) : d ? (
           <div className="af-slipdetail">
-            {d.pet ? (
-              <div className="af-slipdetail__pet">
-                <span className="af-slipdetail__petart" aria-hidden="true">
-                  <PetIllustration variant={d.items[0]?.variant ?? 'DOG_MEDIUM'} size={32} />
-                </span>
-                <div>
-                  <p className="af-slipdetail__petname">{d.pet.name}</p>
-                  <p className="af-slipdetail__pettype">{d.pet.typeLabel}</p>
-                </div>
-              </div>
-            ) : null}
             <div className="af-slipdetail__head">
               <AppointmentStatusBadge status={d.status} />
               {d.squeezeIn ? <span className="af-slipdetail__tag">Encaixe</span> : null}
               <p className="af-slipdetail__when">
-                <time dateTime={d.date}>{formatLocalDate(d.date)}</time>, {d.startLabel} às {d.endLabel}
+                <time dateTime={d.date}>{formatLongDate(d.date)}</time>, {d.startLabel} às {d.endLabel} · {formatDuration(d.totalDurationMin)}
               </p>
             </div>
-            <dl className="af-slipdetail__facts">
-              <div>
-                <dt>Telefone</dt>
-                <dd>
-                  <PhoneLink phone={d.customer.phoneLabel} />
-                </dd>
-              </div>
-              <div>
-                <dt>Profissional</dt>
-                <dd>{d.professional.name}</dd>
-              </div>
-              <div>
-                <dt>Serviços</dt>
-                <dd>
-                  <ul className="af-slipdetail__items">
-                    {d.items.map((i) => (
-                      <li key={i.serviceId}>
-                        {i.name} · {formatDuration(i.durationMin)} · {formatMoney(i.priceCents)}
-                      </li>
-                    ))}
-                  </ul>
-                </dd>
-              </div>
-              <div>
-                <dt>Total</dt>
-                <dd className="af-tabular">
-                  {formatMoney(d.totalCents)} · {formatDuration(d.totalDurationMin)}
-                </dd>
-              </div>
-              {d.customerNote ? (
-                <div>
-                  <dt>Pedido do cliente</dt>
-                  <dd>{d.customerNote}</dd>
-                </div>
-              ) : null}
-              {d.notes ? (
-                <div>
-                  <dt>Anotação da equipe</dt>
-                  <dd>{d.notes}</dd>
-                </div>
-              ) : null}
-            </dl>
 
             <div className="af-slipdetail__actions">
               {d.status === 'PENDING' ? (
                 <AcaoDeLinha action={mudarSituacao} campos={{ id: d.id, to: 'confirm' }} variant="primary" size="md" icon={<Check size={18} />} showOk>
-                  Confirmar atendimento
+                  Confirmar
                 </AcaoDeLinha>
               ) : null}
               {d.status === 'CONFIRMED' ? (
                 <>
-                  <Button variant="primary" icon={<CircleCheck size={18} />} onClick={() => setDecisao('complete')}>
-                    Concluir atendimento
-                  </Button>
+                  <AcaoDeLinha action={mudarSituacao} campos={{ id: d.id, to: 'complete' }} variant="primary" size="md" icon={<CircleCheck size={18} />} onDone={fechar}>
+                    Concluir
+                  </AcaoDeLinha>
                   <Button variant="secondary" icon={<UserX size={18} />} onClick={() => setDecisao('noshow')}>
-                    Marcar falta
+                    Falta
                   </Button>
                 </>
               ) : null}
@@ -295,13 +245,77 @@ export function AppointmentSheet({ detalhe, page, onClose, onReschedule }: { det
                 </Button>
               ) : null}
               {emAberto ? (
+                <Button variant="secondary" icon={<Pencil size={18} />} onClick={() => setEditando(true)}>
+                  Editar
+                </Button>
+              ) : null}
+              {emAberto ? (
                 <Button variant="ghost" icon={<Ban size={18} />} onClick={() => setDecisao('cancel')}>
-                  Cancelar atendimento
+                  Cancelar
                 </Button>
               ) : null}
             </div>
 
-            {emAberto ? <Ajustes key={`${d.id}-${d.totalCents}-${d.items.length}`} detalhe={d} page={page} onDone={() => undefined} /> : null}
+            {d.pet ? (
+              <div className="af-slipdetail__pet">
+                <span className="af-slipdetail__petart" aria-hidden="true">
+                  <PetIllustration variant={d.items[0]?.variant ?? 'DOG_MEDIUM'} size={32} />
+                </span>
+                <div>
+                  <p className="af-slipdetail__petname">{d.pet.name}</p>
+                  <p className="af-slipdetail__pettype">{d.pet.typeLabel}</p>
+                </div>
+              </div>
+            ) : null}
+            <dl className="af-slipdetail__facts">
+              <div>
+                <dt>Cliente</dt>
+                <dd>
+                  {d.customer.name}
+                  {d.customer.phoneLabel ? (
+                    <>
+                      {' · '}
+                      <PhoneLink phone={d.customer.phoneLabel} />{' '}
+                      <a className="af-slipdetail__zap" href={whatsappHref(d.customer.phoneLabel)} target="_blank" rel="noreferrer">
+                        <MessageCircle size={16} aria-hidden="true" /> WhatsApp
+                      </a>
+                    </>
+                  ) : null}
+                </dd>
+              </div>
+              <div>
+                <dt>Profissional</dt>
+                <dd>{d.professional.name}</dd>
+              </div>
+              <div>
+                <dt>Serviços</dt>
+                <dd>
+                  <ul className="af-slipdetail__items">
+                    {d.items.map((i) => (
+                      <li key={i.serviceId}>
+                        {i.name} · {formatDuration(i.durationMin)} · {formatMoney(i.priceCents)}
+                      </li>
+                    ))}
+                  </ul>
+                </dd>
+              </div>
+              <div>
+                <dt>Total</dt>
+                <dd className="af-tabular">{formatMoney(d.totalCents)}</dd>
+              </div>
+              {d.customerNote ? (
+                <div>
+                  <dt>Pedido do cliente</dt>
+                  <dd>{d.customerNote}</dd>
+                </div>
+              ) : null}
+              {d.notes ? (
+                <div>
+                  <dt>Anotação da equipe</dt>
+                  <dd>{d.notes}</dd>
+                </div>
+              ) : null}
+            </dl>
           </div>
         ) : null}
       </Sheet>

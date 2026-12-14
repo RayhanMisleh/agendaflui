@@ -1090,14 +1090,26 @@
     flex-wrap: wrap;
     gap: 0.5rem;
   }
-  .af-slipdetail__adjust {
-    border-top: 1px solid var(--line);
-    padding-top: 0.75rem;
-  }
-  .af-slipdetail__adjust > summary {
-    margin-bottom: 0.75rem;
+  .af-slipdetail__zap {
+    display: inline-flex;
+    gap: 0.25rem;
+    align-items: center;
+    color: var(--ink);
     font-weight: 600;
-    cursor: pointer;
+  }
+  .af-bookwhen {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.625rem 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+  }
+  .af-bookwhen p {
+    margin: 0;
+    font-weight: 600;
   }
   /* Pendências de confirmação (diálogo e aviso): uma linha por fato, ícone + texto. */
   .af-issues {

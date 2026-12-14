@@ -215,6 +215,10 @@
       height: 100dvh;
       margin: 0 0 0 auto;
     }
+    /* O painel do atendimento é mais estreito que as folhas de formulário. */
+    .af-sheet.af-sheet--ficha {
+      width: min(26.25rem, 100vw);
+    }
     .af-sheet .af-dialog__sheet {
       height: 100dvh;
       max-height: 100dvh;

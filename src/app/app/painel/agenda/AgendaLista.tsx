@@ -50,9 +50,9 @@ function Cartao({ item, telefone, mostrarProfissional, porProfissional, onOpen, 
             </AcaoDeLinha>
           ) : null}
           {item.status === 'CONFIRMED' ? (
-            <Button size="sm" variant="primary" icon={<CircleCheck size={16} />} onClick={() => onDecidir(item.id, 'complete')}>
+            <AcaoDeLinha action={mudarSituacao} campos={{ id: item.id, to: 'complete' }} variant="primary" icon={<CircleCheck size={16} />}>
               Concluir
-            </Button>
+            </AcaoDeLinha>
           ) : null}
           {aberto ? (
             <Button size="sm" variant="ghost" icon={<XCircle size={16} />} onClick={() => onDecidir(item.id, 'cancel')}>

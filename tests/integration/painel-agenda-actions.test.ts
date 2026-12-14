@@ -10,7 +10,7 @@ vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 
 import { ajustarAtendimento, avisarLivre, marcarHorario, mudarSituacao } from '@/app/app/painel/agenda/actions'
 import { buscarHorarios } from '@/app/app/painel/agenda/consultas'
-import { bloquearHorario } from '@/app/app/painel/equipe/actions'
+import { bloquearHorario, removerBloqueio } from '@/app/app/painel/equipe/actions'
 
 const ini = { ok: false, message: null, fields: {}, values: {} } as never
 const MANAUS = 'America/Manaus'
@@ -115,6 +115,15 @@ describe('página da agenda', () => {
     expect(r.ok).toBe(true)
     const page = await getAgendaPage(m.dono, { data: '2026-11-17' })
     expect(page.columns[0]?.blocks).toEqual([expect.objectContaining({ startLabel: '12:00', endLabel: '13:00', label: 'Almoço', topMin: 240, heightMin: 60 })])
+  })
+
+  test('dia inteiro vai de 00:00 ao 00:00 seguinte e remover pela agenda libera o dia', async () => {
+    const r = await bloquearHorario(ini, form({ id: m.ana.id, startDate: '2026-11-17', startTime: '00:00', endDate: '2026-11-18', endTime: '00:00', reason: 'Folga' }))
+    expect(r.ok).toBe(true)
+    const bloqueio = (await getAgendaPage(m.dono, { data: '2026-11-17' })).columns[0]?.blocks[0]
+    expect(bloqueio).toMatchObject({ label: 'Folga', startLabel: '00:00' })
+    expect((await removerBloqueio(ini, form({ id: bloqueio?.id ?? '' }))).ok).toBe(true)
+    expect((await getAgendaPage(m.dono, { data: '2026-11-17' })).columns[0]?.blocks).toEqual([])
   })
 
   test('o próximo atendimento e os pendentes pedem atenção', async () => {

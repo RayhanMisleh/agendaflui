@@ -63,3 +63,12 @@ test('falha mostra "Tentar de novo" e tentar busca de novo', async () => {
   expect(screen.queryByRole('alert')).toBeNull()
   expect(consultas.buscarHorarios).toHaveBeenCalledTimes(2)
 })
+
+test('remarcando, o id do atendimento vai na consulta (o horário dele conta como livre)', async () => {
+  consultas.buscarHorarios.mockResolvedValueOnce({ ok: true, horarios: HORARIOS })
+  render(
+    <HorarioFields serviceIds={['s1']} professionalId="p1" rescheduling="a1" date="2026-11-17" onDate={() => undefined} time="" onTime={() => undefined} chosen="" onChosen={() => undefined} prefillTime="" conflict={undefined} errors={{}} idPrefix="t" />,
+  )
+  await screen.findByRole('button', { name: /08:00/ })
+  expect(consultas.buscarHorarios).toHaveBeenCalledWith(expect.objectContaining({ rescheduling: 'a1' }))
+})

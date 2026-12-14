@@ -1,18 +1,27 @@
 'use client'
+import { useState } from 'react'
 import type { AgendaPage } from '@/server/domain/scheduling/agenda-page'
-import { Field, Input, Select, Sheet } from '@/ui/components'
+import { Checkbox, Field, Input, Select, Sheet, labelOfMinute } from '@/ui/components'
 import { PainelForm } from '../_lib/PainelForm'
 import type { EstadoPainel } from '../_lib/PainelForm'
 import { bloquearHorario } from '../equipe/actions'
+import { camposDoBloqueio, minutoDe, opcoesDeHora } from './bloqueio-horas'
 
-const ROTULOS = { startDate: 'Data de início', startTime: 'Hora de início', endDate: 'Data do fim', endTime: 'Hora do fim', reason: 'Motivo' }
+const ROTULOS = { startDate: 'Dia', startTime: 'Início', endDate: 'Fim', endTime: 'Fim', reason: 'Motivo' }
 
 /** O que a grade já sabe do bloqueio: quem, o dia e as horas (o fim pode cair no dia seguinte, no bloqueio do dia todo). */
 export type BloqueioPrefill = { professionalId: string; date: string; startTime: string; endDate: string; endTime: string }
 
 function Formulario({ page, professionalSingular, prefill, onDone }: { page: AgendaPage; professionalSingular: string; prefill: BloqueioPrefill | null; onDone: () => void }) {
   const dono = page.scope === 'own' ? (page.ownProfessionalId ?? '') : prefill?.professionalId || (page.selected.length === 1 ? (page.selected[0] ?? '') : (page.professionals[0]?.id ?? ''))
-  const inicial: EstadoPainel = { ok: false, message: null, fields: {}, values: { id: dono, startDate: prefill?.date ?? page.date, startTime: prefill?.startTime ?? '12:00', endDate: prefill?.endDate ?? page.date, endTime: prefill?.endTime ?? '13:00' } }
+  const inicioInicial = prefill ? minutoDe(prefill.startTime) : 720
+  const fimInicial = prefill ? (prefill.endDate !== prefill.date && prefill.endTime === '00:00' ? 1440 : minutoDe(prefill.endTime)) : 780
+  const [dia, setDia] = useState(prefill?.date ?? page.date)
+  const [inteiro, setInteiro] = useState(prefill !== null && inicioInicial === 0 && fimInicial === 1440)
+  const [inicio, setInicio] = useState(inicioInicial)
+  const [fim, setFim] = useState(fimInicial)
+  const campos = camposDoBloqueio(dia, inteiro, inicio, fim)
+  const inicial: EstadoPainel = { ok: false, message: null, fields: {}, values: { id: dono } }
   return (
     <PainelForm action={bloquearHorario} initial={inicial} submit={(s) => (s.values.affected && !s.ok ? 'Bloquear mesmo assim' : 'Bloquear horário')} onDone={onDone} labels={ROTULOS}>
       {(state) => {
@@ -34,20 +43,42 @@ function Formulario({ page, professionalSingular, prefill, onDone }: { page: Age
               <input type="hidden" name="id" value={dono} />
             )}
             {atinge ? <input type="hidden" name="confirm" value={v.confirm} /> : null}
-            <div className="af-formgrid">
-              <Field label="Início" error={state.fields.startDate}>
-                <Input type="date" name="startDate" defaultValue={v.startDate ?? ''} required />
-              </Field>
-              <Field label="Hora do início" error={state.fields.startTime}>
-                <Input type="time" name="startTime" step={300} defaultValue={v.startTime ?? ''} required />
-              </Field>
-              <Field label="Fim" error={state.fields.endDate}>
-                <Input type="date" name="endDate" defaultValue={v.endDate ?? ''} required />
-              </Field>
-              <Field label="Hora do fim" error={state.fields.endTime}>
-                <Input type="time" name="endTime" step={300} defaultValue={v.endTime ?? ''} required />
-              </Field>
-            </div>
+            {Object.entries(campos).map(([nome, valor]) => (
+              <input key={nome} type="hidden" name={nome} value={valor} />
+            ))}
+            <Field label="Dia" error={state.fields.startDate}>
+              <Input type="date" value={dia} onChange={(e) => setDia(e.target.value)} required />
+            </Field>
+            <Checkbox checked={inteiro} onChange={(e) => setInteiro(e.target.checked)} label="Dia inteiro" />
+            {inteiro ? null : (
+              <div className="af-formgrid">
+                <Field label="Início" error={state.fields.startTime}>
+                  <Select
+                    value={inicio}
+                    onChange={(e) => {
+                      const novo = Number(e.target.value)
+                      setInicio(novo)
+                      if (fim <= novo) setFim(Math.min(novo + 60, 1440))
+                    }}
+                  >
+                    {opcoesDeHora(page.step, 0, 1435, inicio).map((m) => (
+                      <option key={m} value={m}>
+                        {labelOfMinute(m)}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Fim" error={state.fields.endTime ?? state.fields.endDate}>
+                  <Select value={fim} onChange={(e) => setFim(Number(e.target.value))}>
+                    {opcoesDeHora(page.step, 5, 1440, fim).map((m) => (
+                      <option key={m} value={m}>
+                        {labelOfMinute(m)}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              </div>
+            )}
             <Field label="Motivo" hint="Opcional. Só a equipe vê." error={state.fields.reason}>
               <Input name="reason" defaultValue={v.reason ?? ''} maxLength={200} autoComplete="off" />
             </Field>

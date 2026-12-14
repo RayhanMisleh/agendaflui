@@ -323,7 +323,7 @@ export default async function ClientePage({
                 <>
                   <EmptyHint>{cliente.archived ? 'Cadastro arquivado: sem atendimentos por vir.' : `${cliente.name} não tem atendimentos marcados.`}</EmptyHint>
                   {cliente.archived ? null : (
-                    <LinkButton href="/painel/agenda?acao=marcar" variant="primary">
+                    <LinkButton href={`/painel/agenda?acao=marcar&cliente=${cliente.id}`} variant="primary">
                       Marcar horário
                     </LinkButton>
                   )}
