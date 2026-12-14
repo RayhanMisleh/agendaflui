@@ -978,7 +978,7 @@
   }
 
   /* ---- Início ----
-   * Ordem fixa: saudação, banners, prêmios, pets e Agendar (próximo horário, "De novo" e a cascata).
+   * Ordem fixa: saudação, banners, prêmios, pets, próximo horário, "De novo" e o chamado para agendar.
    */
   .af-cl-home {
     display: grid;

@@ -26,8 +26,7 @@ function Corpo({ variant }: { variant: ClienteSkeletonVariant }) {
               <Bloco key={i} w="4.5rem" h="4.5rem" className="af-skel--round" />
             ))}
           </div>
-          <Bloco w="6rem" h="1.25rem" />
-          <Bloco h="13rem" className="af-skel--card" />
+          <Bloco h="11rem" className="af-skel--card" />
         </>
       )
     case 'lista':

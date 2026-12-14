@@ -72,7 +72,7 @@ Menu conforme capacidade e módulos (`src/ui/shells/painel-nav.ts`):
 - **Agenda**: dia e semana por profissional; marcar, remarcar (inclusive arrastando), mudar situação, bloquear horário.
 - **Clientes**: lista, ficha, pets do cliente, arquivar e restaurar.
 - **Profissionais**: equipe, convites, papéis, expediente, folgas, serviços de cada um, foto.
-- **Serviços**: catálogo com foto (envio no painel; aparece nos cartões da cascata, e sem foto vale a arte do ícone), preço e tempo (único ou por animal e porte), pontos de fidelidade por serviço.
+- **Serviços**: catálogo com foto (envio no painel; aparece nos cartões do Agendar, e sem foto vale a arte do ícone), preço e tempo (único ou por animal e porte), pontos de fidelidade por serviço.
 - **Fidelidade, Banners, Loja**: só com o módulo ligado.
 - **Relatórios** (ou "Meus números" para o profissional), com exportação CSV.
 - **Configurações**: negócio, aparência (a logo e o símbolo, que se trocam tocando ou arrastando, e as cores com a prévia; com símbolo, é ele que fica no topo do app dos clientes, na página da loja e no painel pelo celular, e sem ele vale a logo), agenda (regras), animais, fechamentos (feriados), avisos.
@@ -113,31 +113,31 @@ Menu conforme capacidade e módulos (`src/ui/shells/painel-nav.ts`):
   banners em carrossel 16:9 (avança sozinho a cada 5 s só para quem não pediu menos movimento; para ao tocar, rolar, passar
   o mouse ou com a aba oculta); prêmios em carrossel (os que o saldo paga primeiro, depois do mais barato; barra do saldo até
   o custo, "Faltam X pontos" ou "Resgatar", com a mesma confirmação da tela Prêmios; "Últimas unidades" com estoque de 1 a 3);
-  os pets (loja pet) com "Adicionar"; e, por último, "Agendar": o próximo horário (completo, com "Ver detalhes" e "Remarcar";
-  "Ver todos" leva a Meus horários), "De novo" (repete o último atendimento e preenche a cascata) e a cascata de agendar.
-  `#agendar`, `#servicos` e "De novo" rolam até ele. Com horário futuro a cascata fica atrás de "Agendar outro horário"; sem pet
-  (loja pet), o lugar dela é o convite "Cadastre seu pet".
+  os pets (loja pet) com "Adicionar"; e, por último, o próximo horário (completo, com "Ver detalhes" e "Remarcar"; "Ver todos"
+  leva a Meus horários), "De novo" (repete o último atendimento) e o chamado "Agendar horário" ("Agendar outro horário" com
+  horário futuro). O Início não agenda: "De novo" e o chamado levam a `/<slug>/servicos` (o primeiro já com `?pet=`, `?servicos=`
+  e `?profissional=`).
 - **Link de banner**: `https://` abre em nova aba; um caminho da loja (`/loja`, `/premios`, `/servicos`) vale dentro dela
   (`/<slug>/loja`); `/<slug>/...` também vale. `/<slug>/servicos` abre a tela Serviços do cliente; quem não é cliente vai para o
   bloco de serviços da página pública da loja.
-- **Agendar** (cascata no Início, `#agendar`; sem página nova): cada escolha faz surgir o bloco seguinte logo abaixo, e o que já
+- **Agendar em cascata** (só no Remarcar): cada escolha faz surgir o bloco seguinte logo abaixo, e o que já
   foi decidido continua à vista e editável (mudar uma escolha limpa só o que depende dela). Pet (só com 2+ pets), serviços
   (carrossel de cartões com a foto do serviço, ou a arte do ícone quando não há foto; dá para somar mais de um), profissional
   (carrossel de rostos; "Qualquer um" primeiro; some quando só um faz os serviços), dia (carrossel só com os dias que têm horário,
   "Mais datas" traz os 28 dias seguintes), horário (Manhã, Tarde e Noite) e o resumo com o recado opcional e "Confirmar horário".
   Marcou: a cascata vira a comemoração (dia e hora em destaque, resumo, "Conectar Google Agenda" ou "Na sua Google Agenda", "Ver
   detalhes" e "Agendar outro horário"). Horário tomado no meio do caminho: aviso e sugestões no bloco do horário, mesma chave de
-  idempotência. A pré-seleção (`?pet=`, `?servicos=`, `?profissional=`, no Início e em `/<slug>/servicos`): só
+  idempotência. A pré-seleção (`?pet=`, `?servicos=`, `?profissional=`, em `/<slug>/servicos`, vinda do Início e dos atalhos): só
   vale o que é deste cliente e é oferecido ao pet; com um pet só (ou loja sem nicho) abre já nos serviços ou no profissional; com
   2+ pets abre no pet e guarda os serviços; o que não é oferecido cai com o aviso "X não é oferecido para {pet}" (serviço do Clube
   para quem não é: "X é só para quem é do Clube"). Remarcar (`/<slug>/horarios/<id>/remarcar`) usa a mesma cascata só com
   profissional, dia e horário; com um profissional que não faz mais o serviço, mostra o bloco do profissional com o aviso.
-- **Serviços** (`/<slug>/servicos`, item do menu): o mesmo Agendar do Início, um passo por tela, com barra de progresso, seta de
+- **Serviços** (`/<slug>/servicos`, item do menu, o único lugar de agendar): o Agendar em um passo por tela, com barra de progresso, seta de
   voltar e a barra "Continuar" (com o resumo da escolha: o total e o tempo nos serviços) acima da navegação. Passos: pet (só com
   2+ pets), serviços (grade de cartões com foto ou a arte do ícone, tempo e preço do porte do pet; mais de um), profissional
   (some quando só um faz os serviços), dia e horário, e o resumo com "Confirmar horário". Marcou: a comemoração, com "Agendar
-  outro horário" para recomeçar. Usa as mesmas escolhas, consultas e ação de marcar da cascata do Início, com a mesma pré-seleção e
-  os mesmos avisos; horário tomado volta ao passo do horário com as sugestões. Pet shop sem pet leva ao quiz e volta para cá; o
+  outro horário" para recomeçar. Usa as mesmas escolhas, consultas e ação de marcar da cascata do Remarcar, com a pré-seleção do endereço e
+  os avisos; horário tomado volta ao passo do horário com as sugestões. Pet shop sem pet leva ao quiz e volta para cá; o
   "Adicionar pet" do passo do pet também volta para cá. `/<slug>/agendar` (endereço antigo, também usado depois do quiz e nos
   atalhos "Agendar" de pets e horários) leva a `/<slug>/servicos` com a pré-seleção.
 - **Horários**: lista, detalhe, remarcar e cancelar dentro do prazo (fora do prazo, mostra o telefone da loja).

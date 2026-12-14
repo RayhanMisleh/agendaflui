@@ -217,13 +217,6 @@ describe('agendar começando pelo serviço', () => {
   })
 })
 
-test('com horário futuro a cascata fica atrás de "Agendar outro horário", a menos que venha aberta', async () => {
-  const user = ver(consultas(), [thor], { recolhida: true })
-  expect(titulo('Qual serviço?')).toBeNull()
-  await user.click(screen.getByRole('button', { name: 'Agendar outro horário' }))
-  expect(await servico(/Banho/)).toBeInTheDocument()
-})
-
 test('remarcar com o profissional que não atende mais: mostra "Com quem?" e explica', async () => {
   const c = consultas({
     profissionais: vi.fn(async () => ({
@@ -305,24 +298,6 @@ describe('rolagem, foco e o que o servidor gravou', () => {
     await marcar(user, /Ana/)
     expect(await screen.findByRole('alert')).toHaveTextContent('Esse horário acabou de ser ocupado. Escolha outro.')
     expect(screen.getByRole('button', { name: '09:00 (30/11)' })).toBeInTheDocument()
-  })
-
-  test('abrir pelo botão leva o foco ao título do primeiro bloco', async () => {
-    const user = ver(consultas(), [thor], { recolhida: true })
-    await user.click(screen.getByRole('button', { name: 'Agendar outro horário' }))
-    expect(await screen.findByRole('heading', { name: 'Qual serviço?' })).toHaveFocus()
-  })
-
-  test('aberta pela pré-seleção ou pela âncora: rola até o Agendar; aberta à toa, não', async () => {
-    const alvo = document.body.appendChild(document.createElement('section'))
-    alvo.id = 'agendar'
-    const a = render(<AgendarCascata slug="loja-a" today="2026-11-25" pets={[thor]} modo="novo" consultas={consultas()} />)
-    await servico(/Banho/)
-    expect(rolar.mock.contexts).not.toContain(alvo)
-    a.unmount()
-    render(<AgendarCascata slug="loja-a" today="2026-11-25" pets={[thor]} modo="novo" consultas={consultas()} aberta />)
-    await servico(/Banho/)
-    expect(rolar.mock.contexts).toContain(alvo)
   })
 
   test('o bloco que surge logo depois dos serviços rola só o necessário (os serviços continuam à vista)', async () => {

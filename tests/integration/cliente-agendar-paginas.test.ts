@@ -44,7 +44,7 @@ async function redirecionou(p: Promise<unknown>): Promise<string> {
   throw new Error('esperava redirect')
 }
 
-/** O `inicial` que a cascata do Início recebe, preparado pelo servidor a partir do endereço. */
+/** O `inicial` que a tela Serviços recebe, preparado pelo servidor a partir do endereço. */
 async function inicialDe(sp: Record<string, string>): Promise<Inicial> {
   const visit = await readStoreVisit(c.slug)
   if (visit.kind !== 'customer') throw new Error('esperava cliente')
@@ -101,8 +101,8 @@ describe('/agendar', () => {
 describe('/servicos', () => {
   type PassosProps = { slug: string; pets: { id: string; bookable: boolean }[]; inicial: Inicial }
   const abrir = async (sp: Record<string, string> = {}) => {
-    const pagina = (await ServicosPage({ params: Promise.resolve({ slug: c.slug }), searchParams: Promise.resolve(sp) })) as { props: { title: string; width?: string; children: { props: PassosProps } } }
-    return { pagina, passos: pagina.props.children.props }
+    const pagina = (await ServicosPage({ params: Promise.resolve({ slug: c.slug }), searchParams: Promise.resolve(sp) })) as { props: { title: string; width?: string; children: [unknown, { props: PassosProps }] } }
+    return { pagina, passos: pagina.props.children[1].props }
   }
 
   test('cliente: a tela Serviços, com os pets e o que o servidor preparou do endereço', async () => {

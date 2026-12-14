@@ -20,7 +20,7 @@ function consultasDe(slug: string): Consultas {
 
 /**
  * Tudo o que o Agendar sabe e faz, sem desenho: o estado das escolhas, as consultas ao servidor (serviços do pet, profissionais),
- * os acertos entre elas e marcar. A cascata do Início e os passos de Serviços desenham o mesmo estado de jeitos diferentes.
+ * os acertos entre elas e marcar. A cascata do Remarcar e os passos de Serviços desenham o mesmo estado de jeitos diferentes.
  */
 export function useAgendar(p: AgendarCascataProps) {
   const consultas = useMemo(() => p.consultas ?? consultasDe(p.slug), [p.consultas, p.slug])

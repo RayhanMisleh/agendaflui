@@ -76,7 +76,7 @@ function Passos(p: AgendarCascataProps & { onNovo: () => void }) {
         </p>
       ) : null}
       <StepStage stepKey={passo} direction={direcao}>
-        <div className="af-cl-casc af-cl-casc--solo">
+        <div className="af-cl-casc">
           {passo === 'pet' ? <BlocoPet slug={p.slug} pets={p.pets} petId={s.petId} rolar={false} voltaPara={`/${p.slug}/servicos`} onEscolher={(id) => dispatch({ type: 'pet', petId: id })} /> : null}
           {passo === 'servicos' ? (
             <BlocoServicos

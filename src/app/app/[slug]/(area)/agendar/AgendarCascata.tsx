@@ -1,7 +1,6 @@
 'use client'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { CalendarPlus, Info } from 'lucide-react'
-import { Button } from '@/ui/components'
+import { useState, type ReactNode } from 'react'
+import { Info } from 'lucide-react'
 import { BlocoPet } from './blocos/BlocoPet'
 import { BlocoProfissional } from './blocos/BlocoProfissional'
 import { BlocoQuando } from './blocos/BlocoQuando'
@@ -9,7 +8,6 @@ import { BlocoResumo } from './blocos/BlocoResumo'
 import { BlocoServicos } from './blocos/BlocoServicos'
 import { Comemoracao } from './blocos/Comemoracao'
 import type { ServicoPedido } from './fluxo'
-import { rolarAte, rolarAteAgendar } from './LevarAoAgendar'
 import type { Consultas, PetDoFluxo } from './tipos'
 import { useAgendar } from './use-agendar'
 
@@ -32,10 +30,6 @@ export type AgendarCascataProps = {
     aviso?: string | null
   }
   remarcacao?: RemarcacaoDaCascata
-  /** Com horário futuro a cascata fica fechada atrás de "Agendar outro horário", a menos que `aberta`. */
-  recolhida?: boolean
-  /** Abre já (pré-seleção pelo endereço). */
-  aberta?: boolean
   /** A Google Agenda na comemoração (montada pela página: conectar ou "na sua agenda"). */
   agenda?: ReactNode
   /** Para teste: troca as consultas ao servidor. */
@@ -49,67 +43,26 @@ export type AgendarCascataProps = {
  * horário. Marcou: o fluxo vira a comemoração, sem página nova.
  */
 export function AgendarCascata(p: AgendarCascataProps) {
-  const [aberta, setAberta] = useState(p.aberta === true || p.recolhida !== true)
   const [ciclo, setCiclo] = useState(0)
-  // Abrir pelo botão: o botão some e o foco iria ao fim da página; vai ao título do primeiro bloco.
-  const [pelaTecla, setPelaTecla] = useState(false)
-  // A carga direta por endereço (âncora, pré-seleção) para no esqueleto: quando a cascata monta, leva até o Agendar.
-  useEffect(() => {
-    if (p.modo !== 'novo') return
-    rolarAteAgendar(p.aberta === true)
-    // Só quando a cascata monta (ou recomeça por um "De novo": a `key` da página a remonta).
-  }, [p.modo, p.aberta])
-  if (!aberta) {
-    return (
-      <Button
-        variant="secondary"
-        size="lg"
-        icon={<CalendarPlus size={18} />}
-        onClick={() => {
-          setPelaTecla(true)
-          setAberta(true)
-        }}
-        className="af-cl-casc__open"
-      >
-        Agendar outro horário
-      </Button>
-    )
-  }
   // Marcou e quer outro: recomeça do zero (chave nova), sem a pré-seleção do endereço.
-  return <Fluxo key={ciclo} {...p} {...(ciclo > 0 ? { inicial: {} } : {})} focar={pelaTecla} onNovo={() => setCiclo((n) => n + 1)} />
+  return <Fluxo key={ciclo} {...p} {...(ciclo > 0 ? { inicial: {} } : {})} onNovo={() => setCiclo((n) => n + 1)} />
 }
 
-function Fluxo(p: AgendarCascataProps & { onNovo: () => void; focar: boolean }) {
-  const raiz = useRef<HTMLDivElement>(null)
-  const { focar } = p
-  useEffect(() => {
-    if (focar) raiz.current?.querySelector<HTMLElement>('.af-cl-casc__title')?.focus({ preventScroll: true })
-  }, [focar])
-  const { s, dispatch, marcado, blocos, pet, servicos, idsChave, profissionais, pendentes, listaProf, falhaProf, prontaProf, mostraProf, resumo, dia, hora, enviar, escopo, consultas, remarcando } = useAgendar(p)
+function Fluxo(p: AgendarCascataProps & { onNovo: () => void }) {
+  const { s, dispatch, marcado, blocos, pet, servicos, profissionais, listaProf, falhaProf, prontaProf, mostraProf, resumo, dia, hora, enviar, escopo, consultas, remarcando } = useAgendar(p)
   // O que já estava na tela quando ela abriu não rola até si.
   const [naAbertura] = useState(blocos)
 
-  // Veio com escolhas prontas ("De novo"): assim que as listas delas chegam, a tela para no primeiro passo ainda em aberto, que é o
-  // último bloco à vista. Uma vez só: depois disso quem rola é cada bloco novo.
-  const parouNoPasso = useRef(false)
-  const listasProntas = !pendentes && (s.petId === null || servicos.pedido !== null) && (idsChave === '' || profissionais.pedido !== null)
-  const { aberta: preSelecionada, modo } = p
-  useEffect(() => {
-    if (parouNoPasso.current || modo !== 'novo' || preSelecionada !== true || !listasProntas) return
-    parouNoPasso.current = true
-    rolarAte(raiz.current?.querySelector('.af-cl-casc__bloco:last-of-type') ?? null)
-  }, [modo, preSelecionada, listasProntas])
-
   if (marcado !== null) {
     return (
-      <div className={`af-cl-casc${remarcando ? ' af-cl-casc--solo' : ''}`}>
+      <div className="af-cl-casc">
         <Comemoracao slug={p.slug} marcado={marcado} remarcado={remarcando} dia={dia} hora={hora} resumo={resumo} agenda={p.agenda} onNovo={p.onNovo} />
       </div>
     )
   }
 
   return (
-    <div ref={raiz} className={`af-cl-casc${remarcando ? ' af-cl-casc--solo' : ''}`}>
+    <div className="af-cl-casc">
       {s.avisoFluxo ? (
         <p className="af-cl-casc__aviso" role="status">
           <Info size={16} aria-hidden="true" />

@@ -2,7 +2,7 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import { CircleAlert } from 'lucide-react'
 import { Button } from '@/ui/components'
-import { rolarAte } from '../LevarAoAgendar'
+import { rolarAte } from '../rolar'
 
 /**
  * Um bloco da cascata: título e conteúdo. Ao surgir (depois da primeira tela) a página rola até ele, suave só com
