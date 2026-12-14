@@ -3,16 +3,13 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Inicio } from '@/app/app/[slug]/(area)/_inicio/Inicio'
 import { linkSeguro } from '@/app/app/[slug]/(area)/_inicio/Banners'
-import type { CascataPreparada } from '@/app/app/[slug]/(area)/agendar/preparar'
 import type { AppointmentView } from '@/server/domain/scheduling/appointments'
 import { orderHomePrizes, type CustomerHome, type HomePrize } from '@/server/domain/scheduling/customer-home'
 import { ToastProvider } from '@/ui/components'
 import { relativeDayLabel } from '@/ui/format'
 
-const acoes = vi.hoisted(() => ({ resgatar: vi.fn(), push: vi.fn() }))
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: acoes.push, refresh: vi.fn() }) }))
-vi.mock('@/app/app/[slug]/(area)/agendar/actions', () => ({ marcarHorario: vi.fn(), remarcarHorario: vi.fn() }))
-vi.mock('@/app/app/[slug]/(area)/agendar/consultas', () => ({ servicosDoPet: vi.fn(async () => ({ ok: true, servicos: [] })), profissionaisPara: vi.fn(), semanasLivres: vi.fn() }))
+const acoes = vi.hoisted(() => ({ resgatar: vi.fn() }))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }))
 vi.mock('@/app/app/[slug]/(area)/premios/actions', () => ({ resgatarPremio: acoes.resgatar, cancelarResgate: vi.fn() }))
 
 function horario(o: Partial<AppointmentView> = {}): AppointmentView {
@@ -44,27 +41,23 @@ function horario(o: Partial<AppointmentView> = {}): AppointmentView {
 
 const pet = (id: string, name: string) => ({ id, customerId: 'c1', name, species: 'DOG' as const, size: 'MEDIUM' as const, variant: 'DOG_MEDIUM' as const, typeLabel: 'Cão médio', rangeLabel: '10 a 25 kg', breed: null, birthMonth: null, ageLabel: null, coat: null, careNotes: null, photoUrl: null, archived: false, createdAt: new Date('2026-01-01T00:00:00Z') })
 
-const petsDoFluxo = [{ id: 'thor', name: 'Thor', typeLabel: 'Cão médio', rangeLabel: '10 a 25 kg', variant: 'DOG_MEDIUM' as const, photoUrl: null, bookable: true }]
-const cascataPadrao: CascataPreparada = { pets: petsDoFluxo, semPets: false, inicial: { petId: 'thor', serviceIds: [], singleProfessional: false, pedidos: [], aviso: null }, preselecionada: false }
-
 const premio = (id: string, name: string, costPoints: number, stock: number | null = null): HomePrize => ({ id, name, imageUrl: null, costPoints, stock })
 
 function home(o: Partial<CustomerHome> = {}): CustomerHome {
   return { firstName: 'Marina', pets: [pet('thor', 'Thor'), pet('mel', 'Mel')], next: horario(), upcomingCount: 1, rebook: null, banners: [], points: null, prizes: [], ...o }
 }
 
-const tela = (h: CustomerHome, petNiche = true, cascata: CascataPreparada = cascataPadrao, pedido = '') => (
-  <ToastProvider>
-    <Inicio slug="a" home={h} storefront={{ petNiche }} today="2026-11-25" cascata={cascata} pedido={pedido} agenda={null} />
-  </ToastProvider>
-)
-const ver = (h: CustomerHome, petNiche = true, cascata: CascataPreparada = cascataPadrao) => render(tela(h, petNiche, cascata))
+const ver = (h: CustomerHome, petNiche = true) =>
+  render(
+    <ToastProvider>
+      <Inicio slug="a" home={h} storefront={{ petNiche }} today="2026-11-25" />
+    </ToastProvider>,
+  )
 
 const regiao = (nome: string) => screen.queryByRole('region', { name: nome })
 
 beforeEach(() => {
   acoes.resgatar.mockReset()
-  acoes.push.mockReset()
 })
 
 describe('cabeçalho', () => {
@@ -79,16 +72,16 @@ describe('cabeçalho', () => {
 })
 
 describe('blocos que só aparecem com o que mostrar', () => {
-  test('sem banners, prêmios, horário nem pets: a saudação e o convite para cadastrar o pet', () => {
-    ver(home({ next: null, pets: [], rebook: null }), false, { ...cascataPadrao, semPets: true })
+  test('sem banners, prêmios, horário nem pets: a saudação e o chamado para agendar', () => {
+    ver(home({ next: null, pets: [], rebook: null }), false)
     expect(regiao('Novidades da loja')).toBeNull()
     expect(screen.queryByRole('heading', { name: 'Prêmios' })).toBeNull()
     expect(screen.queryByRole('heading', { name: 'Seu próximo horário' })).toBeNull()
     expect(screen.queryByRole('heading', { name: 'Seus pets' })).toBeNull()
-    expect(screen.queryByRole('heading', { name: 'Qual serviço?' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Agendar horário' })).toHaveAttribute('href', '/a/servicos')
   })
 
-  test('na ordem: banners, prêmios, pets e, por último, agendar (próximo horário e cascata)', () => {
+  test('na ordem: saudação, banners, prêmios, pets e, por último, o próximo horário; o Início não tem a cascata de agendar', () => {
     const { container } = ver(
       home({
         points: 50,
@@ -96,10 +89,9 @@ describe('blocos que só aparecem com o que mostrar', () => {
         banners: [{ id: 'b1', title: 'Dia do banho', imageUrl: '/b1.png', linkUrl: null }],
       }),
     )
-    const ordem = Array.from(container.querySelectorAll('.af-cl-home > *')).map((el) => el.getAttribute('aria-label') ?? el.querySelector('h2')?.textContent)
-    expect(ordem).toEqual(['Oi, Marina', 'Novidades da loja', 'Prêmios', 'Seus pets', 'Agendar'])
-    // As duas âncoras levam ao mesmo bloco.
-    expect(container.querySelector('#agendar')).toContainElement(container.querySelector('#servicos'))
+    const ordem = Array.from(container.querySelectorAll('.af-cl-home > *')).map((el) => el.getAttribute('aria-label') ?? el.querySelector('h2')?.textContent ?? el.textContent)
+    expect(ordem).toEqual(['Oi, Marina', 'Novidades da loja', 'Prêmios', 'Seus pets', expect.stringContaining('Seu próximo horário'), 'Agendar outro horário'])
+    expect(screen.queryByRole('heading', { name: 'Qual serviço?' })).toBeNull()
   })
 
   test('Fidelidade ligada sem prêmio visível: sem o bloco de prêmios (a pílula fica)', () => {
@@ -210,7 +202,7 @@ describe('próximo horário', () => {
     const a = ver(home({ next: horario({ status: 'PENDING' }) }))
     expect(screen.getByText('Aguardando confirmação')).toBeInTheDocument()
     a.unmount()
-    ver(home({ next: horario({ pet: null }) }), false, { ...cascataPadrao, pets: [] })
+    ver(home({ next: horario({ pet: null }) }), false)
     expect(screen.getByRole('heading', { name: 'Banho' })).toBeInTheDocument()
     expect(screen.getByText('com Ana')).toBeInTheDocument()
   })
@@ -230,76 +222,22 @@ describe('seus pets', () => {
 })
 
 describe('agendar', () => {
-  test('com horário futuro a cascata fica recolhida atrás de "Agendar outro horário"', async () => {
-    ver(home())
-    expect(screen.queryByRole('heading', { name: 'Qual serviço?' })).toBeNull()
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Agendar outro horário' }))
-    expect(await screen.findByRole('heading', { name: 'Qual serviço?' })).toBeInTheDocument()
-  })
-
-  test('sem horário futuro, ou com pré-seleção, a cascata já vem aberta', async () => {
-    const a = ver(home({ next: null }))
-    expect(await screen.findByRole('heading', { name: 'Qual serviço?' })).toBeInTheDocument()
+  test('o chamado leva à tela Serviços: "Agendar outro horário" com horário futuro, "Agendar horário" sem', () => {
+    const a = ver(home())
+    expect(screen.getByRole('link', { name: 'Agendar outro horário' })).toHaveAttribute('href', '/a/servicos')
     a.unmount()
-    ver(home(), true, { ...cascataPadrao, preselecionada: true })
-    expect(await screen.findByRole('heading', { name: 'Qual serviço?' })).toBeInTheDocument()
+    ver(home({ next: null }))
+    expect(screen.getByRole('link', { name: 'Agendar horário' })).toHaveAttribute('href', '/a/servicos')
   })
 
-  test('"De novo" vem antes da cascata e leva ao Início com a consulta da sugestão e a âncora', () => {
+  test('"De novo" leva à tela Serviços com a consulta da sugestão', () => {
     ver(home({ rebook: { petId: 'thor', petName: 'Thor', serviceIds: ['s1'], serviceNames: ['Banho'], professionalId: 'p1', professionalName: 'Ana', query: '?pet=thor&servicos=s1&profissional=p1' } }))
-    const link = screen.getByRole('link', { name: 'De novo: Banho para Thor com Ana' })
-    expect(link).toHaveAttribute('href', '/a?pet=thor&servicos=s1&profissional=p1#agendar')
+    expect(screen.getByRole('link', { name: 'De novo: Banho para Thor com Ana' })).toHaveAttribute('href', '/a/servicos?pet=thor&servicos=s1&profissional=p1')
   })
 
-  test('"De novo" vai ao endereço com um número de pedido novo a cada toque, e o número novo recomeça a cascata pré-selecionada', async () => {
-    const consultas = await import('@/app/app/[slug]/(area)/agendar/consultas')
-    vi.mocked(consultas.servicosDoPet).mockResolvedValue({
-      ok: true,
-      servicos: [{ id: 's1', name: 'Banho', description: null, icon: 'bath', imageUrl: null, priceCents: 6500, durationMin: 60, durationLabel: '1 h', clubOnly: false, locked: false }],
-    })
-    vi.mocked(consultas.profissionaisPara).mockResolvedValue({ ok: true, profissionais: [{ id: 'p1', name: 'Ana', avatarUrl: null }, { id: 'p2', name: 'Bia', avatarUrl: null }] })
-    vi.mocked(consultas.semanasLivres).mockResolvedValue({ ok: true, dias: [], anterior: null, proximo: null })
-    const rebook = { petId: 'thor', petName: 'Thor', serviceIds: ['s1'], serviceNames: ['Banho'], professionalId: 'p1', professionalName: 'Ana', query: '?pet=thor&servicos=s1&profissional=p1' }
-    const user = userEvent.setup()
-    const primeira = ver(home({ rebook }), true, { ...cascataPadrao, preselecionada: true })
-    await user.click(screen.getByRole('link', { name: /^De novo/ }))
-    await user.click(screen.getByRole('link', { name: /^De novo/ }))
-    const [a, b] = acoes.push.mock.calls.map((c) => String(c[0]))
-    expect(a).toMatch(/^\/a\?pet=thor&servicos=s1&profissional=p1&r=\d+#agendar$/)
-    expect(b).toMatch(/&r=\d+#agendar$/)
-    primeira.unmount()
-    // Chegou o número novo com a mesma pré-seleção: a cascata recomeça (o serviço desmarcado volta marcado).
-    const pre: CascataPreparada = { ...cascataPadrao, preselecionada: true, inicial: { ...cascataPadrao.inicial, serviceIds: ['s1'] } }
-    const r = render(tela(home({ next: null, rebook }), true, pre, '1'))
-    await user.click(await screen.findByRole('checkbox', { name: /Banho/ }))
-    expect(screen.getByRole('checkbox', { name: /Banho/ })).not.toBeChecked()
-    r.rerender(tela(home({ next: null, rebook }), true, pre, '2'))
-    expect(await screen.findByRole('checkbox', { name: /Banho/ })).toBeChecked()
-  })
-
-  test('sem sugestão: sem "De novo"; "só a sugestão" sem pets mostra o convite', () => {
+  test('sem sugestão: sem "De novo"', () => {
     ver(home())
     expect(screen.queryByRole('link', { name: /^De novo/ })).toBeNull()
-  })
-
-  test('cliente sem pet que chega pela âncora: a tela rola até o convite', () => {
-    const rolar = vi.fn()
-    Element.prototype.scrollIntoView = rolar
-    window.location.hash = '#servicos'
-    try {
-      ver(home({ pets: [], next: null }), true, { ...cascataPadrao, pets: [], semPets: true })
-      expect(rolar).toHaveBeenCalledTimes(1)
-      expect(rolar.mock.contexts[0]).toBe(document.getElementById('agendar'))
-    } finally {
-      window.location.hash = ''
-      Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
-    }
-  })
-
-  test('cliente sem pet em loja de pet shop: convite para cadastrar o primeiro, no lugar da cascata', () => {
-    ver(home({ pets: [], next: null }), true, { ...cascataPadrao, pets: [], semPets: true })
-    expect(screen.getByRole('link', { name: 'Cadastre seu pet' })).toHaveAttribute('href', '/a/boas-vindas?volta=%2Fa')
-    expect(screen.queryByRole('heading', { name: 'Qual serviço?' })).toBeNull()
   })
 })
 

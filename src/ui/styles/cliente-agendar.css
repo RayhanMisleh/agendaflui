@@ -1,53 +1,12 @@
 /*
- * Agendar em cascata (Início do cliente e Remarcar): os blocos de escolha um abaixo do outro, a comemoração e o convite do
- * primeiro pet. Prefixo `af-cl-casc`. Movimento só com `prefers-reduced-motion: no-preference`; em `reduce` tudo aparece no lugar.
+ * Agendar em cascata (Remarcar): os blocos de escolha um abaixo do outro e a comemoração. Prefixo `af-cl-casc`. Movimento só com `prefers-reduced-motion: no-preference`; em `reduce` tudo aparece no lugar.
  */
 @layer components {
-  .af-cl-anchor {
-    display: block;
-    height: 0;
-    scroll-margin-top: 5rem;
-  }
-
-  /* Convite do primeiro pet (loja de pet shop sem pet cadastrado). */
-  .af-cl-invite {
-    display: grid;
-    justify-items: center;
-    gap: 0.75rem;
-    padding: 1.5rem 1rem;
-    border: 1.5px dashed var(--brand);
-    border-radius: var(--radius-card);
-    text-align: center;
-  }
-  .af-cl-invite__icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 3.5rem;
-    height: 3.5rem;
-    border-radius: var(--radius-pill);
-    background-color: var(--brand-tint);
-    color: var(--brand-text);
-  }
-  .af-cl-invite__text {
-    max-width: 22rem;
-    margin: 0;
-    font-weight: 600;
-    text-wrap: balance;
-  }
-
   /* A cascata. */
   .af-cl-casc {
     display: grid;
     gap: 1.5rem;
     min-width: 0;
-  }
-  .af-cl-block > .af-cl-casc,
-  .af-cl-block > .af-cl-casc__open {
-    margin-top: 0.75rem;
-  }
-  .af-cl-casc__open {
-    width: 100%;
   }
   .af-cl-casc__bloco {
     display: grid;
@@ -126,11 +85,6 @@
   .af-cl-casc__aviso > svg {
     flex: none;
     margin-top: 0.125rem;
-  }
-  .af-cl-casc__soma {
-    margin: 0;
-    color: var(--ink);
-    font-weight: 700;
   }
   .af-cl-casc .is-busy {
     opacity: 0.55;
@@ -224,9 +178,6 @@
   }
 
   /* Cartão grande de serviço: foto (ou a capa com o ícone), nome, tempo e preço do porte. */
-  .af-cl-casc .af-cl-carousel--card .af-cl-carousel__item {
-    width: 14rem;
-  }
   .af-cl-svcpick {
     position: relative;
     display: flex;
@@ -479,27 +430,66 @@
     }
   }
   @media (min-width: 60rem) {
-    .af-cl-casc .af-cl-carousel--card .af-cl-carousel__item {
-      width: auto;
-    }
-    /* No Início a cascata tem a largura da tela: o resumo fica à esquerda e o recado e o botão, à direita. */
-    .af-cl-casc:not(.af-cl-casc--solo) .af-cl-form:has(> .af-cl-casc__summary) {
-      grid-template-columns: minmax(0, 1fr) 22rem;
-      grid-auto-rows: max-content;
-      column-gap: 3rem;
-    }
-    .af-cl-casc:not(.af-cl-casc--solo) .af-cl-form:has(> .af-cl-casc__summary) > * {
-      grid-column: 2;
-    }
-    .af-cl-casc:not(.af-cl-casc--solo) .af-cl-form:has(> .af-cl-casc__summary) > .af-cl-casc__summary {
-      grid-column: 1;
-      grid-row: 1 / span 4;
-    }
     /* A comemoração é leitura curta: coluna no meio. */
     .af-cl-casc__done {
       width: 100%;
       max-width: 40rem;
       margin-inline: auto;
+    }
+  }
+
+  /* ---- Serviços: o Agendar em passos (progresso, o bloco do passo e a barra "Continuar") ---- */
+  .af-cl-flow {
+    display: grid;
+    gap: 1.25rem;
+    min-width: 0;
+    padding-bottom: 5.5rem;
+  }
+  .af-cl-svcpicks {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+  /* A pílula fixa (a mesma da linha de compra da Loja) vem de cliente.css; aqui só o que é da barra. */
+  .af-cl-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0.5rem 0.5rem 1rem;
+  }
+  .af-cl-bar__summary {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+  @media (min-width: 40rem) {
+    .af-cl-svcpicks {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 60rem) {
+    .af-cl-flow {
+      padding-bottom: 1rem;
+    }
+    .af-cl-bar {
+      position: sticky;
+      inset-inline: auto;
+      bottom: 1rem;
+      max-width: none;
+      margin-inline: 0;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .af-cl-bar {
+      animation: af-cl-bar-up var(--af-dur) var(--af-ease) both;
+    }
+  }
+  @keyframes af-cl-bar-up {
+    from {
+      opacity: 0;
+      transform: translateY(0.75rem);
     }
   }
 

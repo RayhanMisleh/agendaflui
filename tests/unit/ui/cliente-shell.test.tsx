@@ -37,15 +37,16 @@ describe('ClienteShell (a moldura do layout)', () => {
     expect(within(screen.getByRole('main')).getByText('Só o miolo')).toBeInTheDocument()
   })
 
-  test('menu de três itens; em Horários (que mora no Mais) o Mais fica marcado, e o avatar leva a Mais', () => {
+  test('menu de quatro itens; em Horários (que mora no Mais) o Mais fica marcado, e o avatar leva a Mais', () => {
     ver()
     const navs = screen.getAllByRole('navigation', { name: 'Principal' })
     expect(navs).toHaveLength(2)
     for (const nav of navs) {
-      expect(within(nav).getAllByRole('link').map((l) => l.textContent)).toEqual(['Início', 'Loja', 'Mais'])
+      expect(within(nav).getAllByRole('link').map((l) => l.textContent)).toEqual(['Início', 'Serviços', 'Loja', 'Mais'])
       expect(within(nav).getByRole('link', { name: 'Mais' })).toHaveAttribute('aria-current', 'page')
       expect(within(nav).getByRole('link', { name: 'Início' })).not.toHaveAttribute('aria-current')
       expect(within(nav).getByRole('link', { name: 'Loja' })).toHaveAttribute('href', '/loja-a/loja')
+      expect(within(nav).getByRole('link', { name: 'Serviços' })).toHaveAttribute('href', '/loja-a/servicos')
     }
     expect(screen.getByRole('link', { name: 'Mais opções e Minha conta' })).toHaveAttribute('href', '/loja-a/mais')
   })

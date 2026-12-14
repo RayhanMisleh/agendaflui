@@ -48,7 +48,7 @@ export async function salvarPetDoQuiz(slug: string, fd: FormData): Promise<Salva
       const base = `/${slug}/boas-vindas?novo=1`
       return { ok: true, petId: pet.id, next: volta ? `${base}&volta=${encodeURIComponent(volta)}` : base }
     }
-    const vaiParaAgendar = volta !== null && (volta === `/${slug}/agendar` || volta.startsWith(`/${slug}/agendar?`) || volta.startsWith(`/${slug}/agendar/`))
+    const vaiParaAgendar = volta !== null && ['agendar', 'servicos'].some((tela) => volta === `/${slug}/${tela}` || volta.startsWith(`/${slug}/${tela}?`) || volta.startsWith(`/${slug}/${tela}/`))
     return { ok: true, petId: pet.id, next: vaiParaAgendar ? comPet(volta, pet.id) : `/${slug}/agendar?pet=${pet.id}` }
   } catch (err) {
     unstable_rethrow(err)

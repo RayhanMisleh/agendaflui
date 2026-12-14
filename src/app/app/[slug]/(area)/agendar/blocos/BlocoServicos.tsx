@@ -1,16 +1,9 @@
 import { Check, Crown } from 'lucide-react'
-import { Carrossel, ServiceArt } from '@/ui/components'
-import { formatDuration, formatMoney } from '@/ui/format'
+import { ServiceArt } from '@/ui/components'
+import { formatMoney } from '@/ui/format'
 import type { Pedido } from '../../../_lib/consulta'
 import type { ServicoDoPet } from '../consultas'
 import { Bloco, Carregando, ConsultaFalhou } from './Bloco'
-
-/** "2 serviços, 1 h 30, R$ 120,00": o que está escolhido até agora. */
-export function somaDosServicos(escolhidos: ServicoDoPet[]): string {
-  const minutos = escolhidos.reduce((t, s) => t + s.durationMin, 0)
-  const cents = escolhidos.reduce((t, s) => t + s.priceCents, 0)
-  return `${escolhidos.length} ${escolhidos.length === 1 ? 'serviço' : 'serviços'}, ${formatDuration(minutos)}, ${formatMoney(cents)}`
-}
 
 function CartaoServico({ s, marcado, onAlternar }: { s: ServicoDoPet; marcado: boolean; onAlternar: () => void }) {
   return (
@@ -45,7 +38,7 @@ function CartaoServico({ s, marcado, onAlternar }: { s: ServicoDoPet; marcado: b
   )
 }
 
-/** Qual serviço? Carrossel de cartões grandes com foto; dá para somar mais de um e o resumo acompanha. */
+/** Qual serviço? Grade de cartões com foto; dá para somar mais de um (o total fica na barra da tela Serviços). */
 export function BlocoServicos({
   pedido,
   tentar,
@@ -62,7 +55,6 @@ export function BlocoServicos({
   rolar: boolean
   onAlternar: (id: string) => void
 }) {
-  const marcados = pedido?.ok ? pedido.servicos.filter((s) => escolhidos.includes(s.id)) : []
   return (
     <Bloco id="servicos" title="Qual serviço?" hint="Pode escolher mais de um." rolar={rolar}>
       {pedido === null ? (
@@ -74,14 +66,11 @@ export function BlocoServicos({
           {petRotulo ? `Nenhum serviço para ${petRotulo} agora. Fale com a loja.` : 'Nenhum serviço agora. Fale com a loja.'}
         </p>
       ) : (
-        <>
-          <Carrossel label="Serviços" variant="card" items={pedido.servicos.map((s) => ({ key: s.id, label: s.name, content: <CartaoServico s={s} marcado={escolhidos.includes(s.id)} onAlternar={() => onAlternar(s.id)} /> }))} />
-          {marcados.length > 0 ? (
-            <p className="af-cl-casc__soma af-tabular" aria-live="polite">
-              {somaDosServicos(marcados)}
-            </p>
-          ) : null}
-        </>
+        <div className="af-cl-svcpicks" role="group" aria-label="Serviços">
+          {pedido.servicos.map((s) => (
+            <CartaoServico key={s.id} s={s} marcado={escolhidos.includes(s.id)} onAlternar={() => onAlternar(s.id)} />
+          ))}
+        </div>
       )}
     </Bloco>
   )

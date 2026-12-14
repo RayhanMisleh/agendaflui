@@ -150,7 +150,7 @@
   .af-cl-stage[data-direction='-1'] {
     --dir: -1;
   }
-  .af-cl-stage :is(h1, h2):focus {
+  .af-cl-stage :is(h1, h2, h3):focus {
     outline: none;
   }
   @media (prefers-reduced-motion: no-preference) {
@@ -491,6 +491,16 @@
   .af-cl-skel__choices {
     display: grid;
     gap: 0.75rem;
+  }
+  .af-cl-skel__cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+  @media (min-width: 40rem) {
+    .af-cl-skel__cards {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
   }
   .af-cl-skel__head {
     display: flex;
@@ -968,7 +978,7 @@
   }
 
   /* ---- Início ----
-   * Ordem fixa: saudação, banners, prêmios, pets e Agendar (próximo horário, "De novo" e a cascata).
+   * Ordem fixa: saudação, banners, prêmios, pets, próximo horário, "De novo" e o chamado para agendar.
    */
   .af-cl-home {
     display: grid;
@@ -2139,7 +2149,9 @@
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    .af-cl-pdp .af-cl-buy {
+    /* A pílula fixa acima da navegação: a linha de compra da Loja e a barra "Continuar" de Serviços. */
+    .af-cl-pdp .af-cl-buy,
+    .af-cl-bar {
       position: fixed;
       inset-inline: 0.75rem;
       bottom: calc(5.25rem + env(safe-area-inset-bottom));

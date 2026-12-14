@@ -54,7 +54,7 @@ describe('renderNotification', () => {
     expect(c.email.text).toMatch(/\/tosa-e-cia\/horarios\/a-1/)
     expect(c.email.text).not.toContain('Pet:')
     const x = renderNotification(one('APPOINTMENT_CANCELED'))
-    expect(x.email.text).toMatch(/\/tosa-e-cia\n/)
+    expect(x.email.text).toMatch(/\/tosa-e-cia\/servicos\n/)
     const s = renderNotification(loaded({ kind: 'STAFF_NEW_APPOINTMENT', recipient: { kind: 'member', id: 'm-1' }, appointment: { petLabel: 'Rex (Cão médio)' } }))
     expect(s.email.text).toContain('/painel/agenda')
     expect(s.email.text).toContain('Pet: Rex (Cão médio)')

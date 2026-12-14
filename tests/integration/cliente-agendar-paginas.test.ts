@@ -24,6 +24,8 @@ vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 vi.mock('@/server/auth/request-info', () => ({ requestInfo: async () => ({ ip: '203.0.113.7', userAgent: 'teste' }) }))
 
 import AgendarPage from '@/app/app/[slug]/(area)/agendar/page'
+import ServicosLayout from '@/app/app/[slug]/(area)/servicos/layout'
+import ServicosPage from '@/app/app/[slug]/(area)/servicos/page'
 import { readStoreVisit } from '@/server/auth/guards'
 import { prepararCascata } from '@/app/app/[slug]/(area)/agendar/preparar'
 
@@ -42,7 +44,7 @@ async function redirecionou(p: Promise<unknown>): Promise<string> {
   throw new Error('esperava redirect')
 }
 
-/** O `inicial` que a cascata do Início recebe, preparado pelo servidor a partir do endereço. */
+/** O `inicial` que a tela Serviços recebe, preparado pelo servidor a partir do endereço. */
 async function inicialDe(sp: Record<string, string>): Promise<Inicial> {
   const visit = await readStoreVisit(c.slug)
   if (visit.kind !== 'customer') throw new Error('esperava cliente')
@@ -85,13 +87,71 @@ describe('Agendar começando pelo serviço', () => {
 })
 
 describe('/agendar', () => {
-  test('não é mais uma página: leva ao Início com a pré-seleção e a âncora', async () => {
+  test('é o endereço antigo: leva à tela Serviços com a pré-seleção', async () => {
     jar.clear()
     await resetDb()
     vi.useFakeTimers({ toFake: ['Date'], now: AGORA })
     c = await cenaPet(jar)
     const ir = (sp: Record<string, string>) => redirecionou(AgendarPage({ params: Promise.resolve({ slug: c.slug }), searchParams: Promise.resolve(sp) }))
-    expect(await ir({})).toBe(`/${c.slug}#agendar`)
-    expect(await ir({ pet: c.thor.id, servicos: c.banho.id, outra: 'x' })).toBe(`/${c.slug}?pet=${c.thor.id}&servicos=${c.banho.id}#agendar`)
+    expect(await ir({})).toBe(`/${c.slug}/servicos`)
+    expect(await ir({ pet: c.thor.id, servicos: c.banho.id, outra: 'x' })).toBe(`/${c.slug}/servicos?pet=${c.thor.id}&servicos=${c.banho.id}`)
+  })
+})
+
+describe('/servicos', () => {
+  type PassosProps = { slug: string; pets: { id: string; bookable: boolean }[]; inicial: Inicial }
+  const abrir = async (sp: Record<string, string> = {}) => {
+    const pagina = (await ServicosPage({ params: Promise.resolve({ slug: c.slug }), searchParams: Promise.resolve(sp) })) as { props: { title: string; width?: string; children: [unknown, { props: PassosProps }] } }
+    return { pagina, passos: pagina.props.children[1].props }
+  }
+
+  test('cliente: a tela Serviços, com os pets e o que o servidor preparou do endereço', async () => {
+    jar.clear()
+    await resetDb()
+    vi.useFakeTimers({ toFake: ['Date'], now: AGORA })
+    c = await cenaPet(jar)
+    const { pagina, passos } = await abrir()
+    expect(pagina.props).toMatchObject({ title: 'Serviços', width: 'column' })
+    expect(passos).toMatchObject({ slug: c.slug, inicial: { petId: c.thor.id, serviceIds: [] } })
+    expect(passos.pets).toHaveLength(2)
+    expect(passos.pets).toEqual(expect.arrayContaining([expect.objectContaining({ id: c.thor.id, bookable: true }), expect.objectContaining({ id: c.mel.id, bookable: false })]))
+  })
+
+  test('pré-seleção: serviço do pet vale; o que não é oferecido ao porte do pet cai com aviso', async () => {
+    jar.clear()
+    await resetDb()
+    vi.useFakeTimers({ toFake: ['Date'], now: AGORA })
+    c = await cenaPet(jar)
+    const soGato = await makeService(c.b.id, { name: 'Tosa felina' })
+    await makeServicePrice(c.b.id, soGato.id, 'CAT')
+    const { passos } = await abrir({ pet: c.thor.id, servicos: `${c.banho.id},${soGato.id}`, profissional: c.ana.id })
+    expect(passos.inicial).toMatchObject({ petId: c.thor.id, serviceIds: [c.banho.id], aviso: 'Tosa felina não é oferecido para Thor.' })
+  })
+
+  test('dois pets: a pré-seleção de serviço espera o pet', async () => {
+    jar.clear()
+    await resetDb()
+    vi.useFakeTimers({ toFake: ['Date'], now: AGORA })
+    c = await cenaPet(jar, { servesCats: true })
+    const { passos } = await abrir({ servicos: c.banho.id })
+    expect(passos.inicial).toMatchObject({ petId: null, serviceIds: [], pedidos: [{ id: c.banho.id, name: 'Banho' }] })
+  })
+
+  test('pet shop sem nenhum pet leva ao quiz e volta para Serviços', async () => {
+    jar.clear()
+    await resetDb()
+    vi.useFakeTimers({ toFake: ['Date'], now: AGORA })
+    c = await cenaPet(jar)
+    await prisma.pet.deleteMany({ where: { customerId: c.cliente.id } })
+    expect(await redirecionou(abrir())).toBe(`/${c.slug}/boas-vindas?volta=${encodeURIComponent(`/${c.slug}/servicos`)}`)
+  })
+
+  test('quem não é cliente vai para os serviços da página pública (o link de banner do painel)', async () => {
+    jar.clear()
+    await resetDb()
+    vi.useFakeTimers({ toFake: ['Date'], now: AGORA })
+    c = await cenaPet(jar)
+    jar.clear()
+    expect(await redirecionou(ServicosLayout({ params: Promise.resolve({ slug: c.slug }), children: null }))).toBe(`/${c.slug}#servicos`)
   })
 })

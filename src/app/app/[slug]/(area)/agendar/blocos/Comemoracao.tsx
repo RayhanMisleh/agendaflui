@@ -35,7 +35,8 @@ export function Comemoracao({
   hora: string
   resumo: ResumoDoAgendamento
   agenda: ReactNode
-  onNovo: () => void
+  /** Só no agendar de Serviços; o Remarcar volta ao Início. */
+  onNovo?: () => void
 }) {
   const total = marcado.totalCents ?? resumo.totalCents
   const secao = useRef<HTMLElement>(null)
@@ -92,7 +93,7 @@ export function Comemoracao({
         <LinkButton href={`/${slug}/horarios/${marcado.id}`} variant="secondary" size="lg" icon={<ListChecks size={18} />}>
           Ver detalhes
         </LinkButton>
-        {remarcado ? (
+        {remarcado || !onNovo ? (
           <LinkButton href={`/${slug}`} variant="ghost" size="lg" icon={<House size={18} />}>
             Voltar ao início
           </LinkButton>

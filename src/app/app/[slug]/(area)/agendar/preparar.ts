@@ -21,19 +21,17 @@ export type InicialDaCascata = {
 
 export type CascataPreparada = {
   pets: PetDoFluxo[]
-  /** Loja de pet shop sem nenhum pet: em vez da cascata, o convite para cadastrar o primeiro. */
+  /** Loja de pet shop sem nenhum pet: em vez dos passos, o convite para cadastrar o primeiro. */
   semPets: boolean
   inicial: InicialDaCascata
-  /** Veio pré-seleção no endereço (de "De novo", dos cartões de pet): a cascata já abre. */
-  preselecionada: boolean
 }
 
 const uuid = z.uuid()
 
 /**
- * Os dados da cascata de agendar no Início. A pré-seleção (`?pet=&servicos=&profissional=`, de "De novo" e dos cartões de pet)
+ * Os dados do Agendar (tela Serviços). A pré-seleção (`?pet=&servicos=&profissional=`, de "De novo" e dos cartões de pet)
  * só vale para o que é deste cliente e é oferecido ao pet: o resto cai (com aviso, no caso dos serviços). Com um pet só (ou
- * loja sem nicho) a cascata abre já nos serviços; com 2+ pets abre no pet e guarda os serviços pedidos. Quem decide no fim é o
+ * loja sem nicho) o Agendar abre já nos serviços; com 2+ pets abre no pet e guarda os serviços pedidos. Quem decide no fim é o
  * domínio, ao marcar.
  */
 export async function prepararCascata(visit: CustomerVisit, sp: Record<string, string | string[] | undefined>): Promise<CascataPreparada> {
@@ -92,6 +90,5 @@ export async function prepararCascata(visit: CustomerVisit, sp: Record<string, s
     pets,
     semPets: nicho.niche !== null && meus.length === 0,
     inicial: { petId, serviceIds, ...(professionalId !== undefined ? { professionalId } : {}), singleProfessional: single, pedidos: pedidosDoFluxo, aviso },
-    preselecionada: pedidoPet !== '' || pedidos.length > 0,
   }
 }

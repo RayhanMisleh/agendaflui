@@ -28,6 +28,7 @@ const CLIENTE = [
   'horarios',
   'horarios/[id]',
   'horarios/[id]/remarcar',
+  'servicos',
   'pets',
   'pets/[petId]',
   'premios',
