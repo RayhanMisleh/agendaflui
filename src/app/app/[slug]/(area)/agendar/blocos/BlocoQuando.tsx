@@ -1,8 +1,8 @@
 'use client'
 import { useCallback, useState } from 'react'
 import { CircleAlert } from 'lucide-react'
-import { Carrossel } from '@/ui/components'
-import { formatDayChip, formatLongDate } from '@/ui/format'
+import { SlotCalendar } from '@/ui/components'
+import { formatLongDate } from '@/ui/format'
 import { periodoDe, type Periodo, type Sugestao } from '../fluxo'
 import type { DiaLivre } from '../consultas'
 import type { Consultas } from '../tipos'
@@ -14,7 +14,7 @@ export type EscopoDeHorario = { serviceIds: string[]; petId: string; professiona
 const PERIODOS: Periodo[] = ['Manhã', 'Tarde', 'Noite']
 
 /**
- * Qual dia? e Qual horário? Os dias livres numa faixa (28 dias por consulta; "Mais datas" traz os 28 seguintes) e, escolhido o
+ * Qual dia? e Qual horário? O calendário de dias livres (28 dias por consulta, uma página; › traz os 28 seguintes, ‹ volta à página lida) e, escolhido o
  * dia, os horários dele em Manhã, Tarde e Noite. Mudou o que a agenda depende (pet, serviços, profissional) ou o horário foi
  * tomado (`rodada`): recomeça da primeira consulta.
  */
@@ -38,7 +38,7 @@ export function BlocoQuando(p: {
   return <Corpo key={chave} {...p} />
 }
 
-type Acumulado = { dias: DiaLivre[]; proximo: string | null; lidos: string[] }
+type Acumulado = { levas: { from: string; dias: DiaLivre[] }[]; proximo: string | null }
 
 function Corpo({ consultas, today, escopo, date, startsAt, aviso, sugestoes, rolarDia, perto = false, onDia, onHorario }: Parameters<typeof BlocoQuando>[0]) {
   const chaveIds = escopo.serviceIds.join(',')
@@ -50,18 +50,33 @@ function Corpo({ consultas, today, escopo, date, startsAt, aviso, sugestoes, rol
   )
   const semanas = useConsulta(buscar)
 
-  // Cada bloco de 28 dias que chega entra na faixa (uma vez só: `lidos`).
-  const [acum, setAcum] = useState<Acumulado>({ dias: [], proximo: null, lidos: [] })
+  // Cada leva de 28 dias que chega vira uma página do calendário (uma vez só) e passa a ser a mostrada.
+  const [acum, setAcum] = useState<Acumulado>({ levas: [], proximo: null })
+  const [pagina, setPagina] = useState(0)
   const pronto = semanas.pedido?.ok ? semanas.pedido : null
-  if (pronto !== null && !acum.lidos.includes(from)) setAcum({ dias: [...acum.dias, ...pronto.dias], proximo: pronto.proximo, lidos: [...acum.lidos, from] })
+  const lida = acum.levas.some((l) => l.from === from)
+  if (pronto !== null && !lida) {
+    setAcum({ levas: [...acum.levas, { from, dias: pronto.dias }], proximo: pronto.proximo })
+    setPagina(acum.levas.length)
+  }
 
-  // O dia escolhido (ou o da sugestão) pode estar além da primeira leva: segue lendo até a leva que o contém.
-  if (date !== null && acum.lidos.includes(from) && acum.proximo !== null && date >= acum.proximo) setFrom(acum.proximo)
+  // O dia escolhido (ou o da sugestão) pode estar além da leitura: segue lendo até a leva que o contém.
+  if (date !== null && lida && acum.proximo !== null && date >= acum.proximo) setFrom(acum.proximo)
 
-  const livres = acum.dias.filter((d) => d.horarios.length > 0)
+  // Dia novo numa leva já lida: o calendário vai à página dele.
+  const [vista, setVista] = useState(date)
+  if (date !== vista) {
+    setVista(date)
+    const alvo = acum.levas.findIndex((l) => l.dias.some((d) => d.date === date))
+    if (alvo >= 0) setPagina(alvo)
+  }
+
+  const dias = acum.levas[pagina]?.dias ?? []
+  const livres = acum.levas.flatMap((l) => l.dias).filter((d) => d.horarios.length > 0)
   const ativo = date === null ? null : (livres.find((d) => d.date === date) ?? null)
   const carregando = semanas.pedido === null
-  const primeiraVez = acum.lidos.length === 0
+  const primeiraVez = acum.levas.length === 0
+  const haMais = pagina < acum.levas.length - 1 || acum.proximo !== null
 
   return (
     <>
@@ -76,37 +91,18 @@ function Corpo({ consultas, today, escopo, date, startsAt, aviso, sugestoes, rol
           </p>
         ) : (
           <>
-            <Carrossel
-              label="Dias com horário"
-              variant="chip"
-              items={[
-                ...livres.map((d) => ({
-                  key: d.date,
-                  label: formatLongDate(d.date),
-                  content: (
-                    <button type="button" className="af-cl-daychip" aria-pressed={d.date === ativo?.date} aria-label={`${formatLongDate(d.date)}${d.date === today ? ', hoje' : ''}`} onClick={() => onDia(d.date)}>
-                      {formatDayChip(d.date, today)}
-                    </button>
-                  ),
-                })),
-                ...(acum.proximo === null
-                  ? []
-                  : [
-                      {
-                        key: 'mais',
-                        label: 'Mais datas',
-                        content: (
-                          <button type="button" className="af-cl-daychip af-cl-daychip--more" disabled={carregando} onClick={() => setFrom(acum.proximo ?? today)}>
-                            {carregando ? 'Buscando…' : 'Mais datas'}
-                          </button>
-                        ),
-                      },
-                    ]),
-              ]}
+            <SlotCalendar
+              days={dias.map((d) => ({ date: d.date, times: d.horarios.map((h) => ({ iso: h.iso, label: h.label })) }))}
+              today={today}
+              value={ativo?.date ?? null}
+              onChange={onDia}
+              onPrev={pagina > 0 ? () => setPagina(pagina - 1) : undefined}
+              onNext={haMais ? () => (pagina < acum.levas.length - 1 ? setPagina(pagina + 1) : setFrom(acum.proximo ?? today)) : undefined}
+              loading={carregando}
             />
-            {livres.length === 0 ? (
+            {dias.every((d) => d.horarios.length === 0) ? (
               <p className="af-cl-casc__empty" role="status">
-                Sem horários livres nestes dias. Veja mais datas.
+                Sem horários livres nestes dias. Veja as próximas datas.
               </p>
             ) : null}
           </>

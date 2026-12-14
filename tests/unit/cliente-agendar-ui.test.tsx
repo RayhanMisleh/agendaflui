@@ -86,7 +86,7 @@ test('remarcar leva o pedido certo; horário tomado volta ao horário com aviso 
   })
   acoes.remarcar.mockResolvedValueOnce({ ok: true, message: null, fields: {}, values: { id: 'h1', status: 'CONFIRMED' } })
   const user = ver(consultas(), { agenda: <p>Google Agenda aqui</p> })
-  await user.click(await screen.findByRole('button', { name: 'sábado, 28 de novembro' }))
+  await user.click(await screen.findByRole('radio', { name: 'sábado, 28 de novembro' }))
   await user.click(await screen.findByRole('button', { name: '14:30' }))
   expect(screen.queryByText('Deixar um recado para a loja')).toBeNull()
   await user.click(screen.getByRole('button', { name: 'Remarcar para este horário' }))
@@ -108,14 +108,14 @@ test('remarcar leva o pedido certo; horário tomado volta ao horário com aviso 
   expect(screen.queryByRole('button', { name: 'Agendar outro horário' })).toBeNull()
 })
 
-test('"Mais datas" pede o bloco seguinte ao servidor', async () => {
+test('› pede a leva seguinte ao servidor', async () => {
   const semanas = vi
     .fn()
     .mockResolvedValueOnce({ ok: true, dias: [{ date: '2026-11-28', horarios: [{ iso: '2026-11-28T12:00:00.000Z', label: '09:00' }] }], anterior: null, proximo: '2026-12-23' })
     .mockResolvedValue({ ok: true, dias: [{ date: '2026-12-23', horarios: [{ iso: '2026-12-23T12:00:00.000Z', label: '09:00' }] }], anterior: '2026-11-25', proximo: null })
   const user = ver(consultas({ semanas }))
-  await user.click(await screen.findByRole('button', { name: 'Mais datas' }))
-  expect(await screen.findByRole('button', { name: 'quarta-feira, 23 de dezembro' })).toBeInTheDocument()
+  await user.click(await screen.findByRole('button', { name: 'Próximas datas' }))
+  expect(await screen.findByRole('radio', { name: 'quarta-feira, 23 de dezembro' })).toBeInTheDocument()
   expect(semanas).toHaveBeenLastCalledWith(expect.objectContaining({ from: '2026-12-23', rescheduling: 'h1' }))
 })
 
@@ -126,7 +126,7 @@ test('horário tomado que era o último do dia: o aviso e as sugestões continua
     .mockResolvedValue({ ok: true, dias: [{ date: '2026-11-28', horarios: [] }], anterior: null, proximo: null })
   acoes.remarcar.mockResolvedValueOnce({ ok: false, message: 'Esse horário acabou de ser ocupado. Escolha outro.', fields: {}, values: {}, conflict: { nearest: [{ iso: '2026-11-30T12:00:00.000Z', label: '09:00', date: '2026-11-30' }] } })
   const user = ver(consultas({ semanas: lista }))
-  await user.click(await screen.findByRole('button', { name: 'sábado, 28 de novembro' }))
+  await user.click(await screen.findByRole('radio', { name: 'sábado, 28 de novembro' }))
   await user.click(await screen.findByRole('button', { name: '14:30' }))
   await user.click(screen.getByRole('button', { name: 'Remarcar para este horário' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('Esse horário acabou de ser ocupado. Escolha outro.')

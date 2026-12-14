@@ -139,14 +139,14 @@ Menu conforme capacidade e módulos (`src/ui/shells/painel-nav.ts`):
 - **Remarcar** (`/<slug>/horarios/<id>/remarcar`): numa tela só, cada escolha faz surgir o bloco seguinte logo abaixo, e o que
   já foi decidido continua à vista e editável (mudar uma escolha limpa só o que depende dela). O pet e os serviços são os do
   horário antigo e não aparecem; só profissional (carrossel de rostos; "Qualquer um" primeiro; some quando só um faz os serviços),
-  dia (carrossel só com os dias que têm horário, "Mais datas" traz os 28 dias seguintes), horário (Manhã, Tarde e Noite) e o resumo
+  dia (calendário em grade de 7 colunas: dia sem horário em cinza e não escolhível, hoje marcado; ‹ volta à leva anterior e › traz os 28 dias seguintes), horário (Manhã, Tarde e Noite) e o resumo
   com "Remarcar para este horário". Com um profissional que não faz mais o serviço, mostra o bloco do profissional com o aviso.
   Horário tomado no meio do caminho: aviso e sugestões no bloco do horário, mesma chave de idempotência. Remarcou: a comemoração
   (dia e hora em destaque, resumo, "Conectar Google Agenda" ou "Na sua Google Agenda", "Ver detalhes" e "Voltar ao início").
 - **Serviços** (`/<slug>/servicos`, item do menu, o único lugar de agendar): o Agendar em um passo por tela, com barra de progresso, seta de
   voltar e a barra "Continuar" (com o resumo da escolha: o total e o tempo nos serviços) acima da navegação. Passos: pet (só com
   2+ pets), serviços (grade de cartões com foto ou a arte do ícone, tempo e preço do porte do pet; mais de um), profissional
-  (some quando só um faz os serviços), dia (só os dias que têm horário, "Mais datas" traz os 28 dias seguintes) e horário (Manhã,
+  (some quando só um faz os serviços), dia (calendário em grade: dia sem horário em cinza e não escolhível, ‹ volta à leva anterior e › traz os 28 dias seguintes) e horário (Manhã,
   Tarde e Noite), e o resumo com o recado opcional e "Confirmar horário". Marcou: a comemoração (dia e hora em destaque, resumo,
   "Conectar Google Agenda" ou "Na sua Google Agenda", "Ver detalhes" e "Agendar outro horário", que recomeça sem a pré-seleção).
   Horário tomado volta ao passo do horário com aviso e sugestões, mesma chave de idempotência. A pré-seleção (`?pet=`,
