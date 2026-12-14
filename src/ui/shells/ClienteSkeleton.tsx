@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react'
 import { cx } from '../components/cx'
 
-export type ClienteSkeletonVariant = 'inicio' | 'lista' | 'detalhe' | 'fluxo' | 'perfil' | 'vitrine' | 'produto' | 'pets' | 'premios' | 'quiz'
+export type ClienteSkeletonVariant = 'inicio' | 'lista' | 'detalhe' | 'fluxo' | 'servicos' | 'perfil' | 'vitrine' | 'produto' | 'pets' | 'premios' | 'quiz'
 
 function Bloco({ w, h, className }: { w?: string; h?: string; className?: string }) {
   const style = { '--w': w, '--h': h } as CSSProperties
@@ -55,12 +55,24 @@ function Corpo({ variant }: { variant: ClienteSkeletonVariant }) {
         </>
       )
     case 'fluxo':
+      return (
+        <>
+          <Bloco h="0.5rem" />
+          <Bloco w="75%" h="2rem" />
+          <div className="af-cl-skel__choices">
+            {Array.from({ length: 4 }, (_, i) => (
+              <Bloco key={i} h="5rem" className="af-skel--card" />
+            ))}
+          </div>
+        </>
+      )
+    case 'servicos':
       // Os passos de Serviços: a barra de progresso, o título do passo e a grade de cartões de serviço.
       return (
         <>
           <Bloco h="0.5rem" />
           <Bloco w="10rem" h="1.5rem" />
-          <div className="af-cl-skel__choices">
+          <div className="af-cl-skel__cards">
             {Array.from({ length: 6 }, (_, i) => (
               <Bloco key={i} h="13rem" className="af-skel--card" />
             ))}

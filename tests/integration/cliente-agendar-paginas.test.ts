@@ -24,6 +24,7 @@ vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 vi.mock('@/server/auth/request-info', () => ({ requestInfo: async () => ({ ip: '203.0.113.7', userAgent: 'teste' }) }))
 
 import AgendarPage from '@/app/app/[slug]/(area)/agendar/page'
+import ServicosLayout from '@/app/app/[slug]/(area)/servicos/layout'
 import ServicosPage from '@/app/app/[slug]/(area)/servicos/page'
 import { readStoreVisit } from '@/server/auth/guards'
 import { prepararCascata } from '@/app/app/[slug]/(area)/agendar/preparar'
@@ -151,6 +152,6 @@ describe('/servicos', () => {
     vi.useFakeTimers({ toFake: ['Date'], now: AGORA })
     c = await cenaPet(jar)
     jar.clear()
-    expect(await redirecionou(abrir())).toBe(`/${c.slug}#servicos`)
+    expect(await redirecionou(ServicosLayout({ params: Promise.resolve({ slug: c.slug }), children: null }))).toBe(`/${c.slug}#servicos`)
   })
 })
