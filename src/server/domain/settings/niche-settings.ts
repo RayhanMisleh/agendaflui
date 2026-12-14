@@ -1,3 +1,4 @@
+import { cache } from 'react'
 import type { TenantContext } from '@/server/auth/actor'
 import type { TenantClient, TenantTx } from '@/server/db/tenant'
 import { auditIn } from '@/server/domain/audit'
@@ -7,15 +8,15 @@ import { nicheDef, parseNicheOptions, type NicheDef, type PetOptions } from '@/s
 
 export type NicheSettings = { niche: NicheDef | null; options: PetOptions; version: number }
 
-/** O nicho da conta e as opções dele (inválido ou ausente vira o padrão). Conta sem nicho: `niche` nulo. */
-export async function getNicheSettings(ctx: TenantContext, db: TenantClient | TenantTx = ctx.db): Promise<NicheSettings> {
+/** O nicho da conta e as opções dele (inválido ou ausente vira o padrão). Conta sem nicho: `niche` nulo. Lido uma vez por requisição, como as regras. */
+export const getNicheSettings = cache(async (ctx: TenantContext, db: TenantClient | TenantTx = ctx.db): Promise<NicheSettings> => {
   // Em sequência: dentro de uma transação, o cliente do banco atende uma consulta por vez.
   const conta = await db.business.findUnique({ where: { id: ctx.businessId }, select: { niche: true } })
   const config = await db.businessSettings.findUnique({ where: { businessId: ctx.businessId } })
   const nicho = orNotFound(conta, 'Conta').niche
   const c = orNotFound(config, 'Configurações da conta')
   return { niche: nicheDef(nicho), options: parseNicheOptions(nicho, c.nicheOptions), version: c.version }
-}
+})
 
 /** O nicho visto pela vitrine e pela moldura do cliente: loja de pet shop e se atende gatos. */
 export async function getStoreNiche(ctx: TenantContext): Promise<{ petNiche: boolean; servesCats: boolean }> {

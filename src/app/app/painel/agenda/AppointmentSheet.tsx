@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Ban, BellRing, CalendarClock, Check, CircleCheck, MessageCircle, Pencil, Undo2, UserX } from 'lucide-react'
 import type { AgendaPage, PageDetail } from '@/server/domain/scheduling/agenda-page'
-import { AppointmentStatusBadge, Button, Checkbox, Dialog, Field, MinutesField, MoneyField, PetIllustration, PhoneLink, Sheet, Textarea, whatsappHref } from '@/ui/components'
+import { AppointmentStatusBadge, Button, Checkbox, Dialog, Field, MinutesField, MoneyField, PetIllustration, PhoneLink, Sheet, Textarea, useToast, whatsappHref } from '@/ui/components'
 import { formatDuration, formatLongDate, formatMoney } from '@/ui/format'
 import { formatMoneyInput } from '@/ui/money'
 import { AcaoDeLinha } from '../_lib/AcaoDeLinha'
@@ -187,7 +187,13 @@ function Ajustes({ detalhe, page, onDone, onCancel }: { detalhe: PageDetail; pag
 }
 
 /** O painel do atendimento: quem, quando, o que, e tudo o que dá para fazer com ele agora, sem nada escondido. */
-export function AppointmentSheet({ detalhe, page, onClose, onReschedule }: { detalhe: PageDetail | null; page: AgendaPage; onClose: () => void; onReschedule?: (id: string) => void }) {
+export function AppointmentSheet(props: { detalhe: PageDetail | null; page: AgendaPage; onClose: () => void; onReschedule?: (id: string) => void }) {
+  // Outro atendimento (ou nenhum) começa do zero: pergunta de cancelar e edição não passam de um atendimento para o outro.
+  return <Ficha key={props.detalhe?.id ?? ''} {...props} />
+}
+
+function Ficha({ detalhe, page, onClose, onReschedule }: { detalhe: PageDetail | null; page: AgendaPage; onClose: () => void; onReschedule?: (id: string) => void }) {
+  const toast = useToast()
   const [decisao, setDecisao] = useState<Decisao | null>(null)
   const [editando, setEditando] = useState(false)
   const d = detalhe
@@ -199,7 +205,7 @@ export function AppointmentSheet({ detalhe, page, onClose, onReschedule }: { det
   }
   return (
     <>
-      <Sheet open={d !== null} onClose={fechar} className="af-sheet--ficha" title={d ? (d.pet ? `${d.pet.name} · ${d.customer.name}` : d.customer.name) : 'Atendimento'}>
+      <Sheet open={d !== null} onClose={fechar} className="af-sheet--ficha" title={d ? (editando ? `Editar atendimento · ${d.pet?.name ?? d.customer.name}` : d.pet ? `${d.pet.name} · ${d.customer.name}` : d.customer.name) : 'Atendimento'}>
         {d && editando && emAberto ? (
           <Ajustes key={`${d.id}-${d.totalCents}-${d.items.length}`} detalhe={d} page={page} onDone={() => setEditando(false)} onCancel={() => setEditando(false)} />
         ) : d ? (
@@ -218,9 +224,19 @@ export function AppointmentSheet({ detalhe, page, onClose, onReschedule }: { det
                   Confirmar
                 </AcaoDeLinha>
               ) : null}
-              {d.status === 'CONFIRMED' ? (
+              {d.canFinish ? (
                 <>
-                  <AcaoDeLinha action={mudarSituacao} campos={{ id: d.id, to: 'complete' }} variant="primary" size="md" icon={<CircleCheck size={18} />} onDone={fechar}>
+                  <AcaoDeLinha
+                    action={mudarSituacao}
+                    campos={{ id: d.id, to: 'complete' }}
+                    variant="primary"
+                    size="md"
+                    icon={<CircleCheck size={18} />}
+                    onDone={() => {
+                      toast({ tone: 'success', message: `Atendimento de ${d.pet?.name ?? d.customer.name} concluído. Abra-o para desfazer.` })
+                      fechar()
+                    }}
+                  >
                     Concluir
                   </AcaoDeLinha>
                   <Button variant="secondary" icon={<UserX size={18} />} onClick={() => setDecisao('noshow')}>
@@ -240,7 +256,7 @@ export function AppointmentSheet({ detalhe, page, onClose, onReschedule }: { det
               ) : null}
               {d.status === 'NO_SHOW' ? <DesfazerFalta id={d.id} onDone={fechar} /> : null}
               {emAberto && onReschedule ? (
-                <Button variant="secondary" icon={<CalendarClock size={18} />} onClick={() => onReschedule(d.id)}>
+                <Button variant={d.status === 'CONFIRMED' && !d.canFinish ? 'primary' : 'secondary'} icon={<CalendarClock size={18} />} onClick={() => onReschedule(d.id)}>
                   Remarcar
                 </Button>
               ) : null}

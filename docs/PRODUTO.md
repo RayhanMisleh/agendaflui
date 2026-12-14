@@ -72,18 +72,19 @@ Menu conforme capacidade e módulos (`src/ui/shells/painel-nav.ts`):
 - **Agenda** (`/painel/agenda`, a URL guarda `visao=dia|semana|lista`, `data`, `profissionais=a,b`, `cancelados=1`, `lista=dia|semana`):
   barra com ‹ data › (o título abre o seletor de data), Hoje, Dia | Semana | Lista, faixa da semana, chips de profissionais
   (só para quem vê todas as agendas), chip Cancelados e o resumo (marcados, concluídos, livres, bloqueios). Dia e Semana são
-  uma grade só (64 px por hora no computador, 56 no celular; no celular a semana vira a lista da semana). Clicar na área vazia
+  uma grade só (64 px por hora no computador, 56 no celular; no celular a semana vira a lista da semana). No computador a agenda usa a largura toda e a altura da tela, e só a grade rola. As cores dos profissionais são a marca da conta girada em passos de matiz, pela ordem dos ids de toda a equipe. Clicar na área vazia
   abre o menu rápido (novo horário ou bloquear, no passo da conta); arrastar nela com o mouse seleciona um intervalo para
   bloquear; clicar num bloqueio o abre; arrastar um atendimento o remarca (também pelo teclado). A cor do cartão é a da
   situação com um profissional e a do profissional com vários. A lista agrupa por dia, com as ações da situação à vista.
   Clicar num atendimento abre o painel (420 px à direita no computador, folha de baixo no celular; Esc fecha; `?ag=` o abre):
   situação, data, hora e duração, pet, cliente com telefone e WhatsApp, profissional, serviços, total e anotações, e as
   ações da situação sempre à vista: Confirmar, Concluir, Falta, Remarcar, Editar, Cancelar, Já estou livre (confirmado, hoje,
-  antes de começar, só o próprio profissional ou quem vê tudo) e Desfazer. Concluir age direto; Falta e Cancelar pedem uma
-  confirmação curta. Editar troca pet, serviços, duração, valor e observação na própria folha. Novo horário: dia, hora e
+  antes de começar, só o próprio profissional ou quem vê tudo) e Desfazer. Concluir e Falta só aparecem depois do início do
+  atendimento (antes, Remarcar é a ação principal); Concluir age direto e avisa com um aviso na tela; Falta e Cancelar pedem uma
+  confirmação curta. Na lista, Concluir também só vale depois do início. Editar troca pet, serviços, duração, valor e observação na própria folha. Novo horário: dia, hora e
   profissional do clique ficam numa linha ("Mudar" abre os campos); `?acao=marcar&cliente=<id>` (usado na ficha do cliente)
   já escolhe o cliente. Bloquear: profissional (quem vê tudo), dia, "Dia inteiro" ou início e fim no passo da grade, e motivo;
-  avisa quantos atendimentos o bloqueio atinge. Clicar num bloqueio mostra horário e motivo e remove depois de confirmar.
+  avisa quantos atendimentos o bloqueio atinge. Clicar num bloqueio mostra o período inteiro (um bloqueio de vários dias é um só) e o motivo, e remove depois de confirmar; o resumo o conta uma vez. Sem profissional escolhido (clique na semana com todos à vista), o bloqueio pede que se escolha quem.
   Remarcar mostra os horários livres contando o próprio horário do atendimento como livre.
 - **Clientes**: lista, ficha, pets do cliente, arquivar e restaurar.
 - **Profissionais**: equipe, convites, papéis, expediente, folgas, serviços de cada um, foto.

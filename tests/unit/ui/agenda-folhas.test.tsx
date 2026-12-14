@@ -48,6 +48,7 @@ const detalhe = (status: PageDetail['status'], extra: Partial<PageDetail> = {}):
   notes: null,
   customerNote: null,
   canFreeEarly: false,
+  canFinish: status === 'CONFIRMED',
   ...extra,
 })
 
@@ -128,8 +129,15 @@ test('bloqueio novo: Dia inteiro esconde as horas e as horas seguem o passo da g
 })
 
 test('bloqueio existente: Remover pede confirmação', async () => {
-  render(<BlocoSheet bloqueio={{ id: 'b1', date: '2026-11-17', startLabel: '12:00', endLabel: '13:00', label: 'Almoço', professionalName: 'Bia' }} podeRemover onClose={() => undefined} />)
+  render(<BlocoSheet bloqueio={{ id: 'b1', startDate: '2026-11-17', startTime: '12:00', endDate: '2026-11-17', endTime: '13:00', label: 'Almoço', professionalName: 'Bia' }} podeRemover onClose={() => undefined} />)
   expect(screen.getByText('Almoço')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Remover bloqueio' }))
   expect(screen.getByText('Remover este bloqueio?')).toBeInTheDocument()
+})
+
+test('bloqueio de vários dias mostra o período inteiro e avisa que a remoção leva tudo', async () => {
+  render(<BlocoSheet bloqueio={{ id: 'b1', startDate: '2026-12-01', startTime: '08:00', endDate: '2026-12-15', endTime: '18:00', label: 'Férias', professionalName: 'Bia' }} podeRemover onClose={() => undefined} />)
+  expect(screen.getByText(/de .*1 de dez\.?, 08:00, a .*15 de dez\.?, 18:00/)).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Remover bloqueio' }))
+  expect(screen.getByText(/O bloqueio todo/)).toBeInTheDocument()
 })

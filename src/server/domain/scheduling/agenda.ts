@@ -191,12 +191,13 @@ export async function getAgenda(
   const start = localDayRange(from, ctx.timeZone).start
   const end = localDayRange(to, ctx.timeZone).end
 
-  const closures = await listClosures(ctx, { from, to })
-  // Sem filtro de profissional, o movimento de fichas inativas ou arquivadas também entra.
+  // Fechamentos, atendimentos, bloqueios e regras não dependem uns dos outros: uma ida ao banco só.
   const byOwner: Prisma.AppointmentWhereInput = everyone ? {} : { professionalId: { in: scopeIds } }
-  const rows: Row[] =
-    everyone || scopeIds.length > 0
-      ? await ctx.db.appointment.findMany({
+  const anyone = everyone || scopeIds.length > 0
+  const [closures, rows, blocks, rules] = await Promise.all([
+    listClosures(ctx, { from, to }),
+    anyone
+      ? ctx.db.appointment.findMany({
           where: {
             ...byOwner,
             startsAt: { gte: start, lt: end },
@@ -206,10 +207,9 @@ export async function getAgenda(
           orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
           take: MAX_AGENDA_ROWS + 1,
         })
-      : []
-  const blocks =
-    everyone || scopeIds.length > 0
-      ? await ctx.db.timeBlock.findMany({
+      : Promise.resolve([] as Row[]),
+    anyone
+      ? ctx.db.timeBlock.findMany({
           where: {
             ...(everyone ? {} : { professionalId: { in: scopeIds } }),
             startsAt: { lt: end },
@@ -218,7 +218,9 @@ export async function getAgenda(
           orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
           take: MAX_AGENDA_ROWS + 1,
         })
-      : []
+      : Promise.resolve([]),
+    getSchedulingRules(ctx),
+  ])
   if (rows.length > MAX_AGENDA_ROWS || blocks.length > MAX_AGENDA_ROWS) {
     throw new DomainError('validation', 'Há agendamentos demais neste período. Escolha menos dias ou um profissional.', {
       fields: { to: 'Escolha menos dias ou filtre por profissional.' },
@@ -229,7 +231,7 @@ export async function getAgenda(
   const ids = professionals.map((p) => p.id)
   const hours = ids.length > 0 ? await loadWorkingHours(ctx, ids) : new Map<string, Map<Weekday, Ranges>>()
 
-  const changeWindowMin = (await getSchedulingRules(ctx)).customerChangeWindowMin
+  const changeWindowMin = rules.customerChangeWindowMin
   const byDay = new Map<string, Map<string, AppointmentView[]>>()
   for (const row of rows) {
     const date = localParts(row.startsAt, ctx.timeZone).date

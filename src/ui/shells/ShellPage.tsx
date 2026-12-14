@@ -2,8 +2,8 @@ import type { ReactNode } from 'react'
 import { cx } from '../components/cx'
 import { PageTransition } from './PageTransition'
 
-/** Largura do miolo, sempre no meio da área ao lado da barra: cheia (listas e números), média (ajustes) ou coluna (formulário). */
-export type ShellPageWidth = 'medium' | 'column'
+/** Largura do miolo, sempre no meio da área ao lado da barra: até 1200 px (listas e números), sem teto (`full`, a agenda), média (ajustes) ou coluna (formulário). */
+export type ShellPageWidth = 'full' | 'medium' | 'column'
 
 /**
  * A página dentro da moldura: título, ações à direita e o corpo. É a única parte que troca ao navegar, e a que leva a
@@ -20,7 +20,7 @@ export function ShellPage({
   actions?: ReactNode
   /** Na vitrine a moldura vem embutida em outra página, e o título é um `h2`. */
   headingLevel?: 1 | 2
-  /** Sem ela, a largura cheia. O `loading.tsx` da tela usa a mesma. */
+  /** Sem ela, até 1200 px. O `loading.tsx` da tela usa a mesma. */
   width?: ShellPageWidth | undefined
   children: ReactNode
 }) {

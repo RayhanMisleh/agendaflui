@@ -2,12 +2,17 @@
 import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { Button, Dialog, Sheet } from '@/ui/components'
-import { formatLongDate } from '@/ui/format'
+import type { BlockSpan } from '@/server/domain/scheduling/agenda-page'
+import { formatLongDate, formatShortDayMonth } from '@/ui/format'
 import { PainelForm } from '../_lib/PainelForm'
 import type { EstadoPainel } from '../_lib/PainelForm'
 import { removerBloqueio } from '../equipe/actions'
 
-export type BloqueioAberto = { id: string; date: string; startLabel: string; endLabel: string; label: string; professionalName: string | null }
+export type BloqueioAberto = BlockSpan & { id: string; label: string; professionalName: string | null }
+
+/** Quando é o bloqueio: um dia só, ou o período inteiro (o bloqueio de vários dias é um só, mesmo aparecendo em cada dia). */
+const quando = (b: BlockSpan) =>
+  b.startDate === b.endDate ? `${formatLongDate(b.startDate)}, ${b.startTime} às ${b.endTime}` : `de ${formatShortDayMonth(b.startDate)}, ${b.startTime}, a ${formatShortDayMonth(b.endDate)}, ${b.endTime}`
 
 /** Um bloqueio que já existe: quando é, o motivo (só quem pode vê-lo) e remover, depois de confirmar. */
 export function BlocoSheet({ bloqueio, podeRemover, onClose }: { bloqueio: BloqueioAberto | null; podeRemover: boolean; onClose: () => void }) {
@@ -26,7 +31,7 @@ export function BlocoSheet({ bloqueio, podeRemover, onClose }: { bloqueio: Bloqu
             <div>
               <dt>Quando</dt>
               <dd>
-                {formatLongDate(bloqueio.date)}, {bloqueio.startLabel} às {bloqueio.endLabel}
+                {quando(bloqueio)}
               </dd>
             </div>
             {bloqueio.professionalName ? (
@@ -56,7 +61,7 @@ export function BlocoSheet({ bloqueio, podeRemover, onClose }: { bloqueio: Bloqu
           {() => (
             <>
               <input type="hidden" name="id" value={bloqueio.id} />
-              <p className="af-confirm__text">O horário volta a ficar livre para marcar.</p>
+              <p className="af-confirm__text">{bloqueio.startDate === bloqueio.endDate ? 'O horário volta a ficar livre para marcar.' : `O bloqueio todo, ${quando(bloqueio)}, é removido e o período volta a ficar livre para marcar.`}</p>
             </>
           )}
         </PainelForm>

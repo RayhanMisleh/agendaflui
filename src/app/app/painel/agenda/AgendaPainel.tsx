@@ -33,8 +33,9 @@ type Aberta =
   | { tipo: 'decidir'; id: string; decisao: Decisao }
   | null
 
-/** O fim de um bloqueio sugerido: uma hora depois, sem passar de 23:55 (os campos de hora andam de 5 em 5 minutos). */
-const fimDoBloqueio = (inicioMin: number) => labelOfMinute(Math.min(inicioMin + 60, 1435))
+/** O fim de um bloqueio no minuto `fimMin`, limitado ao fim do dia: 24:00 vai como 00:00 do dia seguinte. */
+const fimDoBloqueio = (data: string, fimMin: number): { endDate: string; endTime: string } =>
+  fimMin >= 1440 ? { endDate: shiftDate(data, 1), endTime: '00:00' } : { endDate: data, endTime: labelOfMinute(fimMin) }
 
 /**
  * A tela da agenda: barra (data, visão, profissionais, resumo), a grade de Dia ou Semana ou a lista, o menu rápido da área
@@ -66,10 +67,14 @@ export function AgendaPainel({
   const lista = page.view === 'semana' ? 'semana' : page.listRange
   const donoDaVaga = page.scope === 'own' ? (page.ownProfessionalId ?? '') : page.selected.length === 1 ? (page.selected[0] ?? '') : ''
   const prefillBase: Prefill = { professionalId: donoDaVaga, date: visao === 'dia' || page.date >= page.today ? page.date : page.today, time: '' }
-  const [aberta, setAberta] = useState<Aberta>(
+  const [pedida, setAberta] = useState<Aberta>(
     abrir === 'marcar' ? { tipo: 'marcar', prefill: prefillBase } : abrir === 'bloquear' && podeBloquear ? { tipo: 'bloquear', prefill: null } : agendamento !== null && page.details[agendamento] ? { tipo: 'ficha', id: agendamento } : null,
   )
   const [rapido, setRapido] = useState<Rapido | null>(null)
+  // O que a folha aberta mostra pode sumir da página (cancelado sem o chip Cancelados): então ela fecha de vez, sem voltar depois.
+  const idAberto = pedida === null ? null : pedida.tipo === 'confirmar' ? pedida.alvo.id : 'id' in pedida ? pedida.id : null
+  const aberta = idAberto !== null && !page.details[idAberto] ? null : pedida
+  if (aberta !== pedida) setAberta(null)
 
   const href = (o: { visao?: 'dia' | 'semana' | 'lista'; data?: string }) => agendaHref({ visao, data: page.date, lista, profissionais: page.selected, cancelados: page.showCanceled, ...o })
   const fechar = () => {
@@ -148,14 +153,14 @@ export function AgendaPainel({
                 onOpenSlip={(id) => setAberta({ tipo: 'ficha', id })}
                 onOpenBlock={(id, coluna) => {
                   const b = coluna.blocks.find((x) => x.id === id)
-                  if (b) setAberta({ tipo: 'bloqueio', bloqueio: { id, date: coluna.date, startLabel: b.startLabel, endLabel: b.endLabel, label: b.label, professionalName: nomeDe(b.professionalId) } })
+                  if (b) setAberta({ tipo: 'bloqueio', bloqueio: { id, ...b.real, label: b.label, professionalName: nomeDe(b.professionalId) } })
                 }}
                 onEmptyClick={({ column, minute, x, y }) => {
                   const profissional = column.professionalId ?? (donoDaVaga || null)
                   setRapido({ x, y, date: column.date, startMin: minute, time: labelOfMinute(minute), professionalId: profissional, professionalName: nomeDe(profissional), past: isPastMinute(column.date, minute, page.today, page.grid?.nowMin ?? null) })
                 }}
                 onSelectRange={({ column, startMin, endMin }) =>
-                  setAberta({ tipo: 'bloquear', prefill: { professionalId: column.professionalId ?? donoDaVaga, date: column.date, startTime: labelOfMinute(startMin), endDate: column.date, endTime: labelOfMinute(Math.min(endMin, 1435)) } })
+                  setAberta({ tipo: 'bloquear', prefill: { professionalId: column.professionalId ?? donoDaVaga, date: column.date, startTime: labelOfMinute(startMin), ...fimDoBloqueio(column.date, endMin) } })
                 }
                 onHeaderClick={(coluna) => router.push(href({ visao: 'dia', data: coluna.date }))}
                 onBlockDay={podeBloquear ? (c) => setAberta({ tipo: 'bloquear', prefill: { professionalId: c.professionalId ?? donoDaVaga, date: c.date, startTime: '00:00', endDate: shiftDate(c.date, 1), endTime: '00:00' } }) : undefined}
@@ -174,7 +179,7 @@ export function AgendaPainel({
               onOpenBlock={(id, date) => {
                 const dia = page.list.find((d) => d.date === date)
                 const b = dia?.blocks.find((x) => x.id === id)
-                if (b) setAberta({ tipo: 'bloqueio', bloqueio: { id, date, startLabel: b.startLabel, endLabel: b.endLabel, label: b.label, professionalName: b.professionalName } })
+                if (b) setAberta({ tipo: 'bloqueio', bloqueio: { id, ...b.real, label: b.label, professionalName: b.professionalName } })
               }}
             />
           </Card>
@@ -191,7 +196,7 @@ export function AgendaPainel({
           }}
           onBloquear={(q) => {
             setRapido(null)
-            setAberta({ tipo: 'bloquear', prefill: { professionalId: q.professionalId ?? '', date: q.date, startTime: q.time, endDate: q.date, endTime: fimDoBloqueio(q.startMin) } })
+            setAberta({ tipo: 'bloquear', prefill: { professionalId: q.professionalId ?? '', date: q.date, startTime: q.time, ...fimDoBloqueio(q.date, q.startMin + 60) } })
           }}
         />
         <BookingSheet open={aberta?.tipo === 'marcar'} onClose={fechar} page={page} prefill={aberta?.tipo === 'marcar' ? aberta.prefill : prefillBase} termos={termos} podeCadastrar={podeCadastrar} />

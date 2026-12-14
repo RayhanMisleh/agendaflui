@@ -12,7 +12,7 @@ function Caixa({ inicial }: { inicial: string }) {
 test('MinutesField: "Usar a soma" só aparece quando o valor difere da soma e volta o valor para a soma', async () => {
   render(<Caixa inicial="47" />)
   expect(screen.getByText('Soma dos serviços: 1 h 30.')).toBeInTheDocument()
-  const campo = screen.getByLabelText('Duração')
+  const campo = screen.getByLabelText('Duração (minutos)')
   expect(campo).toHaveAttribute('min', '5')
   expect(campo).toHaveAttribute('max', '720')
   await userEvent.click(screen.getByRole('button', { name: 'Usar a soma' }))

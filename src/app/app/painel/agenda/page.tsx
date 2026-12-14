@@ -23,7 +23,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
     ...(acao === 'marcar' ? { cliente: um(q.cliente) } : {}),
   })
   return (
-    <ShellPage title="Agenda">
+    <ShellPage title="Agenda" width="full">
       <AgendaPainel
         page={page}
         termos={{ customerSingular: TERMS.customerSingular, professionalSingular: TERMS.professionalSingular, professionalPlural: TERMS.professionalPlural }}

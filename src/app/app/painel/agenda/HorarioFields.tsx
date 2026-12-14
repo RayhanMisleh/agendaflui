@@ -51,7 +51,8 @@ export function HorarioFields({
   const [tentativa, setTentativa] = useState(0)
   const chave = serviceIds.join(',')
   const consulta = [chave, date, professionalId, petId ?? '', durationMin ?? '', rescheduling ?? '', prefillTime, tentativa].join('|')
-  const consultavel = chave !== '' && date !== ''
+  // Remarcar sem serviços novos consulta mesmo assim: o servidor usa os serviços e a duração gravados no atendimento.
+  const consultavel = (chave !== '' || !!rescheduling) && date !== ''
   const buscando = consultavel && resposta?.consulta !== consulta
 
   useEffect(() => {
@@ -59,7 +60,7 @@ export function HorarioFields({
     if (chosen !== '') onChosen('')
     if (!consultavel) return
     let vivo = true
-    buscarHorarios({ serviceIds: chave.split(','), date, professionalId, ...(petId ? { petId } : {}), ...(durationMin !== undefined ? { durationMin } : {}), ...(rescheduling ? { rescheduling } : {}) })
+    buscarHorarios({ serviceIds: chave === '' ? [] : chave.split(','), date, professionalId, ...(petId ? { petId } : {}), ...(durationMin !== undefined ? { durationMin } : {}), ...(rescheduling ? { rescheduling } : {}) })
       .then((r) => {
         if (!vivo) return
         if (r.ok) {

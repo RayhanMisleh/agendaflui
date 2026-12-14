@@ -71,7 +71,7 @@ proxy do servidor precisa preservar o `Host`; as rotas POST do painel dev confer
   com o esqueleto dela num grupo `(indice)`.
 - Largura: uma por tipo de tela, sempre no meio da área disponível (ao lado da barra lateral, quando há), com o título e o conteúdo
   nas mesmas bordas. Quem decide é a moldura, pela `width` da página; o `loading.tsx` da tela repete a mesma. `ShellPage`: sem `width`,
-  1200 px (listas, números, agenda, fichas largas); `medium`, 60 rem (Começar, configurações, ficha do profissional, nova conta);
+  1200 px (listas, números, fichas largas); `full`, sem teto (a agenda); `medium`, 60 rem (Começar, configurações, ficha do profissional, nova conta);
   `column`, 44 rem (formulário de uma coisa só e detalhe de pedido). `ClientePagina`: sem `width`, 72 rem (Início, Loja, produto,
   Prêmios, Meus pets com três ou mais); `column`, 40 rem (quiz, pet, horários, pedidos, carrinho, formulários, Mais). `AccountPage` é
   sempre coluna (40 rem). Nenhuma tela põe largura máxima própria no seu bloco principal.
@@ -100,7 +100,7 @@ O ESLint impõe as fronteiras: cliente Prisma cru só em `src/server/db`, `auth`
   O domínio lê o nicho por `getNicheSettings`; funções do nicho pet chamam `requirePetNiche` (`niche_unavailable`). O nicho não é
   módulo. Elegibilidade, preço e tempo por animal e porte têm uma regra só, em `domain/catalog/pricing.ts`.
 - Folhas da agenda (`src/app/app/painel/agenda/`): `AgendaPainel` guarda qual está aberta (marcar, bloquear, ficha, remarcar,
-  confirmar arrasto, bloqueio, decidir) e as folhas só desenham o que `getAgendaPage` entrega (`details`, `prefillCustomer`);
+  confirmar arrasto, bloqueio, decidir) e as folhas só desenham o que `getAgendaPage` entrega (`details` só dos atendimentos do que a visão mostra, `prefillCustomer`; `canFinish` diz se já dá para concluir ou marcar falta);
   toda mudança passa pelas ações de servidor da pasta (`mudarSituacao`, `avisarLivre`, `ajustarAtendimento`, `remarcarAtendimento`,
   `marcarHorario`) e por `bloquearHorario` e `removerBloqueio` (`equipe/actions.ts`, permissão `manage_own_availability`), que revalidam a página.
   `buscarHorarios` aceita `rescheduling` (o horário do próprio atendimento fica livre).

@@ -133,22 +133,24 @@ describe('pet e encaixe na página', () => {
 })
 
 /** Conta as chamadas às tabelas da conta (cada `findMany`, `count`... é uma ida ao banco). */
-function contado(ctx: TenantContext): { ctx: TenantContext; chamadas: () => number } {
+function contado(ctx: TenantContext): { ctx: TenantContext; chamadas: () => number; de: (tipo: string) => number } {
   let n = 0
-  const conta = <T>(f: (...a: never[]) => T, alvo: object) => (...a: never[]): T => {
+  const tipos = new Map<string, number>()
+  const conta = <T>(f: (...a: never[]) => T, alvo: object, nome: string) => (...a: never[]): T => {
     n += 1
+    tipos.set(nome, (tipos.get(nome) ?? 0) + 1)
     return f.apply(alvo, a)
   }
   const db = new Proxy(ctx.db as object, {
     get(t, k, r) {
       const v: unknown = Reflect.get(t, k, r)
       if (v !== null && typeof v === 'object') {
-        return new Proxy(v, { get: (o, m, rr) => { const f: unknown = Reflect.get(o, m, rr); return typeof f === 'function' ? conta(f as (...a: never[]) => unknown, o) : f } })
+        return new Proxy(v, { get: (o, m, rr) => { const f: unknown = Reflect.get(o, m, rr); return typeof f === 'function' ? conta(f as (...a: never[]) => unknown, o, `${String(k)}.${String(m)}`) : f } })
       }
-      return typeof v === 'function' ? conta(v as (...a: never[]) => unknown, t) : v
+      return typeof v === 'function' ? conta(v as (...a: never[]) => unknown, t, String(k)) : v
     },
   })
-  return { ctx: { ...ctx, db: db as TenantContext['db'] }, chamadas: () => n }
+  return { ctx: { ...ctx, db: db as TenantContext['db'] }, chamadas: () => n, de: (tipo) => tipos.get(tipo) ?? 0 }
 }
 
 /** Duas profissionais com expediente de segunda a sexta e um atendimento por dia útil da semana de 16/11/2026. */
@@ -174,7 +176,19 @@ describe('carga da semana', () => {
       await getAgendaPage(c.ctx, { visao, data: '2026-11-17' })
       // Antes: 17 consultas no dia e 47 na semana (um resumo do dia por dia). Agora são as mesmas para qualquer visão.
       expect(c.chamadas()).toBeLessThanOrEqual(12)
+      // A semana toda sai de uma leitura de cada coisa, qualquer que seja a visão.
+      for (const tipo of ['appointment.findMany', 'timeBlock.findMany', 'workingHours.findMany', 'businessClosure.findMany']) expect(c.de(tipo)).toBeLessThanOrEqual(1)
     }
+  })
+
+  test('?cliente= não acrescenta etapas além do cliente e dos pets', async () => {
+    const s = await semana()
+    const sem = contado(s.dono)
+    await getAgendaPage(sem.ctx, { data: '2026-11-17' })
+    const com = contado(s.dono)
+    const page = await getAgendaPage(com.ctx, { data: '2026-11-17', cliente: s.cliente.id })
+    expect(page.prefillCustomer?.name).toBe('Marina')
+    expect(com.chamadas() - sem.chamadas()).toBeLessThanOrEqual(3)
   })
 
   test('a faixa traz os sete dias com a contagem; fechado e hoje marcados', async () => {
@@ -410,5 +424,48 @@ describe('cliente para marcar', () => {
     expect((await getAgendaPage(s.dono, { cliente: alheio.id })).prefillCustomer).toBeNull()
     expect((await getAgendaPage(s.dono, { cliente: 'xx' })).prefillCustomer).toBeNull()
     expect((await getAgendaPage(s.dono, {})).prefillCustomer).toBeNull()
+  })
+})
+
+describe('bloqueio de vários dias e concluir', () => {
+  test('o bloqueio traz o período inteiro em cada dia e conta uma vez no resumo', async () => {
+    const s = await semana()
+    await createTimeBlock(s.dono, { professionalId: s.ana.id, startsAt: mn(17, 15), endsAt: mn(19, 10), reason: 'Férias' })
+    const page = await getAgendaPage(s.dono, { visao: 'semana', data: '2026-11-18' })
+    const blocos = page.weekColumns.flatMap((c) => c.blocks)
+    expect(blocos).toHaveLength(3)
+    for (const b of blocos) expect(b.real).toEqual({ startDate: '2026-11-17', startTime: '15:00', endDate: '2026-11-19', endTime: '10:00' })
+    expect(page.summary.blocks).toBe(1)
+  })
+
+  test('um bloqueio até a meia-noite termina às 24:00 do mesmo dia', async () => {
+    const s = await semana()
+    await createTimeBlock(s.dono, { professionalId: s.ana.id, startsAt: mn(17, 20), endsAt: mn(18, 0), reason: 'Noite' })
+    const page = await getAgendaPage(s.dono, { data: '2026-11-17' })
+    expect(page.columns.flatMap((c) => c.blocks)[0]?.real).toEqual({ startDate: '2026-11-17', startTime: '20:00', endDate: '2026-11-17', endTime: '24:00' })
+  })
+
+  test('canFinish só depois do início e só para confirmado', async () => {
+    const s = await semana()
+    const passado = await s.marcar(s.ana.id, mn(17, 7), 'CONFIRMED')
+    const futuro = await s.marcar(s.ana.id, mn(17, 15), 'CONFIRMED')
+    const pendente = await s.marcar(s.caio.id, mn(17, 6), 'PENDING')
+    const page = await getAgendaPage(s.dono, { visao: 'lista', data: '2026-11-17' })
+    expect([passado, futuro, pendente].map((a) => page.details[a.id]?.canFinish)).toEqual([true, false, false])
+    expect(page.list[0]?.items.map((i) => [i.id, i.canFinish]).filter(([id]) => id === passado.id || id === futuro.id)).toEqual([[passado.id, true], [futuro.id, false]])
+  })
+
+  test('a visão dia só leva os detalhes do próprio dia', async () => {
+    const s = await semana()
+    const page = await getAgendaPage(s.dono, { data: '2026-11-17' })
+    expect(Object.keys(page.details)).toHaveLength(1)
+  })
+
+  test('a cor do profissional não muda com o filtro nem com os cancelados', async () => {
+    const s = await semana()
+    const todos = await getAgendaPage(s.dono, { data: '2026-11-17' })
+    const filtrado = await getAgendaPage(s.dono, { data: '2026-11-17', profissionais: s.caio.id, cancelados: '1' })
+    const cor = (p: typeof todos, id: string) => p.professionals.find((x) => x.id === id)?.colorIndex
+    expect(cor(filtrado, s.caio.id)).toBe(cor(todos, s.caio.id))
   })
 })

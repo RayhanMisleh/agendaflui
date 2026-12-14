@@ -81,22 +81,24 @@ function Corpo({ variant }: { variant: ShellSkeletonVariant }) {
               <Bloco w="min(12rem, 40%)" h="2.75rem" className="af-skel--field" />
               <Bloco w="2.75rem" h="2.75rem" className="af-skel--field" />
               <Bloco w="5rem" h="2.75rem" className="af-skel--field" />
+              <Bloco w="min(14rem, 30%)" h="2.75rem" className="af-skel--field af-shellskel__push" />
             </div>
             <div className="af-shellskel__strip">
               {Array.from({ length: 7 }, (_, i) => (
                 <Bloco key={i} h="3.5rem" className="af-skel--field" />
               ))}
             </div>
-            <Bloco w="min(16rem, 70%)" />
-          </div>
-          <div className="af-shellskel__card">
-            <div className="af-shellskel__strip">
-              {Array.from({ length: 3 }, (_, i) => (
-                <Bloco key={i} h="2.75rem" />
-              ))}
+            <div className="af-shellskel__tools">
+              <Bloco w="7rem" h="2.5rem" className="af-skel--field" />
+              <Bloco w="7rem" h="2.5rem" className="af-skel--field" />
+              <Bloco w="7rem" h="2.5rem" className="af-skel--field" />
             </div>
-            <Bloco h="min(26rem, 52dvh)" className="af-skel--card" />
+            <div className="af-shellskel__tools">
+              <Bloco w="min(16rem, 50%)" />
+              <Bloco w="9rem" h="2.75rem" className="af-skel--field af-shellskel__push" />
+            </div>
           </div>
+          <Bloco className="af-skel--card af-shellskel__agenda" />
         </>
       )
   }

@@ -123,28 +123,28 @@ export function AgendaBarra({
             className="af-bar__sub"
             label="Período da lista"
             items={[
-              { id: 'dia', label: 'Dia', href: href({ lista: 'dia' }), active: estado.lista === 'dia' },
-              { id: 'semana', label: 'Semana', href: href({ lista: 'semana' }), active: estado.lista === 'semana' },
+              { id: 'dia', label: 'Só o dia', href: href({ lista: 'dia' }), active: estado.lista === 'dia' },
+              { id: 'semana', label: 'Semana toda', href: href({ lista: 'semana' }), active: estado.lista === 'semana' },
             ]}
           />
         ) : null}
-        <div className="af-bar__chips" role="group" aria-label={profissionalPlural}>
-          {page.scope === 'all' && page.professionals.length > 1
-            ? page.professionals.map((p) => {
-                const escolhido = page.selected.includes(p.id)
-                return (
-                  <Link key={p.id} href={href({ profissionais: alternarProfissional(page.selected, p.id) })} className={cx('af-pchip', (escolhido || page.selected.length === 0) && 'af-pchip--on')} aria-current={escolhido ? 'true' : undefined}>
-                    <span className="af-pchip__dot" style={{ background: `var(--af-pc-${p.colorIndex % 8})` }} aria-hidden="true" />
-                    <Avatar name={p.name} src={p.avatarUrl} size="sm" />
-                    <span className="af-pchip__name">{p.name}</span>
-                  </Link>
-                )
-              })
-            : null}
-          <Link href={href({ cancelados: !page.showCanceled })} className={cx('af-pchip af-pchip--plain', page.showCanceled && 'af-pchip--on')} aria-current={page.showCanceled ? 'true' : undefined}>
-            Cancelados
-          </Link>
-        </div>
+        {page.scope === 'all' && page.professionals.length > 1 ? (
+          <div className="af-bar__chips" role="group" aria-label={profissionalPlural}>
+            {page.professionals.map((p) => {
+              const escolhido = page.selected.includes(p.id)
+              return (
+                <Link key={p.id} href={href({ profissionais: alternarProfissional(page.selected, p.id) })} className={cx('af-pchip', (escolhido || page.selected.length === 0) && 'af-pchip--on')} aria-current={escolhido ? 'true' : undefined}>
+                  <span className="af-pchip__dot" style={{ background: `var(--af-pc-${p.colorIndex % 8})` }} aria-hidden="true" />
+                  <Avatar name={p.name} src={p.avatarUrl} size="sm" />
+                  <span className="af-pchip__name">{p.name}</span>
+                </Link>
+              )
+            })}
+          </div>
+        ) : null}
+        <Link href={href({ cancelados: !page.showCanceled })} className={cx('af-pchip af-pchip--plain', page.showCanceled && 'af-pchip--on')} aria-current={page.showCanceled ? 'true' : undefined}>
+          Cancelados
+        </Link>
       </div>
 
       <div className="af-bar__foot">

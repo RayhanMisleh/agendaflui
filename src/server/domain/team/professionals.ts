@@ -1,3 +1,4 @@
+import { cache } from 'react'
 import type { TenantContext } from '@/server/auth/actor'
 import { can } from '@/server/auth/capabilities'
 import type { Prisma } from '@/server/db/generated/client'
@@ -303,7 +304,7 @@ export async function restoreProfessional(ctx: TenantContext, id: string): Promi
 }
 
 /** Profissional (não arquivado) ligado ao vínculo do ator; `null` para quem não é membro ou não tem ficha. */
-export async function ownProfessionalId(ctx: TenantContext): Promise<string | null> {
+export const ownProfessionalId = cache(async (ctx: TenantContext): Promise<string | null> => {
   if (ctx.actor.kind !== 'member') return null
   const own = await ctx.db.professional.findFirst({
     where: { membershipId: ctx.actor.membershipId, archivedAt: null },
@@ -311,7 +312,7 @@ export async function ownProfessionalId(ctx: TenantContext): Promise<string | nu
     select: { id: true },
   })
   return own?.id ?? null
-}
+})
 
 /** Passa com `manage_team`, ou para o próprio profissional com `manage_own_availability`. */
 export async function assertCanManageProfessional(ctx: TenantContext, professionalId: string): Promise<void> {

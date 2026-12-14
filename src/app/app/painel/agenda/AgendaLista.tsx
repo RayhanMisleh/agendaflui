@@ -1,7 +1,7 @@
 'use client'
 import { Ban, Check, CircleCheck, Clock, MessageCircle, XCircle } from 'lucide-react'
 import type { AgendaPage, PageListItem } from '@/server/domain/scheduling/agenda-page'
-import { AppointmentStatusBadge, Button, EmptyState, slipColor, whatsappHref } from '@/ui/components'
+import { AppointmentStatusBadge, Button, EmptyState, slipColor, useToast, whatsappHref } from '@/ui/components'
 import { formatDuration, formatLongDate, formatMoney } from '@/ui/format'
 import { AcaoDeLinha } from '../_lib/AcaoDeLinha'
 import { mudarSituacao } from './actions'
@@ -13,6 +13,7 @@ function Cartao({ item, telefone, mostrarProfissional, porProfissional, onOpen, 
   const aberto = item.status === 'PENDING' || item.status === 'CONFIRMED'
   const cancelado = item.status === 'CANCELED'
   const principal = item.petName ?? item.customerName
+  const toast = useToast()
   return (
     <article className="af-lcard" data-status={item.status} style={{ '--ec': slipColor(item.status, item.colorIndex, porProfissional) } as React.CSSProperties}>
       <button type="button" className="af-lcard__main" onClick={() => onOpen(item.id)} aria-label={`Detalhes de ${principal}, ${item.startLabel}`}>
@@ -49,8 +50,8 @@ function Cartao({ item, telefone, mostrarProfissional, porProfissional, onOpen, 
               Confirmar
             </AcaoDeLinha>
           ) : null}
-          {item.status === 'CONFIRMED' ? (
-            <AcaoDeLinha action={mudarSituacao} campos={{ id: item.id, to: 'complete' }} variant="primary" icon={<CircleCheck size={16} />}>
+          {item.canFinish ? (
+            <AcaoDeLinha action={mudarSituacao} campos={{ id: item.id, to: 'complete' }} variant="primary" icon={<CircleCheck size={16} />} onDone={() => toast({ tone: 'success', message: `Atendimento de ${principal} concluído. Abra-o para desfazer.` })}>
               Concluir
             </AcaoDeLinha>
           ) : null}

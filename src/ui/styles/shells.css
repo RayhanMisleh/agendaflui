@@ -185,6 +185,10 @@
   .af-shell__inner--medium {
     max-width: 60rem;
   }
+  /* Sem teto: a agenda usa a largura toda ao lado da barra. */
+  .af-shell__inner--full {
+    max-width: none;
+  }
   .af-shell__inner--column {
     max-width: 44rem;
   }

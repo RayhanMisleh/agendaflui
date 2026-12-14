@@ -26,6 +26,7 @@ import {
   isLocalDate,
   isoWeekRange,
   localDayRange,
+  localParts,
   minuteLabel,
   minuteOfDay,
   parseMinuteLabel,
@@ -79,11 +80,15 @@ export type PageSlip = {
   draggable: boolean
 }
 
+/** O período inteiro de um bloqueio (pode passar de um dia; `24:00` quando termina à meia-noite). */
+export type BlockSpan = { startDate: string; startTime: string; endDate: string; endTime: string }
+
 export type PageBlock = {
   id: string
   professionalId: string
   startLabel: string
   endLabel: string
+  real: BlockSpan
   topMin: number
   heightMin: number
   /** O motivo, ou "Bloqueado" quando não há ou a pessoa não o vê. */
@@ -129,8 +134,10 @@ export type PageListItem = {
   squeezeIn: boolean
   services: string
   totalCents: number
+  /** Confirmado e já começou: dá para concluir ou marcar falta. */
+  canFinish: boolean
 }
-export type PageListBlock = { id: string; professionalId: string; professionalName: string; startLabel: string; endLabel: string; label: string }
+export type PageListBlock = { id: string; professionalId: string; professionalName: string; startLabel: string; endLabel: string; real: BlockSpan; label: string }
 export type PageListDay = { date: string; weekday: Weekday; isToday: boolean; items: PageListItem[]; blocks: PageListBlock[] }
 
 export type PageSummary = { booked: number; completed: number; free: number; blocks: number }
@@ -154,6 +161,8 @@ export type PageDetail = {
   customerNote: string | null
   /** Confirmado, hoje e ainda não começou: dá para avisar que o profissional já está livre. */
   canFreeEarly: boolean
+  /** Confirmado e já começou: dá para concluir ou marcar falta. */
+  canFinish: boolean
 }
 
 
@@ -199,7 +208,7 @@ export type AgendaPage = {
   weekColumns: PageWeekColumn[]
   /** Visões lista e semana (no celular a semana é esta lista). */
   list: PageListDay[]
-  /** Os detalhes de todo atendimento da semana carregada. */
+  /** Os detalhes dos atendimentos do que a visão mostra (o dia, ou a semana). */
   details: Record<string, PageDetail>
   services: { id: string; name: string; priceCents: number; durationMin: number }[]
   /** Opções do nicho da conta; nulo em conta sem nicho (sem pets). */
@@ -219,7 +228,7 @@ function spanOf(ctx: TenantContext, a: { startsAt: Date; endsAt: Date; totalDura
   return minutesOfSpan({ startMin, endMin }, a.totalDurationMin)
 }
 
-function detailOf(a: AppointmentView, canFreeEarly: boolean): PageDetail {
+function detailOf(a: AppointmentView, canFreeEarly: boolean, canFinish: boolean): PageDetail {
   return {
     id: a.id,
     status: a.status,
@@ -237,11 +246,19 @@ function detailOf(a: AppointmentView, canFreeEarly: boolean): PageDetail {
     notes: a.notes ?? null,
     customerNote: a.customerNote,
     canFreeEarly,
+    canFinish,
   }
 }
 
 
 type Prof = AgendaDay['professionals'][number]
+
+function realOf(ctx: TenantContext, b: { startsAt: Date; endsAt: Date }): BlockSpan {
+  const s = localParts(b.startsAt, ctx.timeZone)
+  const e = localParts(b.endsAt, ctx.timeZone)
+  const midnight = e.time === '00:00' && compareLocalDates(e.date, s.date) > 0
+  return { startDate: s.date, startTime: s.time, endDate: midnight ? addDays(e.date, -1) : e.date, endTime: midnight ? '24:00' : e.time }
+}
 type DayData = {
   day: AgendaDay
   range: { start: Date; end: Date }
@@ -288,13 +305,17 @@ export async function getAgendaPage(ctx: TenantContext, q: AgendaQuery): Promise
   const { start: weekStart, end: weekEnd } = isoWeekRange(date)
   const byWeek = view === 'semana' || (view === 'lista' && listRange === 'semana')
 
-  const [scope, everyone, rules, nicheSettings, serviceList] = await Promise.all([
+  const [scope, every, rules, nicheSettings, serviceList] = await Promise.all([
     staffScope(ctx, who),
-    listProfessionals(ctx),
+    listProfessionals(ctx, { includeInactive: true, includeArchived: true }),
     getSchedulingRules(ctx),
     getNicheSettings(ctx),
     listServices(ctx),
   ])
+  // A cor é do profissional, pela ordem dos ids de todos os da conta: não muda com o filtro, a semana nem a ordem de exibição.
+  const colorOf = new Map(every.map((p) => p.id).sort().map((id, i) => [id, i % COLORS]))
+  const color = (id: string): number => colorOf.get(id) ?? 0
+  const everyone = every.filter((p) => p.active !== false && p.archived !== true)
   const professionals = scope.all ? everyone : everyone.filter((p) => p.id === scope.ownId)
   const unlinked = !scope.all && scope.ownId === null
   // Quem não vê todas as agendas recebe sempre a própria, qualquer que seja o pedido.
@@ -302,12 +323,10 @@ export async function getAgendaPage(ctx: TenantContext, q: AgendaQuery): Promise
   const selected = scope.all ? [...new Set(asked)] : scope.ownId !== null ? [scope.ownId] : []
   const selectedSet = new Set(selected)
 
-  const days = unlinked ? [] : await getAgenda(ctx, { from: weekStart, to: weekEnd, professionalId: selected.length === 1 ? (selected[0] ?? null) : null, includeCanceled: showCanceled })
-  const prefillCustomer = await prefillOf(ctx, q.cliente)
-
-  // A cor é do profissional, pela ordem dos ids: não muda com o filtro nem com a ordem de exibição.
-  const colorOf = new Map([...new Set([...professionals.map((p) => p.id), ...days.flatMap((d) => d.professionals.map((p) => p.id))])].sort().map((id, i) => [id, i % COLORS]))
-  const color = (id: string): number => colorOf.get(id) ?? 0
+  const [days, prefillCustomer] = await Promise.all([
+    unlinked ? [] : getAgenda(ctx, { from: weekStart, to: weekEnd, professionalId: selected.length === 1 ? (selected[0] ?? null) : null, includeCanceled: showCanceled }),
+    prefillOf(ctx, q.cliente, nicheSettings.niche !== null),
+  ])
 
   const data = days.map((d) => dayData(ctx, d, selectedSet))
   const picked = data.find((d) => d.day.date === date)
@@ -362,7 +381,7 @@ export async function getAgendaPage(ctx: TenantContext, q: AgendaQuery): Promise
         const top = Math.max(s.startMin, window.startMin)
         const bottom = Math.min(s.endMin, window.endMin)
         if (bottom <= top) return []
-        return [{ id: b.id, professionalId: p.id, startLabel: b.local.startTime, endLabel: b.local.endTime, topMin: top - window.startMin, heightMin: bottom - top, label: b.reason ?? 'Bloqueado' }]
+        return [{ id: b.id, professionalId: p.id, startLabel: b.local.startTime, endLabel: b.local.endTime, real: realOf(ctx, b), topMin: top - window.startMin, heightMin: bottom - top, label: b.reason ?? 'Bloqueado' }]
       }),
     )
   }
@@ -377,11 +396,15 @@ export async function getAgendaPage(ctx: TenantContext, q: AgendaQuery): Promise
     return freeGaps(p.workingRanges, taken, rules.slotStepMin)
   }
 
-  for (const d of data) {
+  for (const d of inView) {
     const isToday = d.day.date === today
     for (const p of d.day.professionals) {
       const own = scope.all || scope.ownId === p.id
-      for (const a of p.appointments) details[a.id] = detailOf(a, own && isToday && a.status === 'CONFIRMED' && a.startsAt.getTime() > now.getTime())
+      for (const a of p.appointments) {
+        const confirmed = own && a.status === 'CONFIRMED'
+        const started = a.startsAt.getTime() <= now.getTime()
+        details[a.id] = detailOf(a, confirmed && isToday && !started, confirmed && started)
+      }
     }
   }
 
@@ -394,17 +417,21 @@ export async function getAgendaPage(ctx: TenantContext, q: AgendaQuery): Promise
   }))
 
   const summary: PageSummary = { booked: 0, completed: 0, free: 0, blocks: 0 }
+  // Um bloqueio de vários dias aparece em cada dia, mas conta uma vez.
+  const blockIds = new Set<string>()
   for (const d of inView) {
     for (const p of d.day.professionals) {
       for (const a of p.appointments) {
         if (a.status !== 'CANCELED') summary.booked += 1
         if (a.status === 'COMPLETED') summary.completed += 1
       }
-      summary.blocks += p.blocks.length
+      for (const b of p.blocks) blockIds.add(b.id)
       const gaps = gapsOf(d, p)
       summary.free += gaps.reduce((n, g) => n + Math.floor((g.endMin - g.startMin) / rules.slotStepMin), 0)
     }
   }
+
+  summary.blocks = blockIds.size
 
   const columns: PageColumn[] =
     view === 'dia' && picked
@@ -453,8 +480,9 @@ export async function getAgendaPage(ctx: TenantContext, q: AgendaQuery): Promise
               squeezeIn: a.isSqueezeIn === true,
               services: a.items.map((i) => i.name).join(' + '),
               totalCents: a.totalCents,
+              canFinish: details[a.id]?.canFinish ?? false,
             }))
-          const blocks = d.day.professionals.flatMap((p) => p.blocks.map((b) => ({ id: b.id, professionalId: p.id, professionalName: p.name, startLabel: b.local.startTime, endLabel: b.local.endTime, label: b.reason ?? 'Bloqueado' })))
+          const blocks = d.day.professionals.flatMap((p) => p.blocks.map((b) => ({ id: b.id, professionalId: p.id, professionalName: p.name, startLabel: b.local.startTime, endLabel: b.local.endTime, real: realOf(ctx, b), label: b.reason ?? 'Bloqueado' })))
           return items.length === 0 && blocks.length === 0 ? [] : [{ date: d.day.date, weekday: d.day.weekday, isToday: d.day.date === today, items, blocks }]
         })
       : []
@@ -495,11 +523,10 @@ export async function getAgendaPage(ctx: TenantContext, q: AgendaQuery): Promise
 }
 
 /** O cliente do `?cliente=`; só quem pode ver clientes o recebe, e id ruim ou desconhecido vira nulo (a folha abre sem cliente). */
-async function prefillOf(ctx: TenantContext, id: string | undefined): Promise<PagePrefillCustomer | null> {
+async function prefillOf(ctx: TenantContext, id: string | undefined, petNiche: boolean): Promise<PagePrefillCustomer | null> {
   if (!id || !can(ctx.actor, 'view_clients')) return null
   try {
-    const c = await getCustomer(ctx, id)
-    const pets = (await getNicheSettings(ctx)).niche === null ? [] : await listPets(ctx, id)
+    const [c, pets] = await Promise.all([getCustomer(ctx, id), petNiche ? listPets(ctx, id) : []])
     return { id: c.id, name: c.name, phoneLabel: c.phoneLabel, pets: pets.map((p) => ({ id: p.id, name: p.name, typeLabel: p.typeLabel, variant: p.variant })) }
   } catch (err) {
     if (err instanceof DomainError) return null

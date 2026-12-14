@@ -47,7 +47,7 @@ describe('estados vazios que levam à ação', () => {
     const s = await montar()
     const saida = await html(ClientePage({ params: Promise.resolve({ id: s.cliente.id }), searchParams: Promise.resolve({}) }))
     expect(saida).toContain('Marcar horário')
-    expect(saida).toContain('href="/painel/agenda?acao=marcar"')
+    expect(saida).toContain(`href="/painel/agenda?acao=marcar&amp;cliente=${s.cliente.id}"`)
   })
 
   test('Início com atendimento hoje liga o nome à agenda com ag=', async () => {

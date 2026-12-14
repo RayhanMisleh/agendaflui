@@ -13,7 +13,7 @@ const ROTULOS = { startDate: 'Dia', startTime: 'Início', endDate: 'Fim', endTim
 export type BloqueioPrefill = { professionalId: string; date: string; startTime: string; endDate: string; endTime: string }
 
 function Formulario({ page, professionalSingular, prefill, onDone }: { page: AgendaPage; professionalSingular: string; prefill: BloqueioPrefill | null; onDone: () => void }) {
-  const dono = page.scope === 'own' ? (page.ownProfessionalId ?? '') : prefill?.professionalId || (page.selected.length === 1 ? (page.selected[0] ?? '') : (page.professionals[0]?.id ?? ''))
+  const dono = page.scope === 'own' ? (page.ownProfessionalId ?? '') : prefill?.professionalId || (page.selected.length === 1 ? (page.selected[0] ?? '') : page.professionals.length === 1 ? (page.professionals[0]?.id ?? '') : '')
   const inicioInicial = prefill ? minutoDe(prefill.startTime) : 720
   const fimInicial = prefill ? (prefill.endDate !== prefill.date && prefill.endTime === '00:00' ? 1440 : minutoDe(prefill.endTime)) : 780
   const [dia, setDia] = useState(prefill?.date ?? page.date)
@@ -31,7 +31,10 @@ function Formulario({ page, professionalSingular, prefill, onDone }: { page: Age
           <>
             {page.scope === 'all' ? (
               <Field label={professionalSingular}>
-                <Select name="id" defaultValue={v.id ?? dono}>
+                <Select name="id" defaultValue={v.id ?? dono} required>
+                  <option value="" disabled>
+                    Escolha…
+                  </option>
                   {page.professionals.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name}

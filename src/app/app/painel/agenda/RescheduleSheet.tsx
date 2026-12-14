@@ -44,7 +44,7 @@ function Formulario({ detalhe, page, professionalSingular, onDone }: { detalhe: 
             {...(detalhe.pet ? { petId: detalhe.pet.id } : {})}
             {...(duracaoNum !== undefined ? { durationMin: duracaoNum } : {})}
             rescheduling={detalhe.id}
-            serviceIds={detalhe.items.map((i) => i.serviceId)}
+            serviceIds={[]}
             professionalId={profissional}
             date={dia}
             onDate={setDia}

@@ -297,6 +297,13 @@
     display: flex;
     gap: 0.75rem;
   }
+  .af-shellskel__push {
+    margin-inline-start: auto;
+  }
+  /* A altura da grade da agenda, para a tela não pular quando ela chega. */
+  .af-shellskel__agenda {
+    height: max(20rem, calc(100dvh - 8.5rem - var(--af-nav-clearance, 5.25rem)));
+  }
   .af-shellskel__strip {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(3.25rem, 1fr));

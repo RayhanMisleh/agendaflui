@@ -28,7 +28,7 @@ const COLUNAS: GridColumn[] = [
       slip('s1', 'ana', 360),
       slip('s2', 'ana', 450, { status: 'PENDING', customerName: 'Mel', services: 'Tosa + Banho', startLabel: '15:30', endLabel: '16:30', attention: true }),
     ],
-    blocks: [{ id: 'b1', professionalId: 'ana', startLabel: '12:00', endLabel: '13:00', topMin: 240, heightMin: 60, label: 'Almoço' }],
+    blocks: [{ id: 'b1', professionalId: 'ana', startLabel: '12:00', endLabel: '13:00', real: { startDate: '2026-11-17', startTime: '12:00', endDate: '2026-11-17', endTime: '13:00' }, topMin: 240, heightMin: 60, label: 'Almoço' }],
   }),
   coluna('caio', { slips: [slip('s3', 'caio', 390, { status: 'COMPLETED', customerName: 'Bidu', services: 'Tosa', startLabel: '14:30', endLabel: '15:00', box: { id: 's3', topMin: 390, heightMin: 30, lane: 0, lanes: 1 } })] }),
 ]

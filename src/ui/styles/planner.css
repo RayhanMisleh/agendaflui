@@ -6,15 +6,15 @@
  */
 @layer components {
   .af-agenda {
-    /* Cores dos profissionais: oito, derivadas do tema da conta. */
+    /* Cores dos profissionais: oito, a marca da conta girada em passos de 45 graus de matiz (sempre distintas entre si). */
     --af-pc-0: var(--brand);
-    --af-pc-1: var(--accent);
-    --af-pc-2: var(--success);
-    --af-pc-3: color-mix(in srgb, var(--brand) 55%, var(--accent));
-    --af-pc-4: color-mix(in srgb, var(--accent) 55%, var(--danger));
-    --af-pc-5: color-mix(in srgb, var(--brand) 55%, var(--ink));
-    --af-pc-6: color-mix(in srgb, var(--success) 50%, var(--accent));
-    --af-pc-7: color-mix(in srgb, var(--danger) 60%, var(--ink));
+    --af-pc-1: oklch(from var(--brand) l c calc(h + 45));
+    --af-pc-2: oklch(from var(--brand) l c calc(h + 90));
+    --af-pc-3: oklch(from var(--brand) l c calc(h + 135));
+    --af-pc-4: oklch(from var(--brand) l c calc(h + 180));
+    --af-pc-5: oklch(from var(--brand) l c calc(h + 225));
+    --af-pc-6: oklch(from var(--brand) l c calc(h + 270));
+    --af-pc-7: oklch(from var(--brand) l c calc(h + 315));
     --af-ph: 64px;
     /* Os traços da grade e as hachuras ficam em variáveis (a marca não usa gradiente de fundo). */
     --af-hatch-off: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--ink-muted) 26%, transparent) 5px 6px);
@@ -102,6 +102,21 @@
     line-height: var(--text-h3-lh);
     letter-spacing: -0.015em;
     white-space: nowrap;
+  }
+  /* No computador o título tem largura fixa: as setas e o Hoje não mudam de lugar de um dia para o outro. */
+  @media (min-width: 48rem) {
+    .af-bar__title {
+      flex: none;
+      inline-size: 19rem;
+      overflow: hidden;
+      text-align: center;
+      text-overflow: ellipsis;
+    }
+  }
+  .af-bar__title:has(.af-bar__date:focus-visible) {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: var(--radius-chip);
   }
   /* O seletor de data fica invisível sobre o título: tocar na data abre o calendário. */
   .af-bar__date {
@@ -369,6 +384,32 @@
     }
   }
 
+  /* No computador a agenda enche a altura da tela (barra no alto, grade no resto) e só a grade rola. */
+  @media (min-width: 48rem) {
+    .af-agenda:has(.af-grid) {
+      height: calc(100dvh - var(--af-off, 10rem));
+      min-height: 34rem;
+      grid-template-rows: auto minmax(0, 1fr);
+    }
+    .af-agenda__card:has(.af-grid) {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .af-agenda__card .af-grid {
+      flex: 1;
+      min-height: 0;
+    }
+    .af-agenda__card .af-grid__scroll {
+      height: 100%;
+    }
+  }
+  @media (max-width: 47.9375rem) {
+    .af-grid__head--prof .af-avatar {
+      display: none;
+    }
+  }
+
   /* ---- Grade (Dia e Semana) ---- */
   .af-grid {
     --af-hour-col: 48px;
@@ -389,7 +430,8 @@
   /* A rolagem é só da grade: horas e cabeçalho ficam presos. */
   .af-grid__scroll {
     position: relative;
-    height: clamp(26rem, calc(100dvh - 25rem), 90rem);
+    /* Celular: a grade enche a tela entre o topo e a navegação, de modo que no fim da página ela cabe inteira. */
+    height: max(20rem, calc(100dvh - 8.5rem - var(--af-nav-clearance, 5.25rem)));
     overflow: auto;
     overscroll-behavior: contain;
     background-color: var(--surface);
@@ -476,7 +518,8 @@
     align-items: center;
     justify-content: center;
     gap: 0.125rem;
-    padding: 0.375rem 0;
+    /* Folga de uma linha embaixo: "Sem expediente" entra nela e os números dos dias ficam todos na mesma altura. */
+    padding: 0.375rem 0 1.0625rem;
     border-top: 0;
     border-right: 0;
     font: inherit;
@@ -498,6 +541,10 @@
     border-radius: 50%;
     font-size: 1rem;
     font-weight: 700;
+  }
+  .af-grid__head--day .af-grid__note {
+    position: absolute;
+    bottom: 0.1875rem;
   }
   .af-grid__head--today .af-grid__weekday {
     color: var(--brand-text);
@@ -684,6 +731,12 @@
       flex: none;
     }
     .af-ev__service {
+      display: none;
+    }
+  }
+  /* Compacto e estreito: sem lugar para a hora (a régua já a mostra), fica só o nome do pet. */
+  @container af-ev (max-height: 33.99px) and (max-width: 119.99px) {
+    .af-ev__time {
       display: none;
     }
   }
@@ -1204,9 +1257,6 @@
   .af-minutes .af-input {
     width: 7rem;
     font-variant-numeric: tabular-nums;
-  }
-  .af-minutes__unit {
-    color: var(--ink-muted);
   }
   .af-pick__actions {
     display: flex;

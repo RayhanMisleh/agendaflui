@@ -15,7 +15,7 @@ export function MinutesField({
   onChange,
   sumMin,
   error,
-  label = 'Duração',
+  label = 'Duração (minutos)',
 }: {
   id: string
   name: string
@@ -31,14 +31,13 @@ export function MinutesField({
       <Field label={label} hint={`Soma dos serviços: ${formatDuration(sumMin)}.`} error={error}>
         <Input id={id} name={name} type="number" min={5} max={720} step={1} inputMode="numeric" value={value} onChange={(e) => onChange(e.target.value)} />
       </Field>
-      <div className="af-minutes__row">
-        <span className="af-minutes__unit">minutos</span>
-        {diferente ? (
+      {diferente ? (
+        <div className="af-minutes__row">
           <Button size="sm" variant="ghost" onClick={() => onChange(String(sumMin))}>
             Usar a soma
           </Button>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
     </div>
   )
 }
