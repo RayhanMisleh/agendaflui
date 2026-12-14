@@ -2,7 +2,6 @@ import type { Metadata } from 'next'
 import { can } from '@/server/auth/capabilities'
 import { requireTenant } from '@/server/auth/guards'
 import { getAgendaPage } from '@/server/domain/scheduling/agenda-page'
-import { getPainelContext } from '@/server/domain/settings/painel-context'
 import { um } from '@/app/_lib/params'
 import { ShellPage } from '@/ui/shells'
 import { AgendaPainel } from './AgendaPainel'
@@ -13,11 +12,16 @@ export const metadata: Metadata = { title: 'Agenda | Agenda Flui' }
 export default async function AgendaPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const ctx = await requireTenant('view_own_agenda')
   const q = await searchParams
-  const [page] = await Promise.all([
-    getAgendaPage(ctx, { visao: um(q.visao), data: um(q.data), profissional: um(q.profissional) }),
-    getPainelContext(ctx),
-  ])
   const acao = um(q.acao)
+  const page = await getAgendaPage(ctx, {
+    visao: um(q.visao),
+    data: um(q.data),
+    profissionais: um(q.profissionais),
+    profissional: um(q.profissional),
+    cancelados: um(q.cancelados),
+    lista: um(q.lista),
+    ...(acao === 'marcar' ? { cliente: um(q.cliente) } : {}),
+  })
   return (
     <ShellPage title="Agenda">
       <AgendaPainel

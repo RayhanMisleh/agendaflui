@@ -1,3 +1,4 @@
+import { cache } from 'react'
 import type { TenantContext } from '@/server/auth/actor'
 import { can } from '@/server/auth/capabilities'
 import type {
@@ -157,11 +158,11 @@ export function party(ctx: TenantContext): { type: PartyType; id: string | null 
 }
 
 /** A equipe com `view_all_agendas` age em qualquer agenda; sem ela, só na do profissional ligado ao acesso. */
-export async function staffScope(ctx: TenantContext, who: Who): Promise<Scope> {
+export const staffScope = cache(async (ctx: TenantContext, who: Who): Promise<Scope> => {
   if (who === 'customer') return { all: false, ownId: null }
   if (can(ctx.actor, 'view_all_agendas')) return { all: true, ownId: null }
   return { all: false, ownId: await ownProfessionalId(ctx) }
-}
+})
 
 export function assertProfessionalAllowed(who: Who, scope: Scope, professionalId: string): void {
   if (who === 'staff' && !scope.all && scope.ownId !== professionalId) {

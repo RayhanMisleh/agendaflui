@@ -51,20 +51,30 @@ export function layoutDay(items: { id: string; startMin: number; endMin: number 
 }
 
 const HOUR = 60
-const DEFAULT_WINDOW: MinuteRange = { startMin: 8 * HOUR, endMin: 18 * HOUR }
-const MIN_SPAN = 4 * HOUR
+const DEFAULT_WINDOW: MinuteRange = { startMin: 9 * HOUR, endMin: 20 * HOUR }
+const MIN_SPAN = 8 * HOUR
 
-/** A janela do dia: abraça tudo o que há para mostrar, em horas cheias, entre 00:00 e 24:00. Sem nada, das 08:00 às 18:00. */
+/**
+ * A janela do dia: abraça tudo o que há para mostrar, com 1 h de folga de cada lado, em horas cheias, entre 00:00 e 24:00 e
+ * com pelo menos 8 h. Sem nada, das 09:00 às 20:00.
+ */
 export function dayWindow(ranges: MinuteRange[]): MinuteRange {
   const valid = ranges.filter((r) => r.endMin > r.startMin)
   if (valid.length === 0) return DEFAULT_WINDOW
-  let start = Math.floor(Math.min(...valid.map((r) => r.startMin)) / HOUR) * HOUR
-  let end = Math.ceil(Math.max(...valid.map((r) => r.endMin)) / HOUR) * HOUR
+  let start = Math.floor((Math.min(...valid.map((r) => r.startMin)) - HOUR) / HOUR) * HOUR
+  let end = Math.ceil((Math.max(...valid.map((r) => r.endMin)) + HOUR) / HOUR) * HOUR
   start = Math.max(0, start)
   end = Math.min(24 * HOUR, end)
   if (end - start < MIN_SPAN) end = Math.min(24 * HOUR, start + MIN_SPAN)
   if (end - start < MIN_SPAN) start = Math.max(0, end - MIN_SPAN)
   return { startMin: start, endMin: end }
+}
+
+/** Caixa de largura inteira (cancelados ficam atrás, sem dividir a largura); `null` quando fica toda fora da janela. */
+export function fullBox(item: { id: string; startMin: number; endMin: number }, dayStartMin: number, dayEndMin: number): SlipBox | null {
+  const start = Math.max(item.startMin, dayStartMin)
+  const end = Math.min(item.endMin, dayEndMin)
+  return end > start ? { id: item.id, topMin: start - dayStartMin, heightMin: end - start, lane: 0, lanes: 1 } : null
 }
 
 /** As vagas: o expediente menos o que está ocupado (a união, sem contar a sobreposição duas vezes); só as que cabem uma grade. */

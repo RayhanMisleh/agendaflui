@@ -9,6 +9,7 @@ vi.mock('@/server/auth/guards', () => guards)
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 
 import { ajustarAtendimento, avisarLivre, marcarHorario, mudarSituacao } from '@/app/app/painel/agenda/actions'
+import { buscarHorarios } from '@/app/app/painel/agenda/consultas'
 import { bloquearHorario } from '@/app/app/painel/equipe/actions'
 
 const ini = { ok: false, message: null, fields: {}, values: {} } as never
@@ -64,19 +65,19 @@ describe('página da agenda', () => {
     const page = await getAgendaPage(tarde.dono, {})
     expect(page.date).toBe('2026-11-17')
     expect(page.today).toBe('2026-11-17')
-    const ana = page.day?.columns.find((c) => c.id === tarde.ana.id)
+    const ana = page.columns.find((c) => c.id === tarde.ana.id)
     expect(ana?.slips.map((s) => [s.startLabel, s.customerName])).toEqual([['23:30', 'Marina Souza']])
-    expect(page.day?.endMin).toBe(1440)
+    expect(page.grid?.endMin).toBe(1440)
   })
 
   test('?data= vale como dia local e a visão da semana traz sete dias de segunda a domingo', async () => {
     await makeAppointment(m.b.id, { customerId: m.cliente.id, professionalId: m.ana.id, serviceId: m.banho.id, startsAt: mn(18, 9) })
     const page = await getAgendaPage(m.dono, { visao: 'semana', data: '2026-11-18' })
     expect(page.view).toBe('semana')
-    expect(page.week?.map((d) => d.date)).toEqual(['2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19', '2026-11-20', '2026-11-21', '2026-11-22'])
-    const quarta = page.week?.find((d) => d.date === '2026-11-18')
-    expect(quarta?.count).toBe(1)
-    expect(quarta?.items[0]).toMatchObject({ startLabel: '09:00', customerName: 'Marina Souza' })
+    expect(page.weekColumns.map((d) => d.date)).toEqual(['2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19', '2026-11-20', '2026-11-21', '2026-11-22'])
+    const quarta = page.weekColumns.find((d) => d.date === '2026-11-18')
+    expect(quarta?.slips).toHaveLength(1)
+    expect(quarta?.slips[0]).toMatchObject({ startLabel: '09:00', customerName: 'Marina Souza' })
     expect(page.prevDate).toBe('2026-11-11')
     expect(page.nextDate).toBe('2026-11-25')
   })
@@ -87,25 +88,25 @@ describe('página da agenda', () => {
     const ctx = await comoProfissional('ana')
     const page = await getAgendaPage(ctx, { profissional: m.caio.id })
     expect(page.scope).toBe('own')
-    expect(page.filter).toBe(m.ana.id)
+    expect(page.selected).toEqual([m.ana.id])
     expect(page.professionals.map((p) => p.name)).toEqual(['Ana'])
-    expect(page.day?.columns.map((c) => c.name)).toEqual(['Ana'])
-    expect(page.day?.columns[0]?.slips.map((s) => s.customerName)).toEqual(['Marina Souza'])
+    expect(page.columns.map((c) => c.name)).toEqual(['Ana'])
+    expect(page.columns[0]?.slips.map((s) => s.customerName)).toEqual(['Marina Souza'])
     expect(Object.values(page.details).map((d) => d.customer.name)).toEqual(['Marina Souza'])
   })
 
   test('dono vê todas as colunas lado a lado ou filtra um profissional', async () => {
     const todos = await getAgendaPage(m.dono, {})
-    expect(todos.day?.columns.map((c) => c.name)).toEqual(['Ana', 'Caio'])
+    expect(todos.columns.map((c) => c.name)).toEqual(['Ana', 'Caio'])
     const so = await getAgendaPage(m.dono, { profissional: m.caio.id })
-    expect(so.day?.columns.map((c) => c.name)).toEqual(['Caio'])
-    expect(so.filter).toBe(m.caio.id)
+    expect(so.columns.map((c) => c.name)).toEqual(['Caio'])
+    expect(so.selected).toEqual([m.caio.id])
   })
 
   test('as vagas livres respeitam o expediente e o que já está ocupado', async () => {
     await makeAppointment(m.b.id, { customerId: m.cliente.id, professionalId: m.ana.id, serviceId: m.banho.id, startsAt: mn(17, 10) })
     const page = await getAgendaPage(m.dono, { data: '2026-11-17' })
-    const ana = page.day?.columns[0]
+    const ana = page.columns[0]
     // Agora são 08:00: a vaga de 09:00 às 10:00 e a de 11:00 às 12:00 existem; a tarde inteira também.
     expect(ana?.gaps.map((g) => [g.startLabel, g.endLabel])).toEqual([['09:00', '10:00'], ['11:00', '12:00'], ['13:00', '18:00']])
   })
@@ -114,7 +115,7 @@ describe('página da agenda', () => {
     const r = await bloquearHorario(ini, form({ id: m.ana.id, startDate: '2026-11-17', startTime: '12:00', endDate: '2026-11-17', endTime: '13:00', reason: 'Almoço' }))
     expect(r.ok).toBe(true)
     const page = await getAgendaPage(m.dono, { data: '2026-11-17' })
-    expect(page.day?.columns[0]?.blocks).toEqual([expect.objectContaining({ startLabel: '12:00', endLabel: '13:00', label: 'Almoço', topMin: 180, heightMin: 60 })])
+    expect(page.columns[0]?.blocks).toEqual([expect.objectContaining({ startLabel: '12:00', endLabel: '13:00', label: 'Almoço', topMin: 240, heightMin: 60 })])
   })
 
   test('o próximo atendimento e os pendentes pedem atenção', async () => {
@@ -122,7 +123,7 @@ describe('página da agenda', () => {
     await makeAppointment(m.b.id, { customerId: m.outro.id, professionalId: m.ana.id, serviceId: m.banho.id, startsAt: mn(17, 14), status: 'PENDING' })
     await makeAppointment(m.b.id, { customerId: m.outro.id, professionalId: m.caio.id, serviceId: m.banho.id, startsAt: mn(17, 15) })
     const page = await getAgendaPage(m.dono, { data: '2026-11-17' })
-    const marca = Object.fromEntries((page.day?.columns ?? []).flatMap((c) => c.slips).map((s) => [s.startLabel, s.attention]))
+    const marca = Object.fromEntries((page.columns ?? []).flatMap((c) => c.slips).map((s) => [s.startLabel, s.attention]))
     expect(marca).toEqual({ '09:00': true, '14:00': true, '15:00': false })
   })
 
@@ -135,14 +136,14 @@ describe('página da agenda', () => {
     // 08/03/2026: às 02:00 os relógios vão para 03:00. 01:30 EST (06:30Z) + 60 min termina 03:30 EDT.
     await makeAppointment(b.id, { customerId: cli.id, professionalId: prof.id, serviceId: serv.id, startsAt: new Date('2026-03-08T06:30:00Z') })
     const primavera = await getAgendaPage(dono, { data: '2026-03-08' })
-    const fatia = primavera.day?.columns[0]?.slips[0]
+    const fatia = primavera.columns[0]?.slips[0]
     expect(fatia).toMatchObject({ startLabel: '01:30', endLabel: '03:30' })
     expect(fatia?.box.heightMin).toBe(120)
     // 01/11/2026: às 02:00 os relógios voltam para 01:00. 01:30 EDT (05:30Z) + 60 min termina 01:30 EST.
     const dono2 = await ctxWithRole(b, 'OWNER', { now: new Date('2026-10-25T12:00:00Z') })
     await makeAppointment(b.id, { customerId: cli.id, professionalId: prof.id, serviceId: serv.id, startsAt: new Date('2026-11-01T05:30:00Z') })
     const outono = await getAgendaPage(dono2, { data: '2026-11-01' })
-    const outra = outono.day?.columns[0]?.slips[0]
+    const outra = outono.columns[0]?.slips[0]
     expect(outra?.box).toMatchObject({ heightMin: 60 })
     expect(outra?.startLabel).toBe('01:30')
   })
@@ -262,5 +263,17 @@ describe('já estou livre e ajustes', () => {
     const r2 = await ajustarAtendimento(ini, form({ id: a.id, serviceIds: [m.banho.id, tosa.id], price: '70,00', notes: 'Pelo longo' }))
     expect(r2.ok).toBe(true)
     expect(await prisma.appointment.findUniqueOrThrow({ where: { id: a.id } })).toMatchObject({ totalCents: 13000, totalDurationMin: 90 })
+  })
+})
+
+describe('horários livres ao remarcar', () => {
+  test('com rescheduling o próprio horário fica livre e os serviços vêm do atendimento; sem ele, o horário está ocupado', async () => {
+    const a = await makeAppointment(m.b.id, { customerId: m.cliente.id, professionalId: m.ana.id, serviceId: m.banho.id, startsAt: mn(17, 10) })
+    const pedido = { date: '2026-11-17', professionalId: m.ana.id }
+    const sem = await buscarHorarios({ ...pedido, serviceIds: [m.banho.id] })
+    expect(sem.ok && sem.horarios.map((h) => h.label)).not.toContain('10:00')
+    const com = await buscarHorarios({ ...pedido, serviceIds: [], rescheduling: a.id })
+    expect(com.ok && com.horarios.map((h) => h.label)).toContain('10:00')
+    expect(com.ok && com.durationMin).toBe(60)
   })
 })

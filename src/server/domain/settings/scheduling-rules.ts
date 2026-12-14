@@ -1,3 +1,4 @@
+import { cache } from 'react'
 import type { TenantContext } from '@/server/auth/actor'
 import type { BusinessSettings } from '@/server/db/generated/client'
 import type { TenantClient, TenantTx } from '@/server/db/tenant'
@@ -83,12 +84,10 @@ async function loadSettings(ctx: TenantContext, db: TenantClient | TenantTx): Pr
   )
 }
 
-export async function getSchedulingRules(
-  ctx: TenantContext,
-  db: TenantClient | TenantTx = ctx.db,
-): Promise<SchedulingRulesView> {
-  return toRules(await loadSettings(ctx, db))
-}
+/** Lida uma vez por requisição (o `cache` do React vale por contexto e banco); nenhuma ação lê as regras depois de gravá-las na mesma requisição. */
+export const getSchedulingRules = cache(
+  async (ctx: TenantContext, db: TenantClient | TenantTx = ctx.db): Promise<SchedulingRulesView> => toRules(await loadSettings(ctx, db)),
+)
 
 /**
  * Grava as regras dentro da transação `tx` (a do cliente da conta, ou a do `prisma` cru quando o painel dev grava junto o

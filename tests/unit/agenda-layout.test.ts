@@ -1,4 +1,4 @@
-import { dayWindow, freeGaps, layoutDay, minutesOfSpan } from '@/server/domain/scheduling/agenda-layout'
+import { dayWindow, freeGaps, fullBox, layoutDay, minutesOfSpan } from '@/server/domain/scheduling/agenda-layout'
 
 const caixa = (boxes: ReturnType<typeof layoutDay>, id: string) => {
   const b = boxes.find((x) => x.id === id)
@@ -94,17 +94,25 @@ describe('layoutDay', () => {
 })
 
 describe('dayWindow', () => {
-  test('sem nada para mostrar, 08:00 às 18:00', () => {
-    expect(dayWindow([])).toEqual({ startMin: 480, endMin: 1080 })
+  test('sem nada para mostrar, 09:00 às 20:00', () => {
+    expect(dayWindow([])).toEqual({ startMin: 540, endMin: 1200 })
   })
 
-  test('abraça o expediente e os agendamentos, em horas cheias', () => {
-    expect(dayWindow([{ startMin: 545, endMin: 1010 }, { startMin: 500, endMin: 560 }])).toEqual({ startMin: 480, endMin: 1020 })
+  test('abraça o expediente e os agendamentos com 1 h de folga, em horas cheias', () => {
+    expect(dayWindow([{ startMin: 545, endMin: 1010 }, { startMin: 500, endMin: 560 }])).toEqual({ startMin: 420, endMin: 1080 })
   })
 
-  test('atendimento fora do expediente alarga a janela; nunca passa de 00:00 a 24:00', () => {
-    expect(dayWindow([{ startMin: 540, endMin: 1080 }, { startMin: 1380, endMin: 1440 }])).toEqual({ startMin: 540, endMin: 1440 })
-    expect(dayWindow([{ startMin: 0, endMin: 30 }])).toEqual({ startMin: 0, endMin: 240 })
+  test('mínimo de 8 h; atendimento fora do expediente alarga a janela; nunca passa de 00:00 a 24:00', () => {
+    expect(dayWindow([{ startMin: 600, endMin: 720 }])).toEqual({ startMin: 540, endMin: 1020 })
+    expect(dayWindow([{ startMin: 540, endMin: 1080 }, { startMin: 1380, endMin: 1440 }])).toEqual({ startMin: 480, endMin: 1440 })
+    expect(dayWindow([{ startMin: 0, endMin: 30 }])).toEqual({ startMin: 0, endMin: 480 })
+  })
+})
+
+describe('fullBox', () => {
+  test('largura inteira, cortada na janela; fora dela some', () => {
+    expect(fullBox({ id: 'a', startMin: 500, endMin: 600 }, 540, 1080)).toEqual({ id: 'a', topMin: 0, heightMin: 60, lane: 0, lanes: 1 })
+    expect(fullBox({ id: 'a', startMin: 100, endMin: 200 }, 540, 1080)).toBeNull()
   })
 })
 

@@ -6,6 +6,7 @@ import { AppointmentSlip } from '@/ui/components'
 const base: PageSlip = {
   id: 'a1',
   professionalId: 'p1',
+  colorIndex: 0,
   status: 'CONFIRMED',
   customerName: 'Marina',
   petName: 'Thor',

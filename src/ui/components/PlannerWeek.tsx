@@ -1,12 +1,22 @@
 import Link from 'next/link'
-import type { PageWeekDay } from '@/server/domain/scheduling/agenda-page'
+import type { AppointmentStatus } from '@/server/db/generated/client'
+import type { Weekday } from '@/server/time'
 import { formatLocalDate, shortDate, weekdayName } from '@/ui/format'
-import { Meter } from './Meter'
 import { cx } from './cx'
 import { SITUACOES } from './AppointmentStatusBadge'
 
-/** A semana em sete colunas compactas (uma pilha no celular): contagem, ocupação e os primeiros atendimentos. Tocar no dia abre o dia. */
-export function PlannerWeek({ days, hrefFor, label }: { days: PageWeekDay[]; hrefFor: (date: string) => string; label: string }) {
+export type PlannerWeekDay = {
+  date: string
+  weekday: Weekday
+  isToday: boolean
+  closed: boolean
+  count: number
+  items: { id: string; startLabel: string; customerName: string; petName: string | null; squeezeIn: boolean; status: AppointmentStatus }[]
+  more: number
+}
+
+/** A semana em sete colunas compactas (uma pilha no celular): contagem e os primeiros atendimentos. Tocar no dia abre o dia. */
+export function PlannerWeek({ days, hrefFor, label }: { days: PlannerWeekDay[]; hrefFor: (date: string) => string; label: string }) {
   return (
     <ol className="af-week" aria-label={label}>
       {days.map((d) => {
@@ -19,11 +29,6 @@ export function PlannerWeek({ days, hrefFor, label }: { days: PageWeekDay[]; hre
               <span className="af-week__date">{shortDate(d.date)}</span>
             </Link>
             <p className="af-week__count">{d.closed ? 'Fechado' : contagem}</p>
-            {d.occupancy !== null ? (
-              <Meter value={d.occupancy} label="Ocupação" display={`${Math.round(d.occupancy * 100)}%`} />
-            ) : d.closed ? null : (
-              <p className="af-week__muted">Sem expediente</p>
-            )}
             {d.items.length > 0 ? (
               <ul className="af-week__items">
                 {d.items.map((i) => (

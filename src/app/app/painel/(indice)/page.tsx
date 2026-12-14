@@ -8,7 +8,6 @@ import type { AppointmentView } from '@/server/domain/scheduling/appointment-vie
 import { getOnboarding, shouldRedirectToOnboarding } from '@/server/domain/onboarding/progress'
 import { getHomeOverview } from '@/server/domain/scheduling/home'
 import { getCustomerLink } from '@/server/domain/settings/customer-link'
-import { getPainelContext } from '@/server/domain/settings/painel-context'
 import { addDays } from '@/server/time'
 import { Card, EmptyHint, EmptyState, LinkButton, PhoneLink, StatNumber, StatusBadge, TimeChip } from '@/ui/components'
 import { formatDuration, shortDate, weekdayName } from '@/ui/format'
@@ -47,7 +46,7 @@ export default async function InicioPage() {
   const ctx = await requireTenant('view_dashboard')
   // O dono que ainda não terminou nem dispensou o começo cai nele; o suporte e a equipe nunca são levados.
   if (await shouldRedirectToOnboarding(ctx)) redirect('/painel/comecar')
-  const [home, , link, comeco] = await Promise.all([getHomeOverview(ctx), getPainelContext(ctx), getCustomerLink(ctx), getOnboarding(ctx)])
+  const [home, link, comeco] = await Promise.all([getHomeOverview(ctx), getCustomerLink(ctx), getOnboarding(ctx)])
   const semFicha = home.unlinked
   const avisoSemFicha = `Seu acesso ainda não está ligado a uma ficha de ${TERMS.professionalSingular.toLowerCase()}. Peça ao dono da conta para resolver isso em ${TERMS.professionalPlural}.`
   const todos = home.scope === 'all'

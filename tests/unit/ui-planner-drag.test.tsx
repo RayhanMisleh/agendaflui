@@ -7,6 +7,7 @@ import type { PlannerColumn } from '@/ui/components'
 const slip = (id: string, professionalId: string, topMin: number, extra: Partial<PlannerColumn['slips'][number]> = {}): PlannerColumn['slips'][number] => ({
   id,
   professionalId,
+  colorIndex: 0,
   status: 'CONFIRMED',
   customerName: `Cliente ${id}`,
   petName: null,
@@ -21,8 +22,8 @@ const slip = (id: string, professionalId: string, topMin: number, extra: Partial
 })
 
 const COLUNAS: PlannerColumn[] = [
-  { id: 'ana', name: 'Ana', slips: [slip('s1', 'ana', 360), slip('fixa', 'ana', 120, { status: 'COMPLETED', draggable: false, startLabel: '10:00' })], blocks: [], gaps: [], inactive: false },
-  { id: 'caio', name: 'Caio', slips: [], blocks: [], gaps: [], inactive: false },
+  { id: 'ana', name: 'Ana', slips: [slip('s1', 'ana', 360), slip('fixa', 'ana', 120, { status: 'COMPLETED', draggable: false, startLabel: '10:00' })], blocks: [], gaps: [], inactive: false, avatarUrl: null, colorIndex: 0, working: [] },
+  { id: 'caio', name: 'Caio', slips: [], blocks: [], gaps: [], inactive: false, avatarUrl: null, colorIndex: 0, working: [] },
 ]
 const HORAS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17].map((h) => ({ min: h * 60, label: `${String(h).padStart(2, '0')}:00` }))
 

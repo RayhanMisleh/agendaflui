@@ -1,12 +1,16 @@
 import type { TenantContext } from '@/server/auth/actor'
+import { can } from '@/server/auth/capabilities'
 import type { AppointmentStatus, PriceVariant } from '@/server/db/generated/client'
+import { getCustomer } from '@/server/domain/customers/customers'
 import { listServices } from '@/server/domain/catalog/services'
-import { authorize } from '@/server/domain/errors'
-import { getAgenda, getDaySummary, type AgendaDay } from '@/server/domain/scheduling/agenda'
+import { authorize, DomainError } from '@/server/domain/errors'
+import { listPets } from '@/server/domain/pets/pets'
+import { getAgenda, type AgendaDay } from '@/server/domain/scheduling/agenda'
 import { actorKind, staffScope, type AppointmentView } from '@/server/domain/scheduling/appointment-view'
 import {
   dayWindow,
   freeGaps,
+  fullBox,
   layoutDay,
   minutesOfSpan,
   type MinuteRange,
@@ -32,16 +36,32 @@ import {
 } from '@/server/time'
 
 /*
- * Tudo o que a página da agenda mostra, pronto para a tela: a URL define a visão (`visao`, `data`, `profissional`), "hoje"
- * vem do relógio da conta, e cada horário chega como rótulo local mais a posição em minutos desde o começo da janela do
- * dia. A tela não converte fuso, não decide permissão nem conflito.
+ * Tudo o que a página da agenda mostra, pronto para a tela. A URL define a visão (`visao` dia|semana|lista, `data`,
+ * `profissionais`, `cancelados`, `lista`), "hoje" vem do relógio da conta, e cada horário chega como rótulo local mais a
+ * posição em minutos desde o começo da janela da grade. A semana (seg a dom) é lida de uma vez com `getAgenda` e dela saem o
+ * dia, a semana, a lista, a faixa e o resumo. A tela não converte fuso, não decide permissão nem conflito.
  */
 
-export type AgendaQuery = { visao?: string | undefined; data?: string | undefined; profissional?: string | undefined }
+export type AgendaQuery = {
+  visao?: string | undefined
+  data?: string | undefined
+  /** `id1,id2`; sem nada, todos. */
+  profissionais?: string | undefined
+  /** O pedido de um só (endereço antigo). */
+  profissional?: string | undefined
+  /** `1` mostra os cancelados. */
+  cancelados?: string | undefined
+  /** Na visão lista: `dia` (padrão) ou `semana`. */
+  lista?: string | undefined
+  /** `?acao=marcar&cliente=<id>`: o cliente já escolhido ao marcar. */
+  cliente?: string | undefined
+}
 
 export type PageSlip = {
   id: string
   professionalId: string
+  /** Cor do profissional (0 a 7), estável. */
+  colorIndex: number
   status: AppointmentStatus
   customerName: string
   /** Nome do pet (conta pet); a ficha mostra este como nome principal. */
@@ -51,6 +71,7 @@ export type PageSlip = {
   services: string
   startLabel: string
   endLabel: string
+  /** Cancelado fica atrás, na largura toda. */
   box: SlipBox
   /** Pede atenção: pendente de confirmação ou o próximo atendimento de hoje. */
   attention: boolean
@@ -58,38 +79,63 @@ export type PageSlip = {
   draggable: boolean
 }
 
-export type PageBlock = { id: string; startLabel: string; endLabel: string; topMin: number; heightMin: number; label: string }
+export type PageBlock = {
+  id: string
+  professionalId: string
+  startLabel: string
+  endLabel: string
+  topMin: number
+  heightMin: number
+  /** O motivo, ou "Bloqueado" quando não há ou a pessoa não o vê. */
+  label: string
+}
 export type PageGap = { startMin: number; endMin: number; startLabel: string; endLabel: string }
 
+/** Coluna do dia: um profissional. `working` é o expediente do dia, em minutos. */
 export type PageColumn = {
   id: string
   name: string
+  avatarUrl: string | null
+  colorIndex: number
   inactive: boolean
   slips: PageSlip[]
   blocks: PageBlock[]
+  working: MinuteRange[]
   gaps: PageGap[]
 }
 
-export type PageDay = {
-  startMin: number
-  endMin: number
-  hours: { min: number; label: string }[]
-  columns: PageColumn[]
-  /** Minuto de agora no relógio da conta, só quando a data é hoje. */
-  nowMin: number | null
-  summary: { total: number; completed: number; occupancy: number | null }
-}
-
-export type PageWeekDay = {
+/** Coluna da semana: um dia, com os atendimentos de todos os profissionais filtrados. `working` é a união dos expedientes. */
+export type PageWeekColumn = {
   date: string
   weekday: Weekday
   isToday: boolean
   closed: boolean
-  count: number
-  occupancy: number | null
-  items: { id: string; startLabel: string; customerName: string; petName: string | null; squeezeIn: boolean; status: AppointmentStatus }[]
-  more: number
+  slips: PageSlip[]
+  blocks: PageBlock[]
+  working: MinuteRange[]
 }
+
+export type PageStripDay = { date: string; weekday: Weekday; isToday: boolean; closed: boolean; /** Atendimentos não cancelados. */ count: number }
+
+export type PageListItem = {
+  id: string
+  professionalId: string
+  professionalName: string
+  colorIndex: number
+  status: AppointmentStatus
+  startLabel: string
+  endLabel: string
+  durationMin: number
+  customerName: string
+  petName: string | null
+  squeezeIn: boolean
+  services: string
+  totalCents: number
+}
+export type PageListBlock = { id: string; professionalId: string; professionalName: string; startLabel: string; endLabel: string; label: string }
+export type PageListDay = { date: string; weekday: Weekday; isToday: boolean; items: PageListItem[]; blocks: PageListBlock[] }
+
+export type PageSummary = { booked: number; completed: number; free: number; blocks: number }
 
 export type PageDetail = {
   id: string
@@ -112,35 +158,62 @@ export type PageDetail = {
   canFreeEarly: boolean
 }
 
+
+export type PagePrefillCustomer = {
+  id: string
+  name: string
+  phoneLabel: string | null
+  pets: { id: string; name: string; typeLabel: string; variant: PriceVariant }[]
+}
+
 export type AgendaPage = {
-  view: 'dia' | 'semana'
+  view: 'dia' | 'semana' | 'lista'
+  /** Na visão lista: o período. */
+  listRange: 'dia' | 'semana'
   date: string
   weekday: Weekday
   today: string
+  /** Segunda e domingo da semana da data. */
+  weekStart: string
+  weekEnd: string
+  /** Anterior e próximo na unidade da visão (dia, ou semana na visão semana e na lista da semana). */
   prevDate: string
   nextDate: string
-  /** Grade da conta, em minutos. */
+  /** Passo da grade da conta, em minutos. */
   step: number
   scope: 'all' | 'own'
   /** Profissional sem ficha ligada ao acesso: não há agenda para mostrar. */
   unlinked: boolean
   ownProfessionalId: string | null
-  professionals: { id: string; name: string }[]
-  /** `todos` ou o id de um profissional. */
-  filter: string
+  professionals: { id: string; name: string; avatarUrl: string | null; colorIndex: number }[]
+  /** Profissionais escolhidos; vazio = todos. */
+  selected: string[]
+  showCanceled: boolean
+  /** O dia da data (fechado e o motivo, só para quem pode ver). */
   closed: { closed: boolean; reason: string | null }
-  day: PageDay | null
-  week: PageWeekDay[] | null
+  strip: PageStripDay[]
+  summary: PageSummary
+  /** Janela da grade (dia e semana); nulo na lista. `nowMin` só quando a data (dia) ou a semana inclui hoje. */
+  grid: { startMin: number; endMin: number; hours: { min: number; label: string }[]; nowMin: number | null } | null
+  /** Visão dia. */
+  columns: PageColumn[]
+  /** Visão semana. */
+  weekColumns: PageWeekColumn[]
+  /** Visão lista. */
+  list: PageListDay[]
+  /** Os detalhes de todo atendimento da semana carregada. */
   details: Record<string, PageDetail>
   services: { id: string; name: string; priceCents: number; durationMin: number }[]
   /** Opções do nicho da conta; nulo em conta sem nicho (sem pets). */
   niche: { servesCats: boolean } | null
+  /** O cliente de `?cliente=` que a pessoa pode ver; nulo se não existe ou não pode. */
+  prefillCustomer: PagePrefillCustomer | null
 }
 
 /** Janela das datas aceitas em `?data=`: de 2000-01-01 até dois anos (730 dias) à frente de hoje. */
 const MIN_DATE = '2000-01-01'
 const MAX_DAYS_AHEAD = 730
-const WEEK_ITEMS = 4
+const COLORS = 8
 
 function spanOf(ctx: TenantContext, a: { startsAt: Date; endsAt: Date; totalDurationMin: number }, range: { start: Date; end: Date }): MinuteRange {
   const startMin = a.startsAt <= range.start ? 0 : minuteOfDay(a.startsAt, ctx.timeZone)
@@ -169,168 +242,274 @@ function detailOf(a: AppointmentView, canFreeEarly: boolean): PageDetail {
   }
 }
 
+
+type Prof = AgendaDay['professionals'][number]
+type DayData = {
+  day: AgendaDay
+  range: { start: Date; end: Date }
+  spans: Map<string, MinuteRange>
+  blockSpans: Map<string, MinuteRange>
+}
+
+function dayData(ctx: TenantContext, day: AgendaDay, selected: Set<string>): DayData {
+  const range = localDayRange(day.date, ctx.timeZone)
+  const profs = selected.size > 1 ? day.professionals.filter((p) => selected.has(p.id)) : day.professionals
+  const spans = new Map<string, MinuteRange>()
+  const blockSpans = new Map<string, MinuteRange>()
+  for (const p of profs) {
+    for (const a of p.appointments) spans.set(a.id, spanOf(ctx, a, range))
+    for (const b of p.blocks) blockSpans.set(b.id, { startMin: parseMinuteLabel(b.local.startTime), endMin: parseMinuteLabel(b.local.endTime) })
+  }
+  return { day: { ...day, professionals: profs }, range, spans, blockSpans }
+}
+
+function wantedOf(d: DayData): MinuteRange[] {
+  return [...d.day.professionals.flatMap((p) => p.workingRanges), ...d.spans.values(), ...d.blockSpans.values()]
+}
+
+function mergeRanges(ranges: MinuteRange[]): MinuteRange[] {
+  const out: MinuteRange[] = []
+  for (const r of [...ranges].sort((a, b) => a.startMin - b.startMin)) {
+    const last = out[out.length - 1]
+    if (last && r.startMin <= last.endMin) last.endMin = Math.max(last.endMin, r.endMin)
+    else out.push({ startMin: r.startMin, endMin: r.endMin })
+  }
+  return out
+}
+
+const withLabels = (g: MinuteRange): PageGap => ({ ...g, startLabel: minuteLabel(g.startMin), endLabel: minuteLabel(g.endMin) })
+
 export async function getAgendaPage(ctx: TenantContext, q: AgendaQuery): Promise<AgendaPage> {
   authorize(ctx, 'view_own_agenda')
   const who = actorKind(ctx)
-  const scope = await staffScope(ctx, who)
   const now = ctx.clock()
   const today = todayIn(ctx.timeZone, now)
-  const view: 'dia' | 'semana' = q.visao === 'semana' ? 'semana' : 'dia'
+  const view: AgendaPage['view'] = q.visao === 'semana' ? 'semana' : q.visao === 'lista' ? 'lista' : 'dia'
+  const listRange: AgendaPage['listRange'] = q.lista === 'semana' ? 'semana' : 'dia'
+  const showCanceled = q.cancelados === '1'
   // Data fora de uma janela razoável (antes de 2000 ou mais de dois anos à frente) cai em hoje: nada de data absurda no banco.
   const date = q.data !== undefined && isLocalDate(q.data) && compareLocalDates(q.data, MIN_DATE) >= 0 && compareLocalDates(q.data, addDays(today, MAX_DAYS_AHEAD)) <= 0 ? q.data : today
+  const { start: weekStart, end: weekEnd } = isoWeekRange(date)
+  const byWeek = view === 'semana' || (view === 'lista' && listRange === 'semana')
 
-  const everyone = await listProfessionals(ctx)
-  const professionals = (scope.all ? everyone : everyone.filter((p) => p.id === scope.ownId)).map((p) => ({ id: p.id, name: p.name }))
+  const [scope, everyone, rules, nicheSettings, serviceList] = await Promise.all([
+    staffScope(ctx, who),
+    listProfessionals(ctx),
+    getSchedulingRules(ctx),
+    getNicheSettings(ctx),
+    listServices(ctx),
+  ])
+  const professionals = scope.all ? everyone : everyone.filter((p) => p.id === scope.ownId)
   const unlinked = !scope.all && scope.ownId === null
   // Quem não vê todas as agendas recebe sempre a própria, qualquer que seja o pedido.
-  const filter = scope.all ? (professionals.some((p) => p.id === q.profissional) ? (q.profissional ?? 'todos') : 'todos') : (scope.ownId ?? 'todos')
-  const professionalId = filter === 'todos' ? null : filter
+  const asked = (q.profissionais ?? q.profissional ?? '').split(',').filter((id) => professionals.some((p) => p.id === id))
+  const selected = scope.all ? [...new Set(asked)] : scope.ownId !== null ? [scope.ownId] : []
+  const selectedSet = new Set(selected)
 
-  const rules = await getSchedulingRules(ctx)
-  const nicheSettings = await getNicheSettings(ctx)
-  const services = (await listServices(ctx)).map((s) => ({ id: s.id, name: s.name, priceCents: s.priceCents, durationMin: s.durationMin }))
-  const base = {
+  const days = unlinked ? [] : await getAgenda(ctx, { from: weekStart, to: weekEnd, professionalId: selected.length === 1 ? (selected[0] ?? null) : null, includeCanceled: showCanceled })
+  const prefillCustomer = await prefillOf(ctx, q.cliente)
+
+  // A cor é do profissional, pela ordem dos ids: não muda com o filtro nem com a ordem de exibição.
+  const colorOf = new Map([...new Set([...professionals.map((p) => p.id), ...days.flatMap((d) => d.professionals.map((p) => p.id))])].sort().map((id, i) => [id, i % COLORS]))
+  const color = (id: string): number => colorOf.get(id) ?? 0
+
+  const data = days.map((d) => dayData(ctx, d, selectedSet))
+  const picked = data.find((d) => d.day.date === date)
+  const inView = view === 'dia' ? (picked ? [picked] : []) : view === 'semana' ? data : listRange === 'semana' ? data : picked ? [picked] : []
+
+  // O próximo atendimento de hoje (aberto e ainda não terminado) pede atenção.
+  const todayData = data.find((d) => d.day.date === today)
+  const next = todayData?.day.professionals
+    .flatMap((p) => p.appointments)
+    .filter((a) => OPEN_STATUSES.includes(a.status) && a.endsAt.getTime() > now.getTime())
+    .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime() || a.id.localeCompare(b.id))[0]
+
+  const nowMinToday = minuteOfDay(now, ctx.timeZone)
+  const window = view === 'lista' ? null : dayWindow(inView.flatMap(wantedOf))
+
+  const details: Record<string, PageDetail> = {}
+  const slipOf = (p: Prof, a: AppointmentView, box: SlipBox): PageSlip => ({
+    id: a.id,
+    professionalId: p.id,
+    colorIndex: color(p.id),
+    status: a.status,
+    customerName: a.customer.name,
+    petName: a.pet?.name ?? null,
+    squeezeIn: a.isSqueezeIn === true,
+    services: a.items.map((i) => i.name).join(' + '),
+    startLabel: a.local.start,
+    endLabel: a.local.end,
+    box,
+    attention: a.status === 'PENDING' || next?.id === a.id,
+    draggable: (scope.all || scope.ownId === p.id) && OPEN_STATUSES.includes(a.status),
+  })
+  /** As fichas de um conjunto de atendimentos: os cancelados ficam atrás, na largura toda; o resto divide a largura. */
+  const slipsOf = (d: DayData, items: { p: Prof; a: AppointmentView }[]): PageSlip[] => {
+    if (!window) return []
+    const span = (id: string): MinuteRange => d.spans.get(id) ?? { startMin: 0, endMin: 0 }
+    const live = items.filter((i) => i.a.status !== 'CANCELED')
+    const boxes = new Map([
+      ...layoutDay(live.map((i) => ({ id: i.a.id, ...span(i.a.id) })), window.startMin, window.endMin).map((b) => [b.id, b] as const),
+      ...items.filter((i) => i.a.status === 'CANCELED').flatMap((i) => fullBox({ id: i.a.id, ...span(i.a.id) }, window.startMin, window.endMin) ?? []).map((b) => [b.id, b] as const),
+    ])
+    return items.flatMap(({ p, a }) => {
+      const box = boxes.get(a.id)
+      return box ? [slipOf(p, a, box)] : []
+    })
+  }
+  const blocksOf = (d: DayData, profs: Prof[]): PageBlock[] => {
+    if (!window) return []
+    return profs.flatMap((p) =>
+      p.blocks.flatMap((b) => {
+        const s = d.blockSpans.get(b.id)
+        if (!s) return []
+        const top = Math.max(s.startMin, window.startMin)
+        const bottom = Math.min(s.endMin, window.endMin)
+        if (bottom <= top) return []
+        return [{ id: b.id, professionalId: p.id, startLabel: b.local.startTime, endLabel: b.local.endTime, topMin: top - window.startMin, heightMin: bottom - top, label: b.reason ?? 'Bloqueado' }]
+      }),
+    )
+  }
+  const gapsOf = (d: DayData, p: Prof): MinuteRange[] => {
+    const isToday = d.day.date === today
+    if (d.day.closed || compareLocalDates(d.day.date, today) < 0 || !p.active || p.archived) return []
+    const taken: MinuteRange[] = [
+      ...p.appointments.filter((a) => ACTIVE_STATUSES.includes(a.status)).flatMap((a) => d.spans.get(a.id) ?? []),
+      ...p.blocks.flatMap((b) => d.blockSpans.get(b.id) ?? []),
+    ]
+    if (isToday) taken.push({ startMin: 0, endMin: nowMinToday })
+    return freeGaps(p.workingRanges, taken, rules.slotStepMin)
+  }
+
+  for (const d of data) {
+    const isToday = d.day.date === today
+    for (const p of d.day.professionals) {
+      const own = scope.all || scope.ownId === p.id
+      for (const a of p.appointments) details[a.id] = detailOf(a, own && isToday && a.status === 'CONFIRMED' && a.startsAt.getTime() > now.getTime())
+    }
+  }
+
+  const strip: PageStripDay[] = data.map((d) => ({
+    date: d.day.date,
+    weekday: d.day.weekday,
+    isToday: d.day.date === today,
+    closed: d.day.closed,
+    count: d.day.professionals.reduce((n, p) => n + p.appointments.filter((a) => a.status !== 'CANCELED').length, 0),
+  }))
+
+  const summary: PageSummary = { booked: 0, completed: 0, free: 0, blocks: 0 }
+  const columnGaps = new Map<string, PageGap[]>()
+  for (const d of inView) {
+    for (const p of d.day.professionals) {
+      for (const a of p.appointments) {
+        if (a.status !== 'CANCELED') summary.booked += 1
+        if (a.status === 'COMPLETED') summary.completed += 1
+      }
+      summary.blocks += p.blocks.length
+      const gaps = gapsOf(d, p)
+      summary.free += gaps.reduce((n, g) => n + Math.floor((g.endMin - g.startMin) / rules.slotStepMin), 0)
+      if (view === 'dia') columnGaps.set(p.id, gaps.map(withLabels))
+    }
+  }
+
+  const columns: PageColumn[] =
+    view === 'dia' && picked
+      ? picked.day.professionals.map((p) => ({
+          id: p.id,
+          name: p.name,
+          avatarUrl: professionals.find((x) => x.id === p.id)?.avatarUrl ?? null,
+          colorIndex: color(p.id),
+          inactive: !p.active || p.archived,
+          slips: slipsOf(picked, p.appointments.map((a) => ({ p, a }))),
+          blocks: blocksOf(picked, [p]),
+          working: p.workingRanges.map((r) => ({ startMin: r.startMin, endMin: r.endMin })),
+          gaps: columnGaps.get(p.id) ?? [],
+        }))
+      : []
+
+  const weekColumns: PageWeekColumn[] =
+    view === 'semana'
+      ? data.map((d) => ({
+          date: d.day.date,
+          weekday: d.day.weekday,
+          isToday: d.day.date === today,
+          closed: d.day.closed,
+          slips: slipsOf(d, d.day.professionals.flatMap((p) => p.appointments.map((a) => ({ p, a }))).sort((x, y) => x.a.startsAt.getTime() - y.a.startsAt.getTime())),
+          blocks: blocksOf(d, d.day.professionals),
+          working: mergeRanges(d.day.professionals.flatMap((p) => p.workingRanges)),
+        }))
+      : []
+
+  const list: PageListDay[] =
+    view === 'lista'
+      ? inView.flatMap((d) => {
+          const items = d.day.professionals
+            .flatMap((p) => p.appointments.map((a) => ({ p, a })))
+            .sort((x, y) => x.a.startsAt.getTime() - y.a.startsAt.getTime() || x.a.id.localeCompare(y.a.id))
+            .map(({ p, a }) => ({
+              id: a.id,
+              professionalId: p.id,
+              professionalName: p.name,
+              colorIndex: color(p.id),
+              status: a.status,
+              startLabel: a.local.start,
+              endLabel: a.local.end,
+              durationMin: a.totalDurationMin,
+              customerName: a.customer.name,
+              petName: a.pet?.name ?? null,
+              squeezeIn: a.isSqueezeIn === true,
+              services: a.items.map((i) => i.name).join(' + '),
+              totalCents: a.totalCents,
+            }))
+          const blocks = d.day.professionals.flatMap((p) => p.blocks.map((b) => ({ id: b.id, professionalId: p.id, professionalName: p.name, startLabel: b.local.startTime, endLabel: b.local.endTime, label: b.reason ?? 'Bloqueado' })))
+          return items.length === 0 && blocks.length === 0 ? [] : [{ date: d.day.date, weekday: d.day.weekday, isToday: d.day.date === today, items, blocks }]
+        })
+      : []
+
+  const hours: { min: number; label: string }[] = []
+  if (window) for (let m = window.startMin; m < window.endMin; m += 60) hours.push({ min: m, label: minuteLabel(m) })
+  const showsToday = view === 'dia' ? date === today : view === 'semana' && data.some((d) => d.day.date === today)
+  const unit = byWeek ? 7 : 1
+  return {
     view,
+    listRange,
     date,
     weekday: weekdayOf(date),
     today,
-    prevDate: addDays(date, view === 'semana' ? -7 : -1),
-    nextDate: addDays(date, view === 'semana' ? 7 : 1),
+    weekStart,
+    weekEnd,
+    prevDate: addDays(date, -unit),
+    nextDate: addDays(date, unit),
     step: rules.slotStepMin,
-    scope: scope.all ? ('all' as const) : ('own' as const),
+    scope: scope.all ? 'all' : 'own',
     unlinked,
     ownProfessionalId: scope.ownId,
-    professionals,
-    filter,
-    services,
+    professionals: professionals.map((p) => ({ id: p.id, name: p.name, avatarUrl: p.avatarUrl, colorIndex: color(p.id) })),
+    selected,
+    showCanceled,
+    closed: { closed: picked?.day.closed ?? false, reason: picked?.day.closureReason ?? null },
+    strip,
+    summary,
+    grid: window ? { startMin: window.startMin, endMin: window.endMin, hours, nowMin: showsToday ? nowMinToday : null } : null,
+    columns,
+    weekColumns,
+    list,
+    details,
+    services: serviceList.map((s) => ({ id: s.id, name: s.name, priceCents: s.priceCents, durationMin: s.durationMin })),
     niche: nicheSettings.niche === null ? null : { servesCats: nicheSettings.options.servesCats },
-  }
-  if (unlinked) {
-    return { ...base, closed: { closed: false, reason: null }, day: null, week: null, details: {} }
-  }
-
-  if (view === 'semana') {
-    const { start, end } = isoWeekRange(date)
-    const days = await getAgenda(ctx, { from: start, to: end, professionalId })
-    const week: PageWeekDay[] = []
-    for (const day of days) {
-      const all = day.professionals.flatMap((p) => p.appointments).sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
-      const summary = await getDaySummary(ctx, day.date, professionalId)
-      week.push({
-        date: day.date,
-        weekday: day.weekday,
-        isToday: day.date === today,
-        closed: day.closed,
-        count: all.length,
-        occupancy: summary.occupancy,
-        items: all.slice(0, WEEK_ITEMS).map((a) => ({ id: a.id, startLabel: a.local.start, customerName: a.customer.name, petName: a.pet?.name ?? null, squeezeIn: a.isSqueezeIn === true, status: a.status })),
-        more: Math.max(0, all.length - WEEK_ITEMS),
-      })
-    }
-    return { ...base, closed: { closed: false, reason: null }, day: null, week, details: {} }
-  }
-
-  const [agendaDay] = await getAgenda(ctx, { from: date, to: date, professionalId })
-  const summary = await getDaySummary(ctx, date, professionalId)
-  if (!agendaDay) return { ...base, closed: { closed: false, reason: null }, day: null, week: null, details: {} }
-  const built = buildDay(ctx, agendaDay, { today, now, step: rules.slotStepMin, scope })
-  return {
-    ...base,
-    closed: { closed: agendaDay.closed, reason: agendaDay.closureReason },
-    day: { ...built.day, summary: { total: summary.total, completed: summary.byStatus.COMPLETED, occupancy: summary.occupancy } },
-    week: null,
-    details: built.details,
+    prefillCustomer,
   }
 }
 
-function buildDay(
-  ctx: TenantContext,
-  agendaDay: AgendaDay,
-  o: { today: string; now: Date; step: number; scope: { all: boolean; ownId: string | null } },
-): { day: Omit<PageDay, 'summary'>; details: Record<string, PageDetail> } {
-  const range = localDayRange(agendaDay.date, ctx.timeZone)
-  const isToday = agendaDay.date === o.today
-  const nowMin = isToday ? minuteOfDay(o.now, ctx.timeZone) : null
-
-  // O próximo atendimento de hoje (aberto e ainda não terminado) pede atenção.
-  const next = isToday
-    ? agendaDay.professionals
-        .flatMap((p) => p.appointments)
-        .filter((a) => OPEN_STATUSES.includes(a.status) && a.endsAt.getTime() > o.now.getTime())
-        .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime() || a.id.localeCompare(b.id))[0]
-    : undefined
-
-  const spans = new Map<string, MinuteRange>()
-  const wanted: MinuteRange[] = []
-  const blockSpans = new Map<string, MinuteRange>()
-  for (const p of agendaDay.professionals) {
-    for (const r of p.workingRanges) wanted.push({ startMin: r.startMin, endMin: r.endMin })
-    for (const a of p.appointments) {
-      const s = spanOf(ctx, a, range)
-      spans.set(a.id, s)
-      wanted.push(s)
-    }
-    for (const b of p.blocks) {
-      const s = { startMin: parseMinuteLabel(b.local.startTime), endMin: parseMinuteLabel(b.local.endTime) }
-      blockSpans.set(b.id, s)
-      wanted.push(s)
-    }
+/** O cliente do `?cliente=`; só quem pode ver clientes o recebe, e id ruim ou desconhecido vira nulo (a folha abre sem cliente). */
+async function prefillOf(ctx: TenantContext, id: string | undefined): Promise<PagePrefillCustomer | null> {
+  if (!id || !can(ctx.actor, 'view_clients')) return null
+  try {
+    const c = await getCustomer(ctx, id)
+    const pets = (await getNicheSettings(ctx)).niche === null ? [] : await listPets(ctx, id)
+    return { id: c.id, name: c.name, phoneLabel: c.phoneLabel, pets: pets.map((p) => ({ id: p.id, name: p.name, typeLabel: p.typeLabel, variant: p.variant })) }
+  } catch (err) {
+    if (err instanceof DomainError) return null
+    throw err
   }
-  const window = dayWindow(wanted)
-
-  const details: Record<string, PageDetail> = {}
-  const columns: PageColumn[] = agendaDay.professionals.map((p) => {
-    const own = o.scope.all || o.scope.ownId === p.id
-    const boxes = new Map(
-      layoutDay(
-        p.appointments.map((a) => ({ id: a.id, ...(spans.get(a.id) ?? { startMin: 0, endMin: 0 }) })),
-        window.startMin,
-        window.endMin,
-      ).map((b) => [b.id, b]),
-    )
-    const slips: PageSlip[] = []
-    for (const a of p.appointments) {
-      const box = boxes.get(a.id)
-      const canFreeEarly = isToday && a.status === 'CONFIRMED' && a.startsAt.getTime() > o.now.getTime()
-      details[a.id] = detailOf(a, canFreeEarly)
-      if (!box) continue
-      slips.push({
-        id: a.id,
-        professionalId: p.id,
-        status: a.status,
-        customerName: a.customer.name,
-        petName: a.pet?.name ?? null,
-        squeezeIn: a.isSqueezeIn === true,
-        services: a.items.map((i) => i.name).join(' + '),
-        startLabel: a.local.start,
-        endLabel: a.local.end,
-        box,
-        attention: a.status === 'PENDING' || next?.id === a.id,
-        draggable: own && OPEN_STATUSES.includes(a.status),
-      })
-    }
-    const blocks: PageBlock[] = p.blocks.flatMap((b) => {
-      const s = blockSpans.get(b.id)
-      if (!s) return []
-      const top = Math.max(s.startMin, window.startMin)
-      const bottom = Math.min(s.endMin, window.endMin)
-      if (bottom <= top) return []
-      return [{ id: b.id, startLabel: b.local.startTime, endLabel: b.local.endTime, topMin: top - window.startMin, heightMin: bottom - top, label: b.reason ?? 'Bloqueado' }]
-    })
-    const taken: MinuteRange[] = [
-      ...p.appointments.filter((a) => ACTIVE_STATUSES.includes(a.status)).flatMap((a) => spans.get(a.id) ?? []),
-      ...[...blockSpans.entries()].filter(([id]) => p.blocks.some((b) => b.id === id)).map(([, s]) => s),
-    ]
-    if (nowMin !== null) taken.push({ startMin: 0, endMin: nowMin })
-    const past = compareLocalDates(agendaDay.date, o.today) < 0
-    const gaps: PageGap[] =
-      agendaDay.closed || past || !p.active || p.archived
-        ? []
-        : freeGaps(p.workingRanges, taken, o.step).map((g) => ({ ...g, startLabel: minuteLabel(g.startMin), endLabel: minuteLabel(g.endMin) }))
-    return { id: p.id, name: p.name, inactive: !p.active || p.archived, slips, blocks, gaps }
-  })
-
-  const hours: { min: number; label: string }[] = []
-  for (let m = Math.ceil(window.startMin / 60) * 60; m < window.endMin; m += 60) hours.push({ min: m, label: minuteLabel(m) })
-  return { day: { startMin: window.startMin, endMin: window.endMin, hours, columns, nowMin }, details }
 }
