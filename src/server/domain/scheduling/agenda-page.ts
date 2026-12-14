@@ -89,7 +89,6 @@ export type PageBlock = {
   /** O motivo, ou "Bloqueado" quando não há ou a pessoa não o vê. */
   label: string
 }
-export type PageGap = { startMin: number; endMin: number; startLabel: string; endLabel: string }
 
 /** Coluna do dia: um profissional. `working` é o expediente do dia, em minutos. */
 export type PageColumn = {
@@ -101,7 +100,6 @@ export type PageColumn = {
   slips: PageSlip[]
   blocks: PageBlock[]
   working: MinuteRange[]
-  gaps: PageGap[]
 }
 
 /** Coluna da semana: um dia, com os atendimentos de todos os profissionais filtrados. `working` é a união dos expedientes. */
@@ -199,7 +197,7 @@ export type AgendaPage = {
   columns: PageColumn[]
   /** Visão semana. */
   weekColumns: PageWeekColumn[]
-  /** Visão lista. */
+  /** Visões lista e semana (no celular a semana é esta lista). */
   list: PageListDay[]
   /** Os detalhes de todo atendimento da semana carregada. */
   details: Record<string, PageDetail>
@@ -276,8 +274,6 @@ function mergeRanges(ranges: MinuteRange[]): MinuteRange[] {
   }
   return out
 }
-
-const withLabels = (g: MinuteRange): PageGap => ({ ...g, startLabel: minuteLabel(g.startMin), endLabel: minuteLabel(g.endMin) })
 
 export async function getAgendaPage(ctx: TenantContext, q: AgendaQuery): Promise<AgendaPage> {
   authorize(ctx, 'view_own_agenda')
@@ -398,7 +394,6 @@ export async function getAgendaPage(ctx: TenantContext, q: AgendaQuery): Promise
   }))
 
   const summary: PageSummary = { booked: 0, completed: 0, free: 0, blocks: 0 }
-  const columnGaps = new Map<string, PageGap[]>()
   for (const d of inView) {
     for (const p of d.day.professionals) {
       for (const a of p.appointments) {
@@ -408,7 +403,6 @@ export async function getAgendaPage(ctx: TenantContext, q: AgendaQuery): Promise
       summary.blocks += p.blocks.length
       const gaps = gapsOf(d, p)
       summary.free += gaps.reduce((n, g) => n + Math.floor((g.endMin - g.startMin) / rules.slotStepMin), 0)
-      if (view === 'dia') columnGaps.set(p.id, gaps.map(withLabels))
     }
   }
 
@@ -423,7 +417,6 @@ export async function getAgendaPage(ctx: TenantContext, q: AgendaQuery): Promise
           slips: slipsOf(picked, p.appointments.map((a) => ({ p, a }))),
           blocks: blocksOf(picked, [p]),
           working: p.workingRanges.map((r) => ({ startMin: r.startMin, endMin: r.endMin })),
-          gaps: columnGaps.get(p.id) ?? [],
         }))
       : []
 
@@ -441,7 +434,7 @@ export async function getAgendaPage(ctx: TenantContext, q: AgendaQuery): Promise
       : []
 
   const list: PageListDay[] =
-    view === 'lista'
+    view !== 'dia'
       ? inView.flatMap((d) => {
           const items = d.day.professionals
             .flatMap((p) => p.appointments.map((a) => ({ p, a })))

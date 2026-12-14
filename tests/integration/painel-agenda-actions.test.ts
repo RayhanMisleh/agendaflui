@@ -106,9 +106,8 @@ describe('página da agenda', () => {
   test('as vagas livres respeitam o expediente e o que já está ocupado', async () => {
     await makeAppointment(m.b.id, { customerId: m.cliente.id, professionalId: m.ana.id, serviceId: m.banho.id, startsAt: mn(17, 10) })
     const page = await getAgendaPage(m.dono, { data: '2026-11-17' })
-    const ana = page.columns[0]
-    // Agora são 08:00: a vaga de 09:00 às 10:00 e a de 11:00 às 12:00 existem; a tarde inteira também.
-    expect(ana?.gaps.map((g) => [g.startLabel, g.endLabel])).toEqual([['09:00', '10:00'], ['11:00', '12:00'], ['13:00', '18:00']])
+    // Agora são 08:00. Ana: 09:00 às 10:00, 11:00 às 12:00 e 13:00 às 18:00 (7 horas); Caio, 8 horas. Vagas de 15 minutos.
+    expect(page.summary.free).toBe((7 + 8) * 4)
   })
 
   test('bloqueio criado aparece na coluna do profissional, com horário e motivo', async () => {

@@ -33,15 +33,12 @@ describe('minuto de agora e vagas passadas', () => {
     expect((await getAgendaPage(s.dono, { data: '2026-11-16' })).grid?.nowMin).toBeNull()
   })
 
-  test('hoje, nenhuma vaga livre começa antes de agora; amanhã a vaga começa na abertura do expediente', async () => {
+  test('hoje as vagas livres só contam de agora em diante; amanhã contam o expediente todo; ontem não há', async () => {
     const s = await montar(mn(17, 12))
-    const hoje = (await getAgendaPage(s.dono, { data: '2026-11-17' })).columns[0]?.gaps ?? []
-    expect(hoje.length).toBeGreaterThan(0)
-    expect(hoje.every((g) => g.startMin >= 720)).toBe(true)
-    const amanha = (await getAgendaPage(s.dono, { data: '2026-11-18' })).columns[0]?.gaps ?? []
-    expect(amanha[0]?.startMin).toBe(540)
-    const ontem = (await getAgendaPage(s.dono, { data: '2026-11-16' })).columns[0]?.gaps ?? []
-    expect(ontem).toEqual([])
+    // Passo de 15 minutos: de 12:00 às 18:00 são 24 vagas; o expediente todo (09:00 às 18:00), 36.
+    expect((await getAgendaPage(s.dono, { data: '2026-11-17' })).summary.free).toBe(24)
+    expect((await getAgendaPage(s.dono, { data: '2026-11-18' })).summary.free).toBe(36)
+    expect((await getAgendaPage(s.dono, { data: '2026-11-16' })).summary.free).toBe(0)
   })
 })
 
@@ -236,6 +233,13 @@ describe('visão lista', () => {
   test('dia sem nada: lista vazia', async () => {
     const s = await semana()
     expect((await getAgendaPage(s.dono, { visao: 'lista', data: '2026-11-21' })).list).toEqual([])
+  })
+
+  test('a semana em grade traz também a lista da semana (no celular a semana é a lista)', async () => {
+    const s = await semana()
+    const grade = await getAgendaPage(s.dono, { visao: 'semana', data: '2026-11-17' })
+    const lista = await getAgendaPage(s.dono, { visao: 'lista', lista: 'semana', data: '2026-11-17' })
+    expect(grade.list).toEqual(lista.list)
   })
 })
 
