@@ -14,6 +14,8 @@ export const TENANT_MODELS: Modelos = [
   'Service',
   'ServicePrice',
   'ProfessionalService',
+  'Unit',
+  'ProfessionalUnit',
   'WorkingHours',
   'TimeBlock',
   'BusinessClosure',

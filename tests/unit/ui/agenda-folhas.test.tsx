@@ -41,6 +41,7 @@ const detalhe = (status: PageDetail['status'], extra: Partial<PageDetail> = {}):
   customer: { id: 'c1', name: 'Marina', phoneLabel: '(11) 91234-5678' },
   professional: { id: 'p1', name: 'Bia' },
   pet: null,
+  unit: null,
   squeezeIn: false,
   items: [{ serviceId: 's1', name: 'Banho', priceCents: 5000, durationMin: 45, variant: null }],
   totalCents: 5000,

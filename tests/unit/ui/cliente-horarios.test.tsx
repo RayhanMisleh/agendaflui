@@ -15,6 +15,7 @@ function horario(o: Partial<AppointmentView> = {}): AppointmentView {
     customer: { id: 'c1', name: 'Marina', phoneLabel: null },
     professional: { id: 'p1', name: 'Ana' },
     pet: { id: 'thor', name: 'Thor', typeLabel: 'Cão médio' },
+    unit: null,
     items: [{ serviceId: 's1', name: 'Banho', priceCents: 6500, durationMin: 60, variant: 'DOG_MEDIUM' }],
     totalCents: 6500,
     totalDurationMin: 60,

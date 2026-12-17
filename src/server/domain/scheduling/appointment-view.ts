@@ -10,11 +10,13 @@ import type {
   Pet,
   PriceVariant,
   Professional,
+  Unit,
 } from '@/server/db/generated/client'
 import type { TenantClient, TenantTx } from '@/server/db/tenant'
 import { variantDef, variantOfPet } from '@/server/niches'
 import { formatPhone } from '@/server/domain/customers/contact'
 import { isCustomer } from '@/server/domain/input'
+import { toUnitBrief, type UnitBrief } from '@/server/domain/units/units'
 import { DomainError, z } from '@/server/domain/errors'
 import { enqueueCalendarSync } from '@/server/domain/calendar/queue'
 import { applyAppointmentLoyalty } from '@/server/domain/loyalty/appointment-points'
@@ -36,6 +38,8 @@ export type AppointmentView = {
   professional: { id: string; name: string }
   /** O pet atual do agendamento (o porte pode ter mudado depois); nulo em conta sem pets e em agendamentos antigos. */
   pet: { id: string; name: string; typeLabel: string } | null
+  /** A unidade (loja física) do atendimento; só existe em conta de várias unidades (e em agendamentos feitos depois dela). */
+  unit: UnitBrief | null
   items: { serviceId: string; name: string; priceCents: number; durationMin: number; variant: PriceVariant | null }[]
   totalCents: number
   totalDurationMin: number
@@ -67,7 +71,7 @@ export type Who = 'customer' | 'staff'
 
 export type Scope = { all: boolean; ownId: string | null }
 
-export type Row = Appointment & { items: AppointmentItem[]; customer: Customer; professional: Professional; pet: Pet | null }
+export type Row = Appointment & { items: AppointmentItem[]; customer: Customer; professional: Professional; pet: Pet | null; unit: Unit | null }
 
 const idSchema = z.uuid()
 
@@ -227,6 +231,7 @@ export function toView(ctx: TenantContext, row: Row, scope: Scope, changeWindowM
     },
     professional: { id: row.professional.id, name: row.professional.name },
     pet: row.pet === null ? null : { id: row.pet.id, name: row.pet.name, typeLabel: variantDef(variantOfPet(row.pet)).label },
+    unit: row.unit === null ? null : toUnitBrief(row.unit),
     items: [...row.items]
       .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id))
       .map((item) => ({
@@ -269,7 +274,8 @@ async function loadRow(db: Db, id: string): Promise<Row | null> {
   const professional = await db.professional.findUnique({ where: { id: appointment.professionalId } })
   if (!customer || !professional) return null
   const pet = appointment.petId === null ? null : await db.pet.findUnique({ where: { id: appointment.petId } })
-  return { ...appointment, items, customer, professional, pet }
+  const unit = appointment.unitId === null ? null : await db.unit.findUnique({ where: { id: appointment.unitId } })
+  return { ...appointment, items, customer, professional, pet, unit }
 }
 
 /** Lê o agendamento e confere o acesso do ator: cliente só o próprio (`not_found`), equipe conforme a agenda. */

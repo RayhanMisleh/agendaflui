@@ -5,6 +5,7 @@ import { authorize, DomainError, parse, z } from '@/server/domain/errors'
 import { ACTIVE_STATUSES, OPEN_STATUSES } from '@/server/domain/scheduling/status'
 import { listClosures } from '@/server/domain/settings/closures'
 import { getSchedulingRules } from '@/server/domain/settings/scheduling-rules'
+import { unitServer } from '@/server/domain/units/units'
 import {
   actorKind,
   assertProfessionalAllowed,
@@ -78,6 +79,7 @@ const agendaSchema = z.object({
   to: localDate,
   professionalId: z.string().nullable().optional(),
   includeCanceled: z.boolean().optional(),
+  unitId: z.uuid('Escolha uma unidade válida.').optional(),
 })
 
 const listSchema = z.object({
@@ -94,7 +96,7 @@ const listSchema = z.object({
 
 const summarySchema = z.object({ date: localDate, professionalId: z.string().nullable().optional() })
 
-const include = { items: true, customer: true, professional: true, pet: true } satisfies Prisma.AppointmentInclude
+const include = { items: true, customer: true, professional: true, pet: true, unit: true } satisfies Prisma.AppointmentInclude
 
 function professionalNotFound(): DomainError {
   return new DomainError('not_found', 'Profissional não encontrado.')
@@ -166,9 +168,9 @@ async function loadWorkingHours(
 
 export async function getAgenda(
   ctx: TenantContext,
-  q: { from: string; to: string; professionalId?: string | null; includeCanceled?: boolean },
+  q: { from: string; to: string; professionalId?: string | null; includeCanceled?: boolean; unitId?: string },
 ): Promise<AgendaDay[]> {
-  const { from, to, professionalId, includeCanceled } = parse(agendaSchema, q)
+  const { from, to, professionalId, includeCanceled, unitId } = parse(agendaSchema, q)
   const who = actorKind(ctx)
   if (who === 'customer') throw forbidden('Você não tem permissão para ver a agenda.')
   if (compareLocalDates(from, to) > 0) {
@@ -182,7 +184,10 @@ export async function getAgenda(
     })
   }
   const scope = await staffScope(ctx, who)
-  const visible = await visibleProfessionals(ctx, who, scope, professionalId)
+  const seen = await visibleProfessionals(ctx, who, scope, professionalId)
+  // Na unidade: só as colunas de quem atende nela (quem não tem unidade ligada atende em todas).
+  const serves = unitId ? await unitServer(ctx.db, unitId) : null
+  const visible = serves ? { ...seen, list: seen.list.filter((p) => serves(p.id)) } : seen
   const everyone = visible.open
   const scopeIds = visible.list.map((p) => p.id)
 
@@ -201,6 +206,8 @@ export async function getAgenda(
           where: {
             ...byOwner,
             startsAt: { gte: start, lt: end },
+            // Atendimentos sem unidade (de antes das unidades) aparecem em qualquer filtro: nada some da agenda.
+            ...(unitId ? { OR: [{ unitId }, { unitId: null }] } : {}),
             ...(includeCanceled ? {} : { status: { not: 'CANCELED' } }),
           },
           include,

@@ -64,6 +64,7 @@ describe('createProfessional', () => {
     await makeService(b.id, { archivedAt: new Date() })
     const p = await createProfessional(ctx, { name: '  Ana  ' })
     expect(p).toEqual({
+      unitIds: [],
       id: p.id,
       name: 'Ana',
       bio: null,
@@ -189,9 +190,9 @@ describe('listProfessionals e getProfessional', () => {
     const cliente = await ctxCliente(b)
     const lista = await listProfessionals(cliente, { includeInactive: true, includeArchived: true })
     expect(lista).toHaveLength(1)
-    expect(Object.keys(lista[0] ?? {}).sort()).toEqual(['avatarUrl', 'bio', 'id', 'name', 'serviceIds'])
+    expect(Object.keys(lista[0] ?? {}).sort()).toEqual(['avatarUrl', 'bio', 'id', 'name', 'serviceIds', 'unitIds'])
     expect(lista[0]).toMatchObject({ id: ativo.id })
-    expect(Object.keys(await getProfessional(cliente, ativo.id)).sort()).toEqual(['avatarUrl', 'bio', 'id', 'name', 'serviceIds'])
+    expect(Object.keys(await getProfessional(cliente, ativo.id)).sort()).toEqual(['avatarUrl', 'bio', 'id', 'name', 'serviceIds', 'unitIds'])
     expect((await domainError(getProfessional(cliente, inativo.id))).code).toBe('not_found')
     expect((await domainError(getProfessional(cliente, arq.id))).code).toBe('not_found')
     const equipe = await makeCtx(b)

@@ -109,6 +109,19 @@ O ESLint impõe as fronteiras: cliente Prisma cru só em `src/server/db`, `auth`
   com a impressão grava, e o que sobrepõe um normal vira encaixe (`is_squeeze_in`, `scheduling/squeeze-in.ts`). Quando um normal sai,
   os encaixes do intervalo são reavaliados na mesma transação.
 
+## Unidades (várias lojas físicas)
+
+- Tabelas de conta `units` e `professional_units` (profissional sem ligação atende em todas) e `appointments.unit_id` (FK composta,
+  `RESTRICT`); `businesses.is_franchise` é só informativo. O domínio mora em `domain/units/` (`units.ts`, `professional-units.ts`,
+  `choices.ts`); na interface a loja física é "Unidade" ("Loja" é o módulo de produtos).
+- Uma regra só decide "várias unidades": `multiUnit` (2 ou mais unidades ativas e não arquivadas; cacheada por requisição). Com 0 ou 1,
+  `resolveBookingUnit` devolve `null` e ignora o `unitId` enviado: nenhum passo, filtro ou coluna novo, e o agendamento fica sem unidade.
+  Com 2 ou mais, a unidade é obrigatória em `getAvailability`, nas buscas de dias e em `bookAppointment` (cliente e equipe).
+- `listCandidates(ctx, serviceIds, db, unitId)` filtra quem atende na unidade; remarcar usa a unidade do agendamento e recusa o
+  profissional que não atende nela; `adjustAppointment` troca a unidade (só a equipe). Expediente e sobreposição seguem por profissional.
+- Arquivar unidade não apaga atendimentos: os futuros continuam válidos. `getAgenda` com `unitId` limita as colunas a quem atende na
+  unidade e os atendimentos aos dela (os sem unidade, anteriores às unidades, aparecem em qualquer filtro).
+
 ## Isolamento entre contas
 
 Cada negócio é uma conta (`businesses`). Os modelos são classificados em `src/server/db/models.ts` (de conta,

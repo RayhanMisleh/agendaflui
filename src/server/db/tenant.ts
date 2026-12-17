@@ -118,6 +118,8 @@ const CAMPOS_DA_CONTA_EDITAVEIS: readonly string[] = [
   'postalCode',
   // Controle de edição da conta: o dono grava o contato sobre a versão lida, a mesma que o painel dev confere.
   'version',
+  // "Sou franqueado" (informativo): o dono marca nas Unidades.
+  'isFranchise',
 ]
 
 function conferirCamposDaConta(data: Args): Args {

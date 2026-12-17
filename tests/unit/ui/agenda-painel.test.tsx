@@ -27,6 +27,7 @@ const detalhe = (id: string, status: PageDetail['status'], extra: Partial<PageDe
   customer: { id: 'c1', name: `Cliente ${id}`, phoneLabel: '(92) 99999-0000' },
   professional: { id: 'p1', name: 'Bia' },
   pet: null,
+  unit: null,
   squeezeIn: false,
   items: [{ serviceId: 's1', name: 'Banho', priceCents: 5000, durationMin: 45, variant: null }],
   totalCents: 5000,
@@ -52,6 +53,7 @@ const item = (id: string, status: PageDetail['status'], canFinish = false) => ({
   squeezeIn: false,
   services: 'Banho',
   totalCents: 5000,
+  unit: null,
   canFinish,
 })
 
@@ -75,6 +77,8 @@ const pagina = (extra: Partial<AgendaPage> = {}): AgendaPage => ({
     { id: 'p1', name: 'Bia', avatarUrl: null, colorIndex: 0 },
     { id: 'p2', name: 'Caio', avatarUrl: null, colorIndex: 1 },
   ],
+  units: [],
+  unitId: null,
   selected: [],
   showCanceled: false,
   closed: { closed: false, reason: null },

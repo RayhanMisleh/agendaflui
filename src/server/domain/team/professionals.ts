@@ -15,6 +15,8 @@ export type ProfessionalView = {
   bio: string | null
   avatarUrl: string | null
   serviceIds: string[]
+  /** Unidades onde atende; vazio = todas (e em conta de uma unidade só, sempre vazio de efeito). */
+  unitIds: string[]
   /** Os cinco campos abaixo são da equipe: o cliente do app e o visitante só recebem os de cima (as chaves nem existem). */
   commissionBps?: number
   active?: boolean
@@ -66,6 +68,7 @@ const idSchema = z.uuid()
 const listOptionsSchema = z.object({
   includeInactive: z.boolean().optional(),
   includeArchived: z.boolean().optional(),
+  unitId: z.uuid('Escolha uma unidade válida.').optional(),
   serviceIds: z
     .array(z.string())
     .max(10, 'Filtre por no máximo 10 serviços.')
@@ -74,10 +77,10 @@ const listOptionsSchema = z.object({
 })
 
 type ProfessionalRow = Prisma.ProfessionalGetPayload<{
-  include: { avatar: true; services: { select: { serviceId: true } } }
+  include: { avatar: true; services: { select: { serviceId: true } }; units: { select: { unitId: true } } }
 }>
 
-const withRelations = { avatar: true, services: { select: { serviceId: true } } } as const
+const withRelations = { avatar: true, services: { select: { serviceId: true } }, units: { select: { unitId: true } } } as const
 
 /** A comissão real só aparece para quem gere a equipe (inclui o suporte) e na ficha do próprio profissional. */
 function seesCommission(ctx: TenantContext, row: ProfessionalRow, ownId: string | null): boolean {
@@ -92,6 +95,7 @@ function toView(ctx: TenantContext, row: ProfessionalRow, ownId: string | null =
     bio: row.bio,
     avatarUrl: ctx.channel === 'app' ? publicUploadUrl(row.avatar) : uploadUrl(row.avatar),
     serviceIds: row.services.map((s) => s.serviceId).sort(),
+    unitIds: row.units.map((u) => u.unitId).sort(),
   }
   if (isCustomer(ctx)) return view
   return {
@@ -165,9 +169,9 @@ async function replaceServices(tx: TenantTx, ctx: TenantContext, professionalId:
 
 export async function listProfessionals(
   ctx: TenantContext,
-  opts: { includeInactive?: boolean; includeArchived?: boolean; serviceIds?: string[] } = {},
+  opts: { includeInactive?: boolean; includeArchived?: boolean; serviceIds?: string[]; unitId?: string } = {},
 ): Promise<ProfessionalView[]> {
-  const { includeInactive, includeArchived, serviceIds } = parse(listOptionsSchema, opts)
+  const { includeInactive, includeArchived, serviceIds, unitId } = parse(listOptionsSchema, opts)
   const customer = isCustomer(ctx)
   const rows = await ctx.db.professional.findMany({
     where: {
@@ -176,6 +180,8 @@ export async function listProfessionals(
       ...(serviceIds && serviceIds.length > 0
         ? { AND: [...new Set(serviceIds)].map((serviceId) => ({ services: { some: { serviceId } } })) }
         : {}),
+      // Só quem atende na unidade (sem nenhuma unidade ligada atende em todas).
+      ...(unitId ? { OR: [{ units: { none: {} } }, { units: { some: { unitId } } }] } : {}),
     },
     include: withRelations,
     orderBy: [{ displayOrder: 'asc' }, { name: 'asc' }, { id: 'asc' }],

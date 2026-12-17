@@ -103,6 +103,9 @@ Menu conforme capacidade e módulos (`src/ui/shells/painel-nav.ts`):
 - **A equipe** marca em qualquer minuto, com duração livre (5 a 720 min). Conflito pede confirmação; confirmado, o
   agendamento que sobrepõe um normal vira **encaixe** (`is_squeeze_in`). Encaixe não entra na restrição de sobreposição e o
   cliente não o vê como tal. Quando um normal sai, os encaixes do intervalo são reavaliados.
+- **Unidades** (lojas físicas): a conta com 0 ou 1 unidade ativa funciona como sempre. Com 2 ou mais, cada agendamento tem uma
+  unidade (o cliente escolhe depois dos serviços; a equipe escolhe ao marcar), o profissional atende nas unidades ligadas a ele (sem
+  ligação, em todas) e remarcar mantém a unidade. O dono cadastra as unidades e marca se é franquia.
 - Situações: pendente, confirmado, concluído, cancelado, falta. Sem confirmação automática, o pedido do cliente fica pendente.
 - Fuso e horário de verão: `docs/TEMPO.md`.
 

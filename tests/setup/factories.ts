@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { Appointment, BillingPlan, AppointmentStatus, AuditLog, Business, CalendarConnection, CalendarConnectionStatus, Customer, Membership, MembershipRole, OnboardingProgress, OnboardingStep, Pet, Prisma, PriceVariant, Professional, Service, ServicePrice, Upload, User, WorkingHours } from '@/server/db/generated/client'
+import type { Appointment, BillingPlan, AppointmentStatus, AuditLog, Business, CalendarConnection, CalendarConnectionStatus, Customer, Membership, MembershipRole, OnboardingProgress, OnboardingStep, Pet, Prisma, PriceVariant, Professional, Service, ServicePrice, Unit, Upload, User, WorkingHours } from '@/server/db/generated/client'
 import { hashPassword } from '@/server/auth/password'
 import type { GoogleLink } from '@/server/auth/person'
 import type { PlatformAdmin } from '@/server/db/generated/client'
@@ -180,6 +180,21 @@ export async function makeCustomer(
       businessId,
     },
   })
+}
+
+/** Unidade (loja física) direto no banco. */
+export async function makeUnit(
+  businessId: string,
+  overrides: Partial<Omit<Prisma.UnitUncheckedCreateInput, 'businessId'>> = {},
+): Promise<Unit> {
+  return prisma.unit.create({
+    data: { name: `Unidade ${sufixo()}`, addressLine: 'Rua das Flores, 10', city: 'Curitiba', state: 'PR', ...overrides, businessId },
+  })
+}
+
+/** Liga o profissional às unidades (sem ligação ele atende em todas). */
+export async function linkProfessionalUnits(businessId: string, professionalId: string, unitIds: string[]): Promise<void> {
+  await prisma.professionalUnit.createMany({ data: unitIds.map((unitId) => ({ businessId, professionalId, unitId })) })
 }
 
 /** Intervalos de expediente de um dia da semana, direto no banco. */
