@@ -36,21 +36,23 @@ function Linha({
   const duracao = Number(valores[nomes.duration]) || linha?.durationMin
   return (
     <li className={`af-varrow${ligada ? '' : ' af-varrow--off'}`}>
-      <span className="af-varrow__art" aria-hidden="true">
-        <PetIllustration variant={variant} size={36} />
-      </span>
-      <span className="af-varrow__name">{rotulo}</span>
-      <Checkbox
-        name={nomes.on}
-        className="af-varrow__on"
-        label={
-          <>
-            <span className="af-sr">{rotulo}: </span>Atende
-          </>
-        }
-        checked={ligada}
-        onChange={(e) => setLigada(e.target.checked)}
-      />
+      <div className="af-varrow__head">
+        <span className="af-varrow__art" aria-hidden="true">
+          <PetIllustration variant={variant} size={36} />
+        </span>
+        <span className="af-varrow__name">{rotulo}</span>
+        <Checkbox
+          name={nomes.on}
+          className="af-varrow__on"
+          label={
+            <>
+              <span className="af-sr">{rotulo}: </span>Atende
+            </>
+          }
+          checked={ligada}
+          onChange={(e) => setLigada(e.target.checked)}
+        />
+      </div>
       <Field label="Preço (R$)" error={erros[nomes.price]} className="af-varrow__price">
         <MoneyField name={nomes.price} defaultValue={valores[nomes.price] ?? (linha ? formatMoneyInput(linha.priceCents) : '')} disabled={!ligada} />
       </Field>

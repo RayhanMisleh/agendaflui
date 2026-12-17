@@ -261,6 +261,7 @@
     display: grid;
     gap: 0.75rem;
     min-width: 0;
+    container-type: inline-size;
   }
   .af-varrows__list {
     display: grid;
@@ -271,8 +272,7 @@
   }
   .af-varrow {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.5rem 0.75rem;
     padding: 0.75rem;
     border: 1px solid var(--line);
@@ -280,7 +280,14 @@
     background-color: var(--surface);
     min-width: 0;
   }
+  .af-varrow__head {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+  }
   .af-varrow__art {
+    flex: none;
     display: grid;
     place-items: center;
     width: 2.5rem;
@@ -290,12 +297,17 @@
     color: var(--brand-text);
   }
   .af-varrow__name {
+    flex: 1;
+    min-width: 0;
     font-weight: 700;
     overflow-wrap: anywhere;
+    text-wrap: balance;
+  }
+  .af-varrow__on {
+    flex: none;
   }
   .af-varrow__price,
   .af-varrow__duration {
-    grid-column: 1 / -1;
     min-width: 0;
   }
   .af-varrow--off {
@@ -307,13 +319,13 @@
   .af-varrow--off .af-varrow__duration {
     opacity: 0.55;
   }
-  @media (min-width: 561px) {
+  /* A largura que vale é a da folha, não a da tela: preço e duração lado a lado quando cabem. */
+  @container (min-width: 22rem) {
     .af-varrow {
-      grid-template-columns: auto minmax(8rem, 1fr) auto minmax(7rem, 9rem) minmax(7rem, 9rem);
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    .af-varrow__price,
-    .af-varrow__duration {
-      grid-column: auto;
+    .af-varrow__head {
+      grid-column: 1 / -1;
     }
   }
 
