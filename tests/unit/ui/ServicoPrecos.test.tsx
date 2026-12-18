@@ -17,13 +17,15 @@ test('sem servesCats não renderiza a linha Gato e, com ele, renderiza', () => {
 
 test('as linhas mostram o porte e a faixa de peso', () => {
   render(<ServicoPrecos {...props} servesCats={false} />)
-  expect(screen.getByText('Pequeno · até 10 kg')).toBeInTheDocument()
-  expect(screen.getByText('Gigante · acima de 45 kg')).toBeInTheDocument()
+  expect(screen.getByText('Pequeno')).toBeInTheDocument()
+  expect(screen.getByText('até 10 kg')).toBeInTheDocument()
+  expect(screen.getByText('Gigante')).toBeInTheDocument()
+  expect(screen.getByText('acima de 45 kg')).toBeInTheDocument()
 })
 
 test('desmarcar "Atende" desabilita os campos da linha', async () => {
   render(<ServicoPrecos {...props} servesCats={false} />)
-  const linha = screen.getByText('Médio · 10 a 25 kg').closest('li') as HTMLElement
+  const linha = screen.getByText('10 a 25 kg').closest('li') as HTMLElement
   const preco = linha.querySelector<HTMLInputElement>('[name="v_DOG_MEDIUM_price"]')
   const duracao = linha.querySelector<HTMLSelectElement>('[name="v_DOG_MEDIUM_duration"]')
   expect(preco).toBeEnabled()

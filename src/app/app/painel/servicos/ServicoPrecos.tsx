@@ -14,7 +14,8 @@ type Valores = Record<string, string>
 
 function Linha({
   variant,
-  rotulo,
+  nome,
+  faixa,
   step,
   linha,
   valores,
@@ -22,7 +23,9 @@ function Linha({
   padrao,
 }: {
   variant: PriceVariant
-  rotulo: string
+  /** Nome do porte e, à parte, a faixa de peso (segunda linha, sem o ponto separador). */
+  nome: string
+  faixa: string | undefined
   step: number
   linha: LinhaPreco | undefined
   valores: Valores
@@ -34,13 +37,18 @@ function Linha({
   const marcada = valores[nomes.on]
   const [ligada, setLigada] = useState(marcada !== undefined ? marcada === 'on' : linha ? true : padrao)
   const duracao = Number(valores[nomes.duration]) || linha?.durationMin
+  const rotulo = faixa ? `${nome} · ${faixa}` : nome
+  const foraDaGrade = duracao !== undefined && duracao % step !== 0
   return (
-    <li className={`af-varrow${ligada ? '' : ' af-varrow--off'}`}>
+    <li className={`af-varrow${ligada ? '' : ' af-varrow--off'}${foraDaGrade ? ' af-varrow--stack' : ''}`}>
       <div className="af-varrow__head">
         <span className="af-varrow__art" aria-hidden="true">
           <PetIllustration variant={variant} size={36} />
         </span>
-        <span className="af-varrow__name">{rotulo}</span>
+        <span className="af-varrow__name" aria-hidden="true">
+          <span className="af-varrow__title">{nome}</span>
+          {faixa ? <span className="af-varrow__range">{faixa}</span> : null}
+        </span>
         <Checkbox
           name={nomes.on}
           className="af-varrow__on"
@@ -91,7 +99,8 @@ export function ServicoPrecos({
           <Linha
             key={d.key}
             variant={d.key}
-            rotulo={d.rangeLabel ? `${d.shortLabel} · ${d.rangeLabel}` : d.shortLabel}
+            nome={d.shortLabel}
+            faixa={d.rangeLabel || undefined}
             step={step}
             linha={prices.find((p) => p.variant === d.key)}
             valores={valores}

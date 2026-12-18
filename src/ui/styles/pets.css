@@ -301,7 +301,13 @@
     min-width: 0;
     font-weight: 700;
     overflow-wrap: anywhere;
-    text-wrap: balance;
+    display: grid;
+  }
+  .af-varrow__range {
+    font-weight: 400;
+    font-size: 0.8125rem;
+    color: var(--ink-muted);
+    white-space: nowrap;
   }
   .af-varrow__on {
     flex: none;
@@ -320,11 +326,12 @@
     opacity: 0.55;
   }
   /* A largura que vale é a da folha, não a da tela: preço e duração lado a lado quando cabem. */
-  @container (min-width: 22rem) {
-    .af-varrow {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Duração com "(fora da grade)" pede coluna larga: empilha (af-varrow--stack) quando o valor foge da grade. */
+  @container (min-width: 26rem) {
+    .af-varrow:not(.af-varrow--stack) {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
     }
-    .af-varrow__head {
+    .af-varrow:not(.af-varrow--stack) .af-varrow__head {
       grid-column: 1 / -1;
     }
   }

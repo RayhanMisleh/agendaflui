@@ -165,7 +165,7 @@ function ServicoCampos({ servico, ctx, state }: { servico: ServicoLinha | null; 
           ) : null}
         </>
       ) : (
-        <div className="af-formgrid">
+        <div className={`af-formgrid${Number(v.durationMin) > 0 && Number(v.durationMin) % ctx.step !== 0 ? ' af-formgrid--stack' : ''}`}>
           <Field label="Preço (R$)" error={state.fields.price}>
             <MoneyField id="servico-preco" name="price" defaultValue={v.price ?? ''} />
           </Field>
