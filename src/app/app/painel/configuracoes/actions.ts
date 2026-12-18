@@ -5,7 +5,10 @@ import { DEFAULT_NOTIFICATION_SETTINGS, updateNotificationSettings } from '@/ser
 import type { NotificationSettings } from '@/server/domain/settings/notification-settings'
 import { updateNicheOptions } from '@/server/domain/settings/niche-settings'
 import { updateSchedulingRules } from '@/server/domain/settings/scheduling-rules'
+import { lookupUnitPostalCode } from '@/server/domain/units/cep'
+import { archiveUnit, createUnit, reorderUnits, restoreUnit, setFranchise, updateUnit } from '@/server/domain/units/units'
 import { erroDeCampo, feito, ler } from '@/app/_lib/campos'
+import { camposDaUnidade, entradaDaUnidade, moverNaLista } from '@/app/_lib/unidades'
 import type { Campos } from '@/app/_lib/campos'
 import { tenantAction } from '../_lib/action'
 import { atualizarPainel } from '../_lib/revalidar'
@@ -46,7 +49,10 @@ export const salvarCores = tenantAction(
   (fd) => ler(fd, ['version', 'primary', 'accent']),
   async (ctx, v) => {
     try {
-      await updateBrandColors(ctx, versao(v), { primary: (v.primary ?? '').trim(), accent: (v.accent ?? '').trim() })
+      await updateBrandColors(ctx, versao(v), {
+        primary: (v.primary ?? '').trim(),
+        accent: (v.accent ?? '').trim(),
+      })
     } catch (err) {
       throw comConflito(err)
     }
@@ -93,7 +99,10 @@ export const salvarAnimais = tenantAction(
   (fd) => ler(fd, ['version'], ['servesCats']),
   async (ctx, v) => {
     try {
-      await updateNicheOptions(ctx, { servesCats: v.servesCats === 'on', version: versao(v) })
+      await updateNicheOptions(ctx, {
+        servesCats: v.servesCats === 'on',
+        version: versao(v),
+      })
     } catch (err) {
       throw comConflito(err)
     }
@@ -137,10 +146,17 @@ export const criarFechamento = tenantAction(
   'manage_settings',
   (fd) => ler(fd, ['startDate', 'endDate', 'reason', 'confirm']),
   async (ctx, v): Promise<ResultadoFechamento> => {
-    const intervalo = { startDate: v.startDate ?? '', endDate: v.endDate ?? '' }
+    const intervalo = {
+      startDate: v.startDate ?? '',
+      endDate: v.endDate ?? '',
+    }
     const { affectedAppointments } = await previewClosure(ctx, intervalo)
     if (affectedAppointments > 0 && v.confirm !== assinaturaDe(v)) {
-      return { gravado: false, afetados: affectedAppointments, assinatura: assinaturaDe(v) }
+      return {
+        gravado: false,
+        afetados: affectedAppointments,
+        assinatura: assinaturaDe(v),
+      }
     }
     await createClosure(ctx, { ...intervalo, reason: v.reason ?? '' })
     atualizarPainel()
@@ -148,7 +164,13 @@ export const criarFechamento = tenantAction(
   },
   (r, v) =>
     r.gravado
-      ? feito('Fechamento criado.', { ...v, confirm: '', startDate: '', endDate: '', reason: '' })
+      ? feito('Fechamento criado.', {
+          ...v,
+          confirm: '',
+          startDate: '',
+          endDate: '',
+          reason: '',
+        })
       : {
           ok: false,
           message: `Este fechamento cobre ${r.afetados} ${r.afetados === 1 ? 'agendamento' : 'agendamentos'}. Eles não são cancelados. Confirme para fechar mesmo assim.`,
@@ -166,4 +188,83 @@ export const removerFechamento = tenantAction(
     return 'Fechamento removido.'
   },
   (mensagem, v) => feito(mensagem, v),
+)
+
+// ---------------------------------------------------------------- unidades
+
+export const salvarFranquia = tenantAction(
+  'manage_settings',
+  (fd) => ler(fd, [], ['isFranchise']),
+  async (ctx, v) => {
+    await setFranchise(ctx, v.isFranchise === 'on')
+    atualizarPainel()
+    return 'Franquia salva.'
+  },
+  (mensagem, v) => feito(mensagem, v),
+)
+
+export const criarUnidade = tenantAction(
+  'manage_settings',
+  (fd) => ler(fd, camposDaUnidade()),
+  async (ctx, v) => {
+    const u = await createUnit(ctx, entradaDaUnidade(v))
+    atualizarPainel()
+    return `${u.name} adicionada.`
+  },
+  (mensagem) => feito(mensagem, {}),
+)
+
+export const salvarUnidade = tenantAction(
+  'manage_settings',
+  (fd) => ler(fd, ['id', ...camposDaUnidade()], ['active']),
+  async (ctx, v) => {
+    const u = await updateUnit(ctx, v.id ?? '', {
+      ...entradaDaUnidade(v),
+      active: v.active === 'on',
+    })
+    atualizarPainel()
+    return `${u.name} salva.`
+  },
+  (mensagem, v) => feito(mensagem, v),
+)
+
+export const arquivarUnidade = tenantAction(
+  'manage_settings',
+  (fd) => ler(fd, ['id']),
+  async (ctx, v) => {
+    await archiveUnit(ctx, v.id ?? '')
+    atualizarPainel()
+    return 'Unidade arquivada.'
+  },
+  (mensagem, v) => feito(mensagem, v),
+)
+
+export const restaurarUnidade = tenantAction(
+  'manage_settings',
+  (fd) => ler(fd, ['id']),
+  async (ctx, v) => {
+    const u = await restoreUnit(ctx, v.id ?? '')
+    atualizarPainel()
+    return `${u.name} restaurada.`
+  },
+  (mensagem, v) => feito(mensagem, v),
+)
+
+export const moverUnidade = tenantAction(
+  'manage_settings',
+  (fd) => ler(fd, ['id', 'sentido', 'ids']),
+  async (ctx, v) => {
+    await reorderUnits(ctx, moverNaLista(v.ids ?? '', v.id ?? '', v.sentido ?? ''))
+    atualizarPainel()
+    return 'Ordem salva.'
+  },
+  (mensagem, v) => feito(mensagem, v),
+)
+
+/** Rua, cidade e estado de um CEP para o formulário da unidade (volta em `values`; erro volta em `message`). */
+export const consultarCepDaUnidade = tenantAction(
+  'manage_settings',
+  (fd) => ler(fd, ['cep']),
+  (ctx, v) => lookupUnitPostalCode(ctx, v.cep ?? ''),
+  (r, v) => feito('', v, { street: r.street, city: r.city, state: r.state }),
 )

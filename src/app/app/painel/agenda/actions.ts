@@ -71,7 +71,7 @@ const confirmacaoDe = (v: Campos): { acknowledged?: string } => ((v.ack ?? '').t
 
 // ---------------------------------------------------------------- marcar
 
-const MARCAR = ['customerId', 'petId', 'professionalId', 'startsAt', 'date', 'time', 'durationMin', 'ack', 'notes'] as const
+const MARCAR = ['customerId', 'petId', 'unitId', 'professionalId', 'startsAt', 'date', 'time', 'durationMin', 'ack', 'notes'] as const
 
 export const marcarHorario = tenantAction(
   'view_own_agenda',
@@ -89,6 +89,7 @@ export const marcarHorario = tenantAction(
         serviceIds,
         startsAt,
         ...((v.petId ?? '') === '' ? {} : { petId: v.petId ?? null }),
+        ...((v.unitId ?? '') === '' ? {} : { unitId: v.unitId ?? null }),
         ...duracao,
         ...confirmacaoDe(v),
         professionalId: (v.professionalId ?? '') === '' ? null : (v.professionalId ?? null),
@@ -120,7 +121,9 @@ export const mudarSituacao = tenantAction(
     const id = v.id ?? ''
     let mensagem: string
     if (v.to === 'cancel') {
-      await cancelAppointment(ctx, id, { reason: (v.reason ?? '').trim() === '' ? null : (v.reason ?? '').trim() })
+      await cancelAppointment(ctx, id, {
+        reason: (v.reason ?? '').trim() === '' ? null : (v.reason ?? '').trim(),
+      })
       mensagem = 'Atendimento cancelado.'
     } else {
       const mudanca = Object.hasOwn(MUDANCAS, v.to ?? '') ? MUDANCAS[v.to as keyof typeof MUDANCAS] : undefined
@@ -152,11 +155,24 @@ export const avisarLivre = tenantAction(
  */
 export const ajustarAtendimento = tenantAction(
   'view_own_agenda',
-  (fd): Campos => ({ ...ler(fd, ['id', 'petId', 'price', 'notes', 'durationMin', 'ack']), serviceIds: lista(fd, 'serviceIds') }),
+  (fd): Campos => ({
+    ...ler(fd, ['id', 'petId', 'unitId', 'price', 'notes', 'durationMin', 'ack']),
+    serviceIds: lista(fd, 'serviceIds'),
+  }),
   async (ctx, v) => {
     const atual = await getAppointment(ctx, v.id ?? '')
-    const mudanca: { serviceIds?: string[]; petId?: string; durationMin?: number; totalCents?: number; notes?: string | null; acknowledged?: string } = { ...confirmacaoDe(v) }
+    const mudanca: {
+      serviceIds?: string[]
+      petId?: string
+      unitId?: string
+      durationMin?: number
+      totalCents?: number
+      notes?: string | null
+      acknowledged?: string
+    } = { ...confirmacaoDe(v) }
     if ((v.petId ?? '') !== '' && v.petId !== atual.pet?.id) mudanca.petId = v.petId
+    // A unidade só vai quando mudou (ou quando o atendimento antigo, sem unidade, ganha uma).
+    if ((v.unitId ?? '') !== '' && v.unitId !== atual.unit?.id) mudanca.unitId = v.unitId
     const servicos = ids(v.serviceIds)
     const antes = atual.items.map((i) => i.serviceId)
     if (servicos.length > 0 && (servicos.length !== antes.length || servicos.some((s) => !antes.includes(s)))) mudanca.serviceIds = servicos
@@ -210,7 +226,12 @@ export const remarcarAtendimento = tenantAction(
     }
     const duracao = duracaoDe(v)
     try {
-      const r = await rescheduleAppointment(ctx, v.id ?? '', { startsAt, ...duracao, ...confirmacaoDe(v), ...((v.professionalId ?? '') === '' ? {} : { professionalId: v.professionalId ?? null }) })
+      const r = await rescheduleAppointment(ctx, v.id ?? '', {
+        startsAt,
+        ...duracao,
+        ...confirmacaoDe(v),
+        ...((v.professionalId ?? '') === '' ? {} : { professionalId: v.professionalId ?? null }),
+      })
       atualizarPainel()
       return `${r.customer.name} remarcado para ${r.local.start} com ${r.professional.name}.`
     } catch (err) {

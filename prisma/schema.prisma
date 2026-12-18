@@ -335,6 +335,8 @@ model Business {
   billingPlanId String?        @map("billing_plan_id") @db.Uuid
   /// Teste grátis: a cobrança começa neste dia (o último dia grátis é a véspera); nulo: sem teste.
   trialEndsOn   DateTime?      @map("trial_ends_on") @db.Date
+  /// Informativo: o dono marcou "sou franqueado" (unidades, abaixo).
+  isFranchise   Boolean        @default(false) @map("is_franchise")
   createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -358,6 +360,8 @@ model Business {
   services             Service[]
   servicePrices        ServicePrice[]
   professionalServices ProfessionalService[]
+  units                Unit[]
+  professionalUnits    ProfessionalUnit[]
   workingHours         WorkingHours[]
   timeBlocks           TimeBlock[]
   closures             BusinessClosure[]
@@ -711,6 +715,7 @@ model Professional {
   workingHours WorkingHours[]
   timeBlocks   TimeBlock[]
   appointments Appointment[]
+  units        ProfessionalUnit[]
 
   @@unique([businessId, id])
   @@map("professionals")
@@ -761,6 +766,47 @@ model ProfessionalService {
   @@unique([professionalId, serviceId])
   @@index([serviceId])
   @@map("professional_services")
+}
+
+/// Unidade: uma loja física da conta. Conta com 0 ou 1 unidade ativa se comporta como sempre; com 2 ou mais, o cliente escolhe
+/// a unidade ao agendar. Nome único entre as não arquivadas (índice parcial só no SQL: `units_business_id_name_active_key`).
+model Unit {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  businessId   String    @map("business_id") @db.Uuid
+  name         String
+  addressLine  String    @default("") @map("address_line")
+  city         String    @default("")
+  state        String    @default("")
+  postalCode   String    @default("") @map("postal_code")
+  phone        String?
+  displayOrder Int       @default(0) @map("display_order")
+  active       Boolean   @default(true)
+  archivedAt   DateTime? @map("archived_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  business      Business           @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  professionals ProfessionalUnit[]
+  appointments  Appointment[]
+
+  @@unique([businessId, id])
+  @@map("units")
+}
+
+/// Onde o profissional atende. Profissional sem nenhuma linha atende em todas as unidades.
+model ProfessionalUnit {
+  businessId     String   @map("business_id") @db.Uuid
+  professionalId String   @map("professional_id") @db.Uuid
+  unitId         String   @map("unit_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  business     Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  professional Professional @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+  unit         Unit         @relation(fields: [unitId], references: [id], onDelete: Cascade)
+
+  @@id([professionalId, unitId])
+  @@index([businessId, unitId])
+  @@map("professional_units")
 }
 
 model WorkingHours {
@@ -825,6 +871,8 @@ model Appointment {
   // Pet do atendimento (conta pet). Nulo em agendamentos antigos e em contas sem nicho. No SQL: FK composta
   // `appointments_pet_id_same_customer_fkey` (o pet é do cliente do agendamento).
   petId                  String?           @map("pet_id") @db.Uuid
+  // Unidade (loja física) do atendimento: só em conta de várias unidades. No SQL: FK composta `appointments_unit_id_same_business_fkey`.
+  unitId                 String?           @map("unit_id") @db.Uuid
   // Encaixe: a equipe marcou por cima de outro agendamento normal. A restrição `appointments_no_overlap` só vale entre normais.
   isSqueezeIn            Boolean           @default(false) @map("is_squeeze_in")
   startsAt               DateTime          @map("starts_at") @db.Timestamptz(3)
@@ -856,6 +904,7 @@ model Appointment {
   customer     Customer     @relation(fields: [customerId], references: [id], onDelete: Restrict)
   professional Professional @relation(fields: [professionalId], references: [id], onDelete: Restrict)
   pet          Pet?         @relation(fields: [petId], references: [id], onDelete: Restrict)
+  unit         Unit?        @relation(fields: [unitId], references: [id], onDelete: Restrict)
 
   items         AppointmentItem[]
   notifications Notification[]
@@ -869,6 +918,7 @@ model Appointment {
   @@index([businessId, endsAt])
   @@index([businessId, customerId, startsAt])
   @@index([businessId, petId, startsAt])
+  @@index([businessId, unitId, startsAt])
   @@index([startsAt])
   @@index([businessId, createdAt])
   @@map("appointments")
@@ -1421,6 +1471,7 @@ model ServicePrice {
 
 enum OnboardingStep {
   STORE
+  UNITS
   BRAND
   ANIMALS
   SERVICES

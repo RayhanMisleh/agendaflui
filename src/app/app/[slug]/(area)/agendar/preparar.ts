@@ -7,6 +7,7 @@ import { z } from '@/server/domain/errors'
 import { listMyPets } from '@/server/domain/pets/pets'
 import { getNicheSettings } from '@/server/domain/settings/niche-settings'
 import { listProfessionals } from '@/server/domain/team/professionals'
+import { listUnits, multiUnit } from '@/server/domain/units/units'
 import { filtrarPedidos, type ServicoPedido } from './fluxo'
 import type { PetDoFluxo } from './tipos'
 
@@ -15,6 +16,9 @@ export type InicialDaCascata = {
   serviceIds: string[]
   professionalId?: string | null
   singleProfessional: boolean
+  /** Conta de várias unidades, e a unidade pedida (`?unidade=`, só se for ativa). */
+  multi: boolean
+  unitId: string | null
   pedidos: ServicoPedido[]
   aviso: string | null
 }
@@ -74,10 +78,14 @@ export async function prepararCascata(visit: CustomerVisit, sp: Record<string, s
       aviso = filtro.aviso
     }
   }
+  const multi = await multiUnit(ctx)
+  const unidades = multi ? await listUnits(ctx) : []
+  const unitId = multi && serviceIds.length > 0 ? (unidades.find((u) => u.id === um(sp.unidade))?.id ?? null) : null
   let professionalId: string | null | undefined
   let single = false
-  if (serviceIds.length > 0) {
-    const quem = await listProfessionals(ctx, { serviceIds })
+  // Em conta de várias unidades o profissional só se decide depois da unidade (o passo dela vem antes).
+  if (serviceIds.length > 0 && (!multi || unitId !== null)) {
+    const quem = await listProfessionals(ctx, { serviceIds, ...(unitId ? { unitId } : {}) })
     const pedido = um(sp.profissional)
     if (quem.length === 1 && quem[0]) {
       single = true
@@ -89,6 +97,6 @@ export async function prepararCascata(visit: CustomerVisit, sp: Record<string, s
   return {
     pets,
     semPets: nicho.niche !== null && meus.length === 0,
-    inicial: { petId, serviceIds, ...(professionalId !== undefined ? { professionalId } : {}), singleProfessional: single, pedidos: pedidosDoFluxo, aviso },
+    inicial: { petId, serviceIds, ...(professionalId !== undefined ? { professionalId } : {}), singleProfessional: single, multi, unitId, pedidos: pedidosDoFluxo, aviso },
   }
 }

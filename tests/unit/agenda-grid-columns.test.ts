@@ -21,7 +21,7 @@ test('semana: uma coluna por dia, com o dia abreviado e o número, e sem profiss
 })
 
 test('a cor é a do profissional quando vários aparecem; um só, a da situação', () => {
-  const p = (id: string) => ({ id, name: id, avatarUrl: null, colorIndex: 0 })
+  const p = (id: string) => ({ id, name: id, avatarUrl: null, colorIndex: 0, unitIds: [] })
   expect(porProfissional(page({ professionals: [p('a'), p('b')] }))).toBe(true)
   expect(porProfissional(page({ professionals: [p('a'), p('b')], selected: ['a'] }))).toBe(false)
   expect(porProfissional(page({ professionals: [p('a'), p('b'), p('c')], selected: ['a', 'b'] }))).toBe(true)

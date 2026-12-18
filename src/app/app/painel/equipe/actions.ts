@@ -5,6 +5,7 @@ import { addTeamMember, changeAccessRole, inviteAccess, resendAccessInvite, send
 import { updateProfessional } from '@/server/domain/team/professionals'
 import { removeProfessional } from '@/server/domain/team/removal'
 import { createTimeBlock, deleteTimeBlock, previewTimeBlock } from '@/server/domain/team/time-blocks'
+import { collapseToAllUnits, setProfessionalUnits } from '@/server/domain/units/professional-units'
 import { setWeekSchedule } from '@/server/domain/team/working-hours'
 import { isLocalDate, isLocalTime, toInstant } from '@/server/time'
 import { conviteNaoEnviado, erroDeCampo, feito, ler, renomear } from '@/app/_lib/campos'
@@ -55,7 +56,11 @@ export const cadastrarNaEquipe = tenantAction(
   'manage_team',
   (fd) => ler(fd, ['name', 'email', 'role']),
   async (ctx, v) => {
-    const membro = await addTeamMember(ctx, { name: v.name ?? '', email: v.email ?? '', role: papelDoCadastro(v.role) })
+    const membro = await addTeamMember(ctx, {
+      name: v.name ?? '',
+      email: v.email ?? '',
+      role: papelDoCadastro(v.role),
+    })
     return membro.professionalId
   },
   (id) => {
@@ -69,7 +74,12 @@ export const salvarDadosProfissional = tenantAction(
   (fd) => ler(fd, DADOS, ['active']),
   async (ctx, v) => {
     try {
-      await updateProfessional(ctx, v.id ?? '', { name: v.name ?? '', bio: v.bio ?? '', commissionBps: comissao(v.commission), active: v.active === 'on' })
+      await updateProfessional(ctx, v.id ?? '', {
+        name: v.name ?? '',
+        bio: v.bio ?? '',
+        commissionBps: comissao(v.commission),
+        active: v.active === 'on',
+      })
     } catch (err) {
       throw renomear(err, { commissionBps: 'commission' })
     }
@@ -83,9 +93,25 @@ export const salvarServicosProfissional = tenantAction(
   'manage_team',
   (fd) => comLista(fd, ['id'], 'serviceIds'),
   async (ctx, v) => {
-    await updateProfessional(ctx, v.id ?? '', { serviceIds: (v.serviceIds ?? '').split(',').filter((s) => s !== '') })
+    await updateProfessional(ctx, v.id ?? '', {
+      serviceIds: (v.serviceIds ?? '').split(',').filter((s) => s !== ''),
+    })
     atualizarPainel()
     return 'Serviços salvos.'
+  },
+  (mensagem, v) => feito(mensagem, v),
+)
+
+export const salvarUnidadesDoProfissional = tenantAction(
+  'manage_team',
+  (fd) => comLista(fd, ['id'], 'unitIds'),
+  async (ctx, v) => {
+    const marcadas = (v.unitIds ?? '').split(',').filter((s) => s !== '')
+    if (marcadas.length === 0) throw erroDeCampo('unitIds', 'Marque pelo menos uma unidade.')
+    // Todas marcadas = sem ligação nenhuma, para uma unidade nova também valer.
+    await setProfessionalUnits(ctx, v.id ?? '', await collapseToAllUnits(ctx, marcadas))
+    atualizarPainel()
+    return 'Unidades salvas.'
   },
   (mensagem, v) => feito(mensagem, v),
 )
@@ -148,10 +174,19 @@ export const bloquearHorario = tenantAction(
   'manage_own_availability',
   (fd) => ler(fd, BLOQUEIO),
   async (ctx, v): Promise<ResultadoBloqueio> => {
-    const intervalo = { professionalId: v.id ?? '', startsAt: instante(v, 'startDate', 'startTime', ctx.timeZone), endsAt: instante(v, 'endDate', 'endTime', ctx.timeZone) }
+    const intervalo = {
+      professionalId: v.id ?? '',
+      startsAt: instante(v, 'startDate', 'startTime', ctx.timeZone),
+      endsAt: instante(v, 'endDate', 'endTime', ctx.timeZone),
+    }
     try {
       const { affectedAppointments } = await previewTimeBlock(ctx, intervalo)
-      if (affectedAppointments > 0 && v.confirm !== assinaturaDe(v)) return { gravado: false, afetados: affectedAppointments, assinatura: assinaturaDe(v) }
+      if (affectedAppointments > 0 && v.confirm !== assinaturaDe(v))
+        return {
+          gravado: false,
+          afetados: affectedAppointments,
+          assinatura: assinaturaDe(v),
+        }
       await createTimeBlock(ctx, { ...intervalo, reason: v.reason ?? '' })
     } catch (err) {
       throw renomear(err, { startsAt: 'startDate', endsAt: 'endTime' })
@@ -187,7 +222,12 @@ export const convidarAcesso = tenantAction(
   'manage_team',
   (fd) => ler(fd, ['id', 'name', 'email', 'role']),
   async (ctx, v) => {
-    const membro = await inviteAccess(ctx, { name: v.name ?? '', email: v.email ?? '', role: papel(v.role), professionalId: v.id ?? '' })
+    const membro = await inviteAccess(ctx, {
+      name: v.name ?? '',
+      email: v.email ?? '',
+      role: papel(v.role),
+      professionalId: v.id ?? '',
+    })
     atualizarPainel()
     return membro.inviteMailFailed
   },

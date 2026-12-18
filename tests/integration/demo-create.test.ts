@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test, vi } from 'vitest'
 import { criarDemo, type DemoResultado, type DemoSenhas } from '../../scripts/demo-create'
 import { DEMO_MARCA } from '../../scripts/demo-brand'
-import { DEMO_CLIENTES, DEMO_DONO, DEMO_PREMIOS, DEMO_PRODUTOS, DEMO_PROFISSIONAIS, DEMO_SERVICOS, DEMO_SLUG, demoEmail, demoTelefone } from '../../scripts/demo-data'
+import { DEMO_CLIENTES, DEMO_DONO, DEMO_UNIDADES, DEMO_PREMIOS, DEMO_PRODUTOS, DEMO_PROFISSIONAIS, DEMO_SERVICOS, DEMO_SLUG, demoEmail, demoTelefone } from '../../scripts/demo-data'
 import { prisma } from '@/server/db/client'
 import { formatPhone, normalizeContactPhone } from '@/server/domain/customers/contact'
 import { hashPassword, verifyPassword } from '@/server/auth/password'
@@ -30,6 +30,8 @@ async function contar() {
     produtos: await prisma.product.count({ where: { businessId } }),
     uploads: await prisma.upload.count({ where: { businessId } }),
     pontos: await prisma.loyaltyTransaction.count({ where: { businessId } }),
+    unidades: await prisma.unit.count({ where: { businessId } }),
+    ligacoes: await prisma.professionalUnit.count({ where: { businessId } }),
     pessoas: await prisma.user.count(),
   }
 }
@@ -78,6 +80,19 @@ describe('conta, catálogo e equipe', () => {
     expect(pros.map((p) => p.name).sort()).toEqual(DEMO_PROFISSIONAIS.map((p) => p.nome).sort())
     expect(pros.every((p) => p.avatarUploadId !== null)).toBe(true)
     expect((await prisma.professionalService.count({ where: { businessId } })) > 0).toBe(true)
+  })
+
+  test('duas unidades (Batel e Água Verde), profissionais distribuídos e toda marcação com unidade que o profissional atende', async () => {
+    const unidades = await prisma.unit.findMany({ where: { businessId }, orderBy: { displayOrder: 'asc' } })
+    expect(unidades.map((u) => u.name)).toEqual(DEMO_UNIDADES.map((u) => u.nome))
+    const ligacoes = await prisma.professionalUnit.findMany({ where: { businessId } })
+    expect(ligacoes.length).toBe(DEMO_PROFISSIONAIS.reduce((n, p) => n + p.unidades.length, 0))
+    expect(await prisma.appointment.count({ where: { businessId, unitId: null } })).toBe(0)
+    const marcacoes = await prisma.appointment.findMany({ where: { businessId }, select: { professionalId: true, unitId: true } })
+    for (const m of marcacoes) {
+      const doProf = ligacoes.filter((l) => l.professionalId === m.professionalId).map((l) => l.unitId)
+      expect(doProf).toContain(m.unitId)
+    }
   })
 
   test('14 produtos com foto (promoção, estoque baixo e um esgotado), prêmios e banners com imagem', async () => {
@@ -354,6 +369,23 @@ describe('o que o dono muda pelo app e o que se define depois', () => {
     expect(n['APPOINTMENT_CONFIRMED']?.email).toBe(true)
     // Nenhuma marcação da demo fica pendente de envio ao Google Agenda.
     expect(await prisma.calendarSync.count({ where: { businessId, syncedGeneration: { lt: prisma.calendarSync.fields.generation } } })).toBe(0)
+  }, MUITO * 2)
+
+  test('unidade renomeada e ligação apagada pelo dono: a partida seguinte não cria outra nem desfaz', async () => {
+    await resetDb()
+    await criarDemo(prisma, { now: AGORA })
+    const loja = await prisma.business.findUniqueOrThrow({ where: { slug: DEMO_SLUG } })
+    const businessId = loja.id
+    const batel = await prisma.unit.findFirstOrThrow({ where: { businessId, name: 'Batel' } })
+    await prisma.unit.update({ where: { id: batel.id }, data: { name: 'Batel Premium' } })
+    const ligacao = await prisma.professionalUnit.findFirstOrThrow({ where: { businessId } })
+    await prisma.professionalUnit.delete({ where: { professionalId_unitId: { professionalId: ligacao.professionalId, unitId: ligacao.unitId } } })
+    const unidades = await prisma.unit.count({ where: { businessId } })
+    const ligacoes = await prisma.professionalUnit.count({ where: { businessId } })
+    await criarDemo(prisma, { now: AGORA })
+    expect(await prisma.unit.count({ where: { businessId } })).toBe(unidades)
+    expect(await prisma.unit.findFirst({ where: { businessId, name: 'Batel' } })).toBeNull()
+    expect(await prisma.professionalUnit.count({ where: { businessId } })).toBe(ligacoes)
   }, MUITO * 2)
 })
 

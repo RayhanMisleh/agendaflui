@@ -9,7 +9,7 @@ import type { Consultas } from '../tipos'
 import { useConsulta } from '../use-consulta'
 import { Bloco, Carregando, ConsultaFalhou } from './Bloco'
 
-export type EscopoDeHorario = { serviceIds: string[]; petId: string; professionalId: string | null; rescheduling: string | null }
+export type EscopoDeHorario = { serviceIds: string[]; petId: string; professionalId: string | null; rescheduling: string | null; unitId?: string | null }
 
 const PERIODOS: Periodo[] = ['Manhã', 'Tarde', 'Noite']
 
@@ -34,7 +34,7 @@ export function BlocoQuando(p: {
   onDia: (date: string) => void
   onHorario: (iso: string, label: string) => void
 }) {
-  const chave = `${p.escopo.serviceIds.join(',')}|${p.escopo.petId}|${p.escopo.professionalId ?? ''}|${p.escopo.rescheduling ?? ''}|${String(p.rodada)}`
+  const chave = `${p.escopo.serviceIds.join(',')}|${p.escopo.petId}|${p.escopo.professionalId ?? ''}|${p.escopo.rescheduling ?? ''}|${p.escopo.unitId ?? ''}|${String(p.rodada)}`
   return <Corpo key={chave} {...p} />
 }
 
@@ -42,11 +42,11 @@ type Acumulado = { levas: { from: string; dias: DiaLivre[] }[]; proximo: string 
 
 function Corpo({ consultas, today, escopo, date, startsAt, aviso, sugestoes, rolarDia, perto = false, onDia, onHorario }: Parameters<typeof BlocoQuando>[0]) {
   const chaveIds = escopo.serviceIds.join(',')
-  const { petId, professionalId, rescheduling } = escopo
+  const { petId, professionalId, rescheduling, unitId } = escopo
   const [from, setFrom] = useState(today)
   const buscar = useCallback(
-    () => consultas.semanas({ from, serviceIds: chaveIds === '' ? [] : chaveIds.split(','), petId, professionalId, rescheduling }),
-    [consultas, from, chaveIds, petId, professionalId, rescheduling],
+    () => consultas.semanas({ from, serviceIds: chaveIds === '' ? [] : chaveIds.split(','), petId, professionalId, rescheduling, unitId: unitId ?? null }),
+    [consultas, from, chaveIds, petId, professionalId, rescheduling, unitId],
   )
   const semanas = useConsulta(buscar)
 

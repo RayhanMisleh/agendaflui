@@ -102,11 +102,11 @@ export async function servicosDoPet(petId: string): Promise<Pedido<{ servicos: S
 
 export type HorarioLivre = { iso: string; label: string }
 
-export async function buscarHorarios(pedido: { serviceIds: string[]; date: string; professionalId: string; petId?: string; durationMin?: number; rescheduling?: string }): Promise<Pedido<{ horarios: HorarioLivre[]; durationMin: number }>> {
+export async function buscarHorarios(pedido: { serviceIds: string[]; date: string; professionalId: string; petId?: string; durationMin?: number; rescheduling?: string; unitId?: string }): Promise<Pedido<{ horarios: HorarioLivre[]; durationMin: number }>> {
   const ctx = await requireTenant()
   if (!isLocalDate(pedido.date)) return { ok: false, message: 'Informe uma data válida.' }
   try {
-    const r = await getAvailability(ctx, { date: pedido.date, ...(pedido.rescheduling && pedido.serviceIds.length === 0 ? {} : { serviceIds: pedido.serviceIds }), professionalId: pedido.professionalId === '' ? null : pedido.professionalId, ...(pedido.petId ? { petId: pedido.petId } : {}), ...(pedido.durationMin !== undefined ? { durationMin: pedido.durationMin } : {}), ...(pedido.rescheduling ? { rescheduling: pedido.rescheduling } : {}) })
+    const r = await getAvailability(ctx, { date: pedido.date, ...(pedido.rescheduling && pedido.serviceIds.length === 0 ? {} : { serviceIds: pedido.serviceIds }), professionalId: pedido.professionalId === '' ? null : pedido.professionalId, ...(pedido.petId ? { petId: pedido.petId } : {}), ...(pedido.durationMin !== undefined ? { durationMin: pedido.durationMin } : {}), ...(pedido.rescheduling ? { rescheduling: pedido.rescheduling } : {}), ...(pedido.unitId ? { unitId: pedido.unitId } : {}) })
     return { ok: true, horarios: r.slots.map((s) => ({ iso: toIsoInstant(s.startsAt), label: s.label })), durationMin: r.durationMin }
   } catch (err) {
     return falha(err)

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { UnitBrief } from '@/server/domain/units/units'
 import { AgendarPassos } from '@/app/app/[slug]/(area)/servicos/AgendarPassos'
 import type { Consultas, PetDoFluxo } from '@/app/app/[slug]/(area)/agendar/tipos'
 
@@ -20,6 +21,7 @@ const bia = { id: 'bia', name: 'Bia', avatarUrl: null }
 function consultas(o: Partial<Consultas> = {}): Consultas {
   return {
     servicos: vi.fn(async () => ({ ok: true as const, servicos: [banho, tosa] })),
+    unidades: vi.fn(async () => ({ ok: true as const, obrigatoria: false, unidades: [] })),
     profissionais: vi.fn(async () => ({ ok: true as const, profissionais: [ana, bia] })),
     semanas: vi.fn(async () => ({
       ok: true as const,
@@ -206,4 +208,49 @@ test('seta do teclado em outra página anda a partir do dia em foco, não do dia
   primeiro.focus()
   await user.keyboard('{ArrowRight}')
   expect(screen.getByRole('radio', { name: 'quinta-feira, 24 de dezembro' })).toBeChecked()
+})
+
+const batel: UnitBrief = { id: 'batel', name: 'Batel', addressLabel: 'Rua A, 10, Curitiba - PR', phoneLabel: '(41) 99999-0001' }
+const agua: UnitBrief = { id: 'agua', name: 'Água Verde', addressLabel: 'Rua B, 20, Curitiba - PR', phoneLabel: null }
+const comUnidades = (unidades: UnitBrief[]) => consultas({ unidades: vi.fn(async () => ({ ok: true as const, obrigatoria: true, unidades })) })
+
+test('conta de várias unidades: depois dos serviços vem "Qual unidade?", e a escolhida segue ao profissional e ao envio', async () => {
+  const c = comUnidades([batel, agua])
+  const user = ver(c, [thor], { inicial: { multi: true } })
+  await user.click(await servico(/Banho/))
+  await continuar(user)
+  expect(await screen.findByRole('heading', { name: 'Qual unidade?' })).toBeInTheDocument()
+  expect(screen.getByText('Rua A, 10, Curitiba - PR')).toBeInTheDocument()
+  expect(c.profissionais).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: /Água Verde/ }))
+  expect(document.querySelector('.af-cl-bar__summary')).toHaveTextContent('Água Verde')
+  await continuar(user)
+  expect(await screen.findByRole('heading', { name: 'Com quem?' })).toBeInTheDocument()
+  expect(c.profissionais).toHaveBeenCalledWith(['banho'], 'agua')
+})
+
+test('só uma unidade serve os serviços: o passo some e a tela segue ao profissional', async () => {
+  const c = comUnidades([agua])
+  const user = ver(c, [thor], { inicial: { multi: true } })
+  await user.click(await servico(/Banho/))
+  await continuar(user)
+  expect(await screen.findByRole('heading', { name: 'Com quem?' })).toBeInTheDocument()
+  expect(titulo('Qual unidade?')).toBeNull()
+  expect(c.profissionais).toHaveBeenCalledWith(['banho'], 'agua')
+})
+
+test('nenhuma unidade serve: aviso no passo', async () => {
+  const user = ver(comUnidades([]), [thor], { inicial: { multi: true } })
+  await user.click(await servico(/Banho/))
+  await continuar(user)
+  expect(await screen.findByText(/Nenhuma unidade faz esses serviços/)).toBeInTheDocument()
+})
+
+test('conta de uma unidade: nunca consulta unidades', async () => {
+  const c = consultas()
+  const user = ver(c)
+  await user.click(await servico(/Banho/))
+  await continuar(user)
+  expect(await screen.findByRole('heading', { name: 'Com quem?' })).toBeInTheDocument()
+  expect(c.unidades).not.toHaveBeenCalled()
 })

@@ -21,6 +21,8 @@ export type CalendarAppointment = {
   /** Rótulo do pet do atendimento, como "Rex (Cão médio)"; nulo enquanto o agendamento não tem pet. */
   petLabel: string | null
   serviceNames: string[]
+  /** A unidade do atendimento (só em conta de várias unidades). */
+  unit: { name: string; address: string } | null
 }
 
 export type CalendarEventBody = {
@@ -28,7 +30,7 @@ export type CalendarEventBody = {
   status: 'confirmed'
   summary: string
   description: string
-  /** Só na cópia do cliente: o endereço da loja. */
+  /** O endereço da unidade do atendimento; na cópia do cliente, o da loja quando não há unidade. */
   location?: string
   start: { dateTime: string; timeZone: string }
   end: { dateTime: string; timeZone: string }
@@ -72,12 +74,14 @@ export function buildCalendarEvent(a: CalendarAppointment, o: { timeZone: string
   const linhas = [`Cliente: ${a.customerName}`]
   if (a.customerNote !== null && a.customerNote.trim() !== '') linhas.push(`Observação do cliente: ${a.customerNote.trim()}`)
   if (a.status === 'PENDING') linhas.push('Aguardando confirmação.')
+  if (a.unit !== null) linhas.push(`Unidade: ${a.unit.name}`)
   linhas.push(`Abrir no painel: ${o.painelUrl}`)
   return {
     id: calendarEventId(a.id),
     status: 'confirmed',
     summary: formatEventTitle({ services: a.serviceNames, customerName: a.customerName, petLabel: a.petLabel }),
     description: linhas.join('\n'),
+    ...(a.unit !== null && a.unit.address !== '' ? { location: a.unit.address } : {}),
     start: { dateTime: localDateTime(a.startsAt, o.timeZone), timeZone: o.timeZone },
     end: { dateTime: localDateTime(a.endsAt, o.timeZone), timeZone: o.timeZone },
     extendedProperties: { private: { agendafluiAppointmentId: a.id } },
@@ -100,6 +104,7 @@ export type CustomerCalendarAppointment = {
   professionalName: string
   petName: string | null
   serviceNames: string[]
+  unit: { name: string; address: string } | null
 }
 
 /** "Banho + Tosa · Rex — Focinho Feliz"; sem pet, só serviços e loja. Passou de 200 caracteres, termina em "…". */
@@ -112,6 +117,7 @@ export function formatCustomerEventTitle(i: { services: string[]; petName: strin
 /** O evento na agenda do cliente: o que foi marcado, com quem, onde e o link do horário (para remarcar ou cancelar). */
 export function buildCustomerCalendarEvent(a: CustomerCalendarAppointment, o: { timeZone: string; horarioUrl: string }): CalendarEventBody {
   const linhas = [`Com ${a.professionalName}`]
+  if (a.unit !== null) linhas.push(`Unidade: ${a.unit.name}`)
   if (a.status === 'PENDING') linhas.push('Aguardando a loja confirmar.')
   linhas.push(`Ver, remarcar ou cancelar: ${o.horarioUrl}`)
   return {
@@ -119,7 +125,7 @@ export function buildCustomerCalendarEvent(a: CustomerCalendarAppointment, o: { 
     status: 'confirmed',
     summary: formatCustomerEventTitle({ services: a.serviceNames, petName: a.petName, storeName: a.storeName }),
     description: linhas.join('\n'),
-    ...(a.address !== null && a.address !== '' ? { location: a.address } : {}),
+    ...(a.unit !== null && a.unit.address !== '' ? { location: a.unit.address } : a.address !== null && a.address !== '' ? { location: a.address } : {}),
     start: { dateTime: localDateTime(a.startsAt, o.timeZone), timeZone: o.timeZone },
     end: { dateTime: localDateTime(a.endsAt, o.timeZone), timeZone: o.timeZone },
     extendedProperties: { private: { agendafluiAppointmentId: a.id } },

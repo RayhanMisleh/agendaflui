@@ -76,7 +76,7 @@ export function AgendaPainel({
   const aberta = idAberto !== null && !page.details[idAberto] ? null : pedida
   if (aberta !== pedida) setAberta(null)
 
-  const href = (o: { visao?: 'dia' | 'semana' | 'lista'; data?: string }) => agendaHref({ visao, data: page.date, lista, profissionais: page.selected, cancelados: page.showCanceled, ...o })
+  const href = (o: { visao?: 'dia' | 'semana' | 'lista'; data?: string }) => agendaHref({ visao, data: page.date, lista, profissionais: page.selected, cancelados: page.showCanceled, unidade: page.unitId, ...o })
   const fechar = () => {
     setAberta(null)
     if (abrir !== null || agendamento !== null) router.replace(href({}))

@@ -16,7 +16,7 @@ export default async function AgendarPage({ params, searchParams }: Props) {
   const sp = await searchParams
   await requireCustomer(slug, `/${slug}/agendar`)
   const query = new URLSearchParams()
-  for (const chave of ['pet', 'servicos', 'profissional']) if (um(sp[chave]) !== '') query.set(chave, um(sp[chave]))
+  for (const chave of ['pet', 'servicos', 'unidade', 'profissional']) if (um(sp[chave]) !== '') query.set(chave, um(sp[chave]))
   const texto = query.toString()
   return redirect(`/${slug}/servicos${texto === '' ? '' : `?${texto}`}`)
 }

@@ -175,7 +175,8 @@ describe('carga da semana', () => {
       const c = contado(s.dono)
       await getAgendaPage(c.ctx, { visao, data: '2026-11-17' })
       // Antes: 17 consultas no dia e 47 na semana (um resumo do dia por dia). Agora são as mesmas para qualquer visão.
-      expect(c.chamadas()).toBeLessThanOrEqual(12)
+      // Uma delas é a lista de unidades do filtro (uma leitura só, qualquer que seja o número de dias).
+      expect(c.chamadas()).toBeLessThanOrEqual(13)
       // A semana toda sai de uma leitura de cada coisa, qualquer que seja a visão.
       for (const tipo of ['appointment.findMany', 'timeBlock.findMany', 'workingHours.findMany', 'businessClosure.findMany']) expect(c.de(tipo)).toBeLessThanOrEqual(1)
     }

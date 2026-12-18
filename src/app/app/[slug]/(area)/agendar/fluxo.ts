@@ -29,6 +29,11 @@ export type FluxoEstado = {
   rodada: number
   /** Só um profissional faz os serviços escolhidos: o bloco do profissional some. */
   semProfissional: boolean
+  /** Conta de várias unidades: o fluxo novo tem o passo "Qual unidade?" (no Remarcar vale a unidade do horário). */
+  multi: boolean
+  unitId: string | null
+  /** Só uma unidade serve os serviços escolhidos: escolhida sem perguntar, e o passo some. */
+  semUnidade: boolean
   /** O fluxo começa sem bloco de pet (um só pet agendável, ou loja sem pets). */
   semPet: boolean
   /**
@@ -47,6 +52,8 @@ export type FluxoAcao =
   | { type: 'servico'; serviceId: string }
   | { type: 'profissional'; id: string | null }
   | { type: 'unico'; id: string }
+  | { type: 'unidade'; id: string }
+  | { type: 'unidadeUnica'; id: string }
   | { type: 'dia'; date: string }
   | { type: 'horario'; iso: string; label: string }
   | { type: 'nota'; text: string }
@@ -101,6 +108,9 @@ export function iniciarFluxo(i: {
   serviceIds?: string[]
   professionalId?: string | null
   singleProfessional?: boolean
+  /** Conta de várias unidades (só vale no fluxo novo) e a unidade já pedida pelo endereço. */
+  multi?: boolean
+  unitId?: string | null
   /** Serviços pedidos à espera do pet (só vale sem pet escolhido e com pets para escolher). */
   pedidos?: ServicoPedido[]
   /** Aviso já calculado no servidor (serviço pedido que não vale para o único pet). */
@@ -131,6 +141,9 @@ export function iniciarFluxo(i: {
     sugestoes: [],
     rodada: 0,
     semProfissional,
+    multi: i.multi === true && i.modo === 'novo',
+    unitId: i.multi === true && i.modo === 'novo' && serviceIds.length > 0 ? (i.unitId ?? null) : null,
+    semUnidade: false,
     semPet,
     pedidos: i.modo === 'novo' && petId === null && i.pets.length > 0 ? (i.pedidos ?? []) : [],
     pedidosDoPet: null,
@@ -144,17 +157,24 @@ export function fluxoReducer(s: FluxoEstado, a: FluxoAcao): FluxoEstado {
   switch (a.type) {
     case 'pet': {
       if (a.petId === s.petId) return s
-      return { ...s, petId: a.petId, serviceIds: [], professionalId: null, professionalChosen: false, semProfissional: false, date: null, pedidosDoPet: null, avisoFluxo: null, ...semHorario() }
+      return { ...s, petId: a.petId, serviceIds: [], unitId: null, semUnidade: false, professionalId: null, professionalChosen: false, semProfissional: false, date: null, pedidosDoPet: null, avisoFluxo: null, ...semHorario() }
     }
     case 'servico': {
       const ja = s.serviceIds.includes(a.serviceId)
       const serviceIds = ja ? s.serviceIds.filter((id) => id !== a.serviceId) : [...s.serviceIds, a.serviceId]
-      return { ...s, serviceIds, professionalId: null, professionalChosen: false, semProfissional: false, pedidos: [], avisoFluxo: null, ...semHorario() }
+      return { ...s, serviceIds, unitId: null, semUnidade: false, professionalId: null, professionalChosen: false, semProfissional: false, pedidos: [], avisoFluxo: null, ...semHorario() }
     }
     case 'profissional': {
       if (s.professionalChosen && a.id === s.professionalId) return s
       return { ...s, professionalId: a.id, professionalChosen: true, ...semHorario() }
     }
+    case 'unidade': {
+      if (a.id === s.unitId) return s
+      return { ...s, unitId: a.id, professionalId: null, professionalChosen: false, semProfissional: false, date: null, ...semHorario() }
+    }
+    // Só uma unidade serve os serviços: escolhida sem perguntar, e o passo sai do caminho.
+    case 'unidadeUnica':
+      return { ...s, unitId: a.id, semUnidade: true, professionalId: null, professionalChosen: false, semProfissional: false, date: null, ...semHorario() }
     // Só um profissional faz tudo: escolhido sem perguntar, e o bloco sai do caminho.
     case 'unico':
       return { ...s, professionalId: a.id, professionalChosen: true, semProfissional: true, ...semHorario() }

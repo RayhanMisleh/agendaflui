@@ -6,13 +6,14 @@ import { getPainelContext } from '@/server/domain/settings/painel-context'
 import { accessStatus } from '@/server/domain/team/access-status'
 import { getTeamSheet } from '@/server/domain/team/sheet'
 import type { TeamSheet } from '@/server/domain/team/sheet'
+import { listUnits, multiUnit } from '@/server/domain/units/units'
 import { formatDateTime } from '@/server/time'
 import { Avatar, Card, EmptyState, ImageUpload, LinkButton, NavTabs, StatusDot } from '@/ui/components'
 import { weekFromMinutes } from '@/ui/week'
 import { formatPercentInput } from '@/shared/percent'
 import { um, porCodigo } from '@/app/_lib/params'
 import { ShellPage } from '@/ui/shells'
-import { AcessoGestao, BloqueioForm, BloqueiosLista, ConviteForm, DadosForm, ExpedienteForm, RemoverProfissional, ServicosForm } from '../FichaForms'
+import { AcessoGestao, BloqueioForm, BloqueiosLista, ConviteForm, DadosForm, ExpedienteForm, RemoverProfissional, ServicosForm, UnidadesDoProfissionalForm } from '../FichaForms'
 import { TERMS } from '@/shared/terms'
 
 export const metadata: Metadata = { title: 'Ficha | Agenda Flui' }
@@ -74,6 +75,7 @@ export default async function FichaPage({
     motivo: b.reason,
   }))
   const acesso = ficha.access
+  const unidades = ficha.fullAccess && (await multiUnit(ctx)) ? await listUnits(ctx) : []
 
   return (
     <ShellPage
@@ -126,6 +128,15 @@ export default async function FichaPage({
               </h2>
               <DadosForm id={p.id} name={p.name} bio={p.bio ?? ''} commission={formatPercentInput(p.commissionBps ?? 0)} active={p.active === true} termo={terms.professionalSingular} />
             </Card>
+            {unidades.length > 0 ? (
+              <Card as="section" aria-labelledby="ficha-unidades" className="af-profile">
+                <h2 id="ficha-unidades" className="af-section__title">
+                  Atende em
+                </h2>
+                <p className="af-section__help">As unidades em que {p.name} atende. O cliente só vê {p.name} ao marcar nelas.</p>
+                <UnidadesDoProfissionalForm id={p.id} unidades={unidades.map((u) => ({ id: u.id, name: u.name, marcada: p.unitIds.length === 0 || p.unitIds.includes(u.id) }))} />
+              </Card>
+            ) : null}
             <Card as="section" aria-labelledby="ficha-remover" className="af-profile">
               <h2 id="ficha-remover" className="af-section__title">
                 Cuidados com a ficha

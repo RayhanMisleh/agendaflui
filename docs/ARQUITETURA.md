@@ -109,6 +109,24 @@ O ESLint impõe as fronteiras: cliente Prisma cru só em `src/server/db`, `auth`
   com a impressão grava, e o que sobrepõe um normal vira encaixe (`is_squeeze_in`, `scheduling/squeeze-in.ts`). Quando um normal sai,
   os encaixes do intervalo são reavaliados na mesma transação.
 
+## Unidades (várias lojas físicas)
+
+- Tabelas de conta `units` e `professional_units` (profissional sem ligação atende em todas) e `appointments.unit_id` (FK composta,
+  `RESTRICT`); `businesses.is_franchise` é só informativo. O domínio mora em `domain/units/` (`units.ts`, `professional-units.ts`,
+  `choices.ts`); na interface a loja física é "Unidade" ("Loja" é o módulo de produtos).
+- Uma regra só decide "várias unidades": `multiUnit` (2 ou mais unidades ativas e não arquivadas; cacheada por requisição). Com 0 ou 1,
+  `resolveBookingUnit` devolve `null` e ignora o `unitId` enviado: nenhum passo, filtro ou coluna novo, e o agendamento fica sem unidade.
+  Com 2 ou mais, a unidade é obrigatória em `getAvailability`, nas buscas de dias e em `bookAppointment` (cliente e equipe).
+- `listCandidates(ctx, serviceIds, db, unitId)` filtra quem atende na unidade; remarcar usa a unidade do agendamento e recusa o
+  profissional que não atende nela; `adjustAppointment` troca a unidade (só a equipe). Expediente e sobreposição seguem por profissional.
+- Arquivar unidade não apaga atendimentos: os futuros continuam válidos. `getAgenda` com `unitId` limita as colunas a quem atende na
+  unidade e os atendimentos aos dela (os sem unidade, anteriores às unidades, aparecem em qualquer filtro).
+- Telas de unidades (Configurações, começo da conta e painel dev) dividem `app/_lib/UnidadesEditor` e `UnidadeCampos`; o painel dev chama o mesmo domínio por `domain/platform/units.ts` (contexto de admin, que tem `manage_settings`). O passo `UNITS` do começo conta como feito quando já existe unidade.
+- Cliente: `getUnitChoices` alimenta a consulta `unidadesPara` e o passo `unidade` da máquina do Agendar (`agendar/fluxo.ts`, `servicos/passos.ts`): `multi` e `unitId` entram no estado, trocar pet ou serviços limpa a unidade, `unidadeUnica` pula o passo quando só uma serve, e a consulta de profissionais espera a unidade. Horários e marcação levam `unitId`; o Remarcar usa a unidade do atendimento. `getStorefront.units` (vazio com menos de 2) alimenta "Nossas unidades"; `getRebookSuggestion` leva `unidade=` na consulta do "De novo".
+- Equipe: `getAgendaPage` aceita `unidade` e devolve `units`, `unitId` e `unitIds` de cada profissional (a folha Marcar filtra por ele); o link de mapa é `shared/maps-link.ts`.
+- Avisos e Google Agenda: `notifications/load.ts` e `calendar/worker.ts` leem a unidade do atendimento (`unitAddressLabel`); o e-mail ganha a linha "Unidade" e o evento, `location` (a unidade vence o endereço da loja na cópia do cliente).
+- Loja demo (`scripts/demo-create.ts`): a seção `unidades` cria Batel e Água Verde, liga os profissionais (`DEMO_PROFISSIONAIS[].unidades`) e dá às marcações antigas a primeira unidade de quem atendeu; as marcações novas do roteiro levam a primeira unidade do profissional.
+
 ## Isolamento entre contas
 
 Cada negócio é uma conta (`businesses`). Os modelos são classificados em `src/server/db/models.ts` (de conta,

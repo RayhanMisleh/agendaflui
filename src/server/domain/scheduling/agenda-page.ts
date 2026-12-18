@@ -20,6 +20,7 @@ import { ACTIVE_STATUSES, OPEN_STATUSES } from '@/server/domain/scheduling/statu
 import { getNicheSettings } from '@/server/domain/settings/niche-settings'
 import { getSchedulingRules } from '@/server/domain/settings/scheduling-rules'
 import { listProfessionals } from '@/server/domain/team/professionals'
+import { listUnits, type UnitBrief, type UnitView } from '@/server/domain/units/units'
 import {
   addDays,
   compareLocalDates,
@@ -54,6 +55,8 @@ export type AgendaQuery = {
   cancelados?: string | undefined
   /** Na visão lista: `dia` (padrão) ou `semana`. */
   lista?: string | undefined
+  /** `?unidade=<id>`: em conta de várias unidades, limita colunas e atendimentos à unidade. */
+  unidade?: string | undefined
   /** `?acao=marcar&cliente=<id>`: o cliente já escolhido ao marcar. */
   cliente?: string | undefined
 }
@@ -134,6 +137,8 @@ export type PageListItem = {
   squeezeIn: boolean
   services: string
   totalCents: number
+  /** A unidade do atendimento (só em conta de várias unidades). */
+  unit: UnitBrief | null
   /** Confirmado e já começou: dá para concluir ou marcar falta. */
   canFinish: boolean
 }
@@ -153,6 +158,7 @@ export type PageDetail = {
   customer: { id: string; name: string; phoneLabel: string | null }
   professional: { id: string; name: string }
   pet: { id: string; name: string; typeLabel: string } | null
+  unit: UnitBrief | null
   squeezeIn: boolean
   items: { serviceId: string; name: string; priceCents: number; durationMin: number; variant: PriceVariant | null }[]
   totalCents: number
@@ -192,7 +198,14 @@ export type AgendaPage = {
   /** Profissional sem ficha ligada ao acesso: não há agenda para mostrar. */
   unlinked: boolean
   ownProfessionalId: string | null
-  professionals: { id: string; name: string; avatarUrl: string | null; colorIndex: number }[]
+  /** `unitIds` vazio = atende em todas as unidades. */
+  professionals: { id: string; name: string; avatarUrl: string | null; colorIndex: number; unitIds: string[] }[]
+  /** Quem pode receber uma marcação ou remarcação, sem o filtro de unidade da agenda (o formulário filtra pela unidade escolhida nele). */
+  bookable: { id: string; name: string; unitIds: string[] }[]
+  /** Unidades para o filtro da barra (vazio em conta de uma unidade: nenhum filtro). */
+  units: UnitView[]
+  /** A unidade do filtro (`?unidade=`), se válida. */
+  unitId: string | null
   /** Profissionais escolhidos; vazio = todos. */
   selected: string[]
   showCanceled: boolean
@@ -239,6 +252,7 @@ function detailOf(a: AppointmentView, canFreeEarly: boolean, canFinish: boolean)
     customer: a.customer,
     professional: a.professional,
     pet: a.pet,
+    unit: a.unit,
     squeezeIn: a.isSqueezeIn === true,
     items: a.items,
     totalCents: a.totalCents,
@@ -305,17 +319,22 @@ export async function getAgendaPage(ctx: TenantContext, q: AgendaQuery): Promise
   const { start: weekStart, end: weekEnd } = isoWeekRange(date)
   const byWeek = view === 'semana' || (view === 'lista' && listRange === 'semana')
 
-  const [scope, every, rules, nicheSettings, serviceList] = await Promise.all([
+  const [scope, every, rules, nicheSettings, serviceList, units] = await Promise.all([
     staffScope(ctx, who),
     listProfessionals(ctx, { includeInactive: true, includeArchived: true }),
     getSchedulingRules(ctx),
     getNicheSettings(ctx),
     listServices(ctx),
+    listUnits(ctx),
   ])
+  // Em conta de uma unidade só (menos de 2 ativas) não há filtro nem lista de unidades.
+  const unitList = units.length >= 2 ? units : []
+  const unitId = unitList.find((u) => u.id === q.unidade)?.id ?? null
   // A cor é do profissional, pela ordem dos ids de todos os da conta: não muda com o filtro, a semana nem a ordem de exibição.
   const colorOf = new Map(every.map((p) => p.id).sort().map((id, i) => [id, i % COLORS]))
   const color = (id: string): number => colorOf.get(id) ?? 0
-  const everyone = every.filter((p) => p.active !== false && p.archived !== true)
+  const allActive = every.filter((p) => p.active !== false && p.archived !== true)
+  const everyone = allActive.filter((p) => unitId === null || p.unitIds.length === 0 || p.unitIds.includes(unitId))
   const professionals = scope.all ? everyone : everyone.filter((p) => p.id === scope.ownId)
   const unlinked = !scope.all && scope.ownId === null
   // Quem não vê todas as agendas recebe sempre a própria, qualquer que seja o pedido.
@@ -324,7 +343,7 @@ export async function getAgendaPage(ctx: TenantContext, q: AgendaQuery): Promise
   const selectedSet = new Set(selected)
 
   const [days, prefillCustomer] = await Promise.all([
-    unlinked ? [] : getAgenda(ctx, { from: weekStart, to: weekEnd, professionalId: selected.length === 1 ? (selected[0] ?? null) : null, includeCanceled: showCanceled }),
+    unlinked ? [] : getAgenda(ctx, { from: weekStart, to: weekEnd, professionalId: selected.length === 1 ? (selected[0] ?? null) : null, includeCanceled: showCanceled, ...(unitId ? { unitId } : {}) }),
     prefillOf(ctx, q.cliente, nicheSettings.niche !== null),
   ])
 
@@ -480,6 +499,7 @@ export async function getAgendaPage(ctx: TenantContext, q: AgendaQuery): Promise
               squeezeIn: a.isSqueezeIn === true,
               services: a.items.map((i) => i.name).join(' + '),
               totalCents: a.totalCents,
+              unit: a.unit,
               canFinish: details[a.id]?.canFinish ?? false,
             }))
           const blocks = d.day.professionals.flatMap((p) => p.blocks.map((b) => ({ id: b.id, professionalId: p.id, professionalName: p.name, startLabel: b.local.startTime, endLabel: b.local.endTime, real: realOf(ctx, b), label: b.reason ?? 'Bloqueado' })))
@@ -505,7 +525,10 @@ export async function getAgendaPage(ctx: TenantContext, q: AgendaQuery): Promise
     scope: scope.all ? 'all' : 'own',
     unlinked,
     ownProfessionalId: scope.ownId,
-    professionals: professionals.map((p) => ({ id: p.id, name: p.name, avatarUrl: p.avatarUrl, colorIndex: color(p.id) })),
+    professionals: professionals.map((p) => ({ id: p.id, name: p.name, avatarUrl: p.avatarUrl, colorIndex: color(p.id), unitIds: p.unitIds })),
+    bookable: (scope.all ? allActive : allActive.filter((p) => p.id === scope.ownId)).map((p) => ({ id: p.id, name: p.name, unitIds: p.unitIds })),
+    units: unitList,
+    unitId,
     selected,
     showCanceled,
     closed: { closed: picked?.day.closed ?? false, reason: picked?.day.closureReason ?? null },

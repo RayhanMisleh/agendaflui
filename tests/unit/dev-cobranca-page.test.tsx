@@ -79,7 +79,7 @@ describe('Mensalidades', () => {
 })
 
 describe('coluna Mensalidade em Contas', () => {
-  const conta = (m: BillingSituation | null): ContaLinha => ({ id: 'b1', name: 'Pet Feliz', slug: 'pet-feliz', status: 'ACTIVE', ownerName: 'Maria', mensalidade: m })
+  const conta = (m: BillingSituation | null): ContaLinha => ({ id: 'b1', name: 'Pet Feliz', slug: 'pet-feliz', status: 'ACTIVE', ownerName: 'Maria', unitCount: 0, isFranchise: false, mensalidade: m })
 
   test.each([
     [{ kind: 'overdue', days: 12 } as const, 'Vencida há 12 dias'],

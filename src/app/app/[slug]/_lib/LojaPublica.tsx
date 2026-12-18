@@ -3,6 +3,7 @@ import type { StorePerson } from '@/server/auth/customer-access'
 import type { Storefront } from '@/server/domain/storefront/storefront'
 import { Avatar, Bubbles, LinkButton } from '@/ui/components'
 import { cx } from '@/ui/components/cx'
+import { mapsUrl } from '@/shared/maps-link'
 import { formatMoney } from '@/ui/format'
 import { ServiceIcon } from '@/ui/service-icon'
 import { FeitoCom } from '@/ui/shells'
@@ -11,7 +12,12 @@ import { UsarMinhaConta } from './UsarMinhaConta'
 
 export type LojaPublicaVisit =
   | { kind: 'anonymous' }
-  | { kind: 'visitor'; person: StorePerson; isStaff: boolean; blocked: boolean }
+  | {
+      kind: 'visitor'
+      person: StorePerson
+      isStaff: boolean
+      blocked: boolean
+    }
 
 /**
  * A página pública da loja (`/<slug>` sem ser cliente): capa, nome, contato, serviços com o preço "a partir de" e o prazo para
@@ -20,7 +26,12 @@ export type LojaPublicaVisit =
  */
 export function LojaPublica(p: {
   slug: string
-  brand: { name: string; logoUrl: string | null; symbolUrl: string | null; loginImageUrl: string | null }
+  brand: {
+    name: string
+    logoUrl: string | null
+    symbolUrl: string | null
+    loginImageUrl: string | null
+  }
   storefront: Storefront
   visit: LojaPublicaVisit
   /** Caminho de volta já validado (`safeReturnPath`), para depois de entrar ou usar a conta. */
@@ -146,6 +157,33 @@ export function LojaPublica(p: {
             </ul>
           )}
         </section>
+
+        {s.units.length > 0 ? (
+          <section id="unidades" className="af-cl-services" aria-labelledby="unidades-titulo">
+            <h2 id="unidades-titulo" className="af-cl-section">
+              Nossas unidades
+            </h2>
+            <ul className="af-cl-units">
+              {s.units.map((u) => (
+                <li key={u.id} className="af-cl-unit af-cl-unit--static">
+                  <span className="af-cl-unit__name">{u.name}</span>
+                  {u.addressLabel !== '' ? (
+                    <a className="af-cl-unit__line" href={mapsUrl(u.addressLabel)} target="_blank" rel="noopener noreferrer">
+                      <MapPin size={14} aria-hidden="true" />
+                      {u.addressLabel}
+                    </a>
+                  ) : null}
+                  {u.phoneLabel ? (
+                    <span className="af-cl-unit__line">
+                      <Phone size={14} aria-hidden="true" />
+                      {u.phoneLabel}
+                    </span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
 
         <p className="af-cl-muted af-cl-public__rule">Prazo para mudar um horário: {s.rules.changeWindowLabel}.</p>
         <FeitoCom />

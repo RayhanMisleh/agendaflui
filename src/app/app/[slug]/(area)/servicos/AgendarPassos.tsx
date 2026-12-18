@@ -8,6 +8,7 @@ import { BlocoProfissional } from '../agendar/blocos/BlocoProfissional'
 import { BlocoQuando } from '../agendar/blocos/BlocoQuando'
 import { BlocoResumo } from '../agendar/blocos/BlocoResumo'
 import { BlocoServicos } from '../agendar/blocos/BlocoServicos'
+import { BlocoUnidade } from '../agendar/blocos/BlocoUnidade'
 import { Comemoracao } from '../agendar/blocos/Comemoracao'
 import type { AgendarProps } from '../agendar/tipos'
 import { useAgendar } from '../agendar/use-agendar'
@@ -24,7 +25,7 @@ export function AgendarPassos(p: AgendarProps) {
 }
 
 function Passos(p: AgendarProps & { onNovo: () => void }) {
-  const { s, dispatch, marcado, pet, servicos, catalogo, profissionais, prontaProf, listaProf, falhaProf, resumo, dia, hora, enviar, escopo, consultas } = useAgendar(p)
+  const { s, dispatch, marcado, pet, servicos, catalogo, unidades, profissionais, prontaProf, listaProf, falhaProf, resumo, dia, hora, enviar, escopo, consultas } = useAgendar(p)
   const [pedido, setPedido] = useState<Passo>(() => passoValido(s, 'pet'))
   const [direcao, setDirecao] = useState<1 | -1>(1)
   const passos = passosDe(s)
@@ -54,6 +55,7 @@ function Passos(p: AgendarProps & { onNovo: () => void }) {
   const naBarra = {
     pet: pet?.name ?? '',
     servicos: resumo.totalCents !== null ? `Total ${formatMoney(resumo.totalCents)}${minutos > 0 ? ` · ${formatDuration(minutos)}` : ''}` : `${s.serviceIds.length} ${s.serviceIds.length === 1 ? 'serviço' : 'serviços'}`,
+    unidade: resumo.unidade?.name ?? '',
     profissional: resumo.profissional,
     horario: resumo.quando,
     confirmar: '',
@@ -88,6 +90,7 @@ function Passos(p: AgendarProps & { onNovo: () => void }) {
               onAlternar={(id) => dispatch({ type: 'servico', serviceId: id })}
             />
           ) : null}
+          {passo === 'unidade' ? <BlocoUnidade pedido={unidades.pedido} tentar={unidades.tentar} escolhida={s.unitId} rolar={false} onEscolher={(id) => dispatch({ type: 'unidade', id })} /> : null}
           {passo === 'profissional' ? (
             <BlocoProfissional
               lista={listaProf}
@@ -121,7 +124,7 @@ function Passos(p: AgendarProps & { onNovo: () => void }) {
               remarcar={false}
               note={s.note}
               onNote={(text) => dispatch({ type: 'nota', text })}
-              hidden={{ petId: s.petId ?? '', professionalId: s.professionalId ?? '', startsAt: s.startsAt ?? '', key: s.key }}
+              hidden={{ petId: s.petId ?? '', professionalId: s.professionalId ?? '', unitId: s.unitId ?? '', startsAt: s.startsAt ?? '', key: s.key }}
               repetidos={{ name: 'serviceIds', values: s.serviceIds }}
               resumo={resumo}
             />

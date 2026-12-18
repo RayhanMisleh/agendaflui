@@ -6,6 +6,8 @@ import { listAvailableDaysWithSlots } from '@/server/domain/scheduling/availabil
 import { getSchedulingRules } from '@/server/domain/settings/scheduling-rules'
 import { getNicheSettings } from '@/server/domain/settings/niche-settings'
 import { listProfessionals } from '@/server/domain/team/professionals'
+import { getUnitChoices } from '@/server/domain/units/choices'
+import type { UnitBrief } from '@/server/domain/units/units'
 import { addDays, compareLocalDates, todayIn, toIsoInstant } from '@/server/time'
 import { formatDuration } from '@/shared/duration'
 import { SERVICE_ICON_NAMES, type ServiceIconName } from '@/shared/service-icons'
@@ -77,15 +79,23 @@ export async function servicosDoPet(slug: string, petId: string): Promise<Pedido
   })
 }
 
-/** Os profissionais que fazem todos os serviços escolhidos. */
-export async function profissionaisPara(slug: string, serviceIds: string[]): Promise<Pedido<{ profissionais: ProfissionalDaLista[] }>> {
+/** As unidades que têm profissional para os serviços escolhidos (`obrigatoria` falso: conta de uma unidade só, sem passo). */
+export async function unidadesPara(slug: string, serviceIds: string[]): Promise<Pedido<{ obrigatoria: boolean; unidades: UnitBrief[] }>> {
   return consultar(slug, async (v) => {
-    const lista = await listProfessionals(v.ctx, { serviceIds: ids(serviceIds) })
+    const { required, units } = await getUnitChoices(v.ctx, ids(serviceIds))
+    return { obrigatoria: required, unidades: units.map((u) => ({ id: u.id, name: u.name, addressLabel: u.addressLabel, phoneLabel: u.phoneLabel })) }
+  })
+}
+
+/** Os profissionais que fazem todos os serviços escolhidos (e atendem na unidade, quando há). */
+export async function profissionaisPara(slug: string, serviceIds: string[], unitId: string | null = null): Promise<Pedido<{ profissionais: ProfissionalDaLista[] }>> {
+  return consultar(slug, async (v) => {
+    const lista = await listProfessionals(v.ctx, { serviceIds: ids(serviceIds), ...(unitId ? { unitId } : {}) })
     return { profissionais: lista.map((p) => ({ id: p.id, name: p.name, avatarUrl: p.avatarUrl })) }
   })
 }
 
-type ConsultaDeHorario = { serviceIds: string[]; petId: string; professionalId: string | null; rescheduling: string | null }
+type ConsultaDeHorario = { serviceIds: string[]; petId: string; professionalId: string | null; rescheduling: string | null; unitId?: string | null }
 
 function escopo(q: ConsultaDeHorario) {
   const serviceIds = ids(q.serviceIds)
@@ -94,6 +104,7 @@ function escopo(q: ConsultaDeHorario) {
     petId: q.petId === '' ? null : q.petId,
     professionalId: q.professionalId === '' ? null : q.professionalId,
     rescheduling: q.rescheduling === '' ? null : q.rescheduling,
+    ...(q.unitId ? { unitId: q.unitId } : {}),
   }
 }
 

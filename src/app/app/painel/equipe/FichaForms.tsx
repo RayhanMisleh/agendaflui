@@ -22,10 +22,16 @@ import {
   salvarDadosProfissional,
   salvarExpediente,
   salvarServicosProfissional,
+  salvarUnidadesDoProfissional,
 } from './actions'
 
 const VAZIO = { ok: false, message: null, fields: {} }
-const estado = (values: Record<string, string>): EstadoPainel => ({ ok: false, message: null, fields: {}, values })
+const estado = (values: Record<string, string>): EstadoPainel => ({
+  ok: false,
+  message: null,
+  fields: {},
+  values,
+})
 
 export type ServicoMarca = { id: string; name: string; does: boolean }
 
@@ -49,12 +55,27 @@ function ListaDeServicos({ servicos }: { servicos: ServicoMarca[] }) {
   )
 }
 
-const ROTULOS_DADOS = { name: 'Nome', bio: 'Apresentação', commission: 'Comissão' }
+const ROTULOS_DADOS = {
+  name: 'Nome',
+  bio: 'Apresentação',
+  commission: 'Comissão',
+}
 
 /** Nome, apresentação, comissão e situação da ficha. Quem chega aqui já gerencia a equipe. */
 export function DadosForm({ id, name, bio, commission, active, termo }: { id: string; name: string; bio: string; commission: string; active: boolean; termo: string }) {
   return (
-    <PainelForm action={salvarDadosProfissional} initial={estado({ id, name, bio, commission, active: active ? 'on' : '' })} submit="Salvar dados" labels={ROTULOS_DADOS}>
+    <PainelForm
+      action={salvarDadosProfissional}
+      initial={estado({
+        id,
+        name,
+        bio,
+        commission,
+        active: active ? 'on' : '',
+      })}
+      submit="Salvar dados"
+      labels={ROTULOS_DADOS}
+    >
       {(state) => (
         <>
           <input type="hidden" name="id" value={id} />
@@ -114,6 +135,24 @@ export function ServicosForm({ id, servicos }: { id: string; servicos: ServicoMa
   )
 }
 
+/** Em quais unidades a pessoa atende (só em conta de várias unidades). */
+export function UnidadesDoProfissionalForm({ id, unidades }: { id: string; unidades: { id: string; name: string; marcada: boolean }[] }) {
+  return (
+    <PainelForm action={salvarUnidadesDoProfissional} initial={estado({ id })} submit="Salvar unidades" labels={{ unitIds: 'Atende em' }}>
+      {() => (
+        <>
+          <input type="hidden" name="id" value={id} />
+          <div className="af-checklist">
+            {unidades.map((u) => (
+              <Checkbox key={u.id} name="unitIds" value={u.id} label={u.name} defaultChecked={u.marcada} />
+            ))}
+          </div>
+        </>
+      )}
+    </PainelForm>
+  )
+}
+
 /** O expediente da semana. O editor guarda o que foi digitado, então um erro nunca apaga as faixas. */
 export function ExpedienteForm({ id, week }: { id: string; week: WeekValue }) {
   return (
@@ -128,7 +167,11 @@ export function ExpedienteForm({ id, week }: { id: string; week: WeekValue }) {
   )
 }
 
-export type BloqueioLinha = { id: string; quando: string; motivo: string | null }
+export type BloqueioLinha = {
+  id: string
+  quando: string
+  motivo: string | null
+}
 
 /** Os bloqueios que vêm por aí, com o botão de tirar cada um. */
 export function BloqueiosLista({ bloqueios }: { bloqueios: BloqueioLinha[] }) {
@@ -150,7 +193,13 @@ export function BloqueiosLista({ bloqueios }: { bloqueios: BloqueioLinha[] }) {
   )
 }
 
-const ROTULOS_BLOQUEIO = { startDate: 'Data de início', startTime: 'Hora de início', endDate: 'Data do fim', endTime: 'Hora do fim', reason: 'Motivo' }
+const ROTULOS_BLOQUEIO = {
+  startDate: 'Data de início',
+  startTime: 'Hora de início',
+  endDate: 'Data do fim',
+  endTime: 'Hora do fim',
+  reason: 'Motivo',
+}
 
 /**
  * Cria um bloqueio. Se o intervalo cobre agendamentos, o primeiro envio só avisa quantos são; o botão passa a dizer
@@ -160,7 +209,13 @@ export function BloqueioForm({ id, hoje }: { id: string; hoje: string }) {
   return (
     <PainelForm
       action={bloquearHorario}
-      initial={estado({ id, startDate: hoje, startTime: '09:00', endDate: hoje, endTime: '12:00' })}
+      initial={estado({
+        id,
+        startDate: hoje,
+        startTime: '09:00',
+        endDate: hoje,
+        endTime: '12:00',
+      })}
       submit={(s) => (s.values.affected && !s.ok ? 'Bloquear mesmo assim' : 'Bloquear horário')}
       labels={ROTULOS_BLOQUEIO}
     >
@@ -195,7 +250,13 @@ export function BloqueioForm({ id, hoje }: { id: string; hoje: string }) {
   )
 }
 
-export type AcessoDados = { membershipId: string; email: string; name: string; role: 'OWNER' | 'MANAGER' | 'PROFESSIONAL'; status: AccessStatus }
+export type AcessoDados = {
+  membershipId: string
+  email: string
+  name: string
+  role: 'OWNER' | 'MANAGER' | 'PROFESSIONAL'
+  status: AccessStatus
+}
 
 /** Convida a pessoa para entrar no painel, ligando o acesso a esta ficha. */
 export function ConviteForm({ id, nome, podeConvidarDono, termo }: { id: string; nome: string; podeConvidarDono: boolean; termo: string }) {
@@ -241,7 +302,14 @@ export function AcessoGestao({ acesso, suporte, podeDono, termo, nomeFicha }: { 
           </span>
         </div>
       </div>
-      <PainelForm action={mudarPapelAcesso} initial={estado({ membershipId: acesso.membershipId, role: acesso.role })} submit="Salvar papel">
+      <PainelForm
+        action={mudarPapelAcesso}
+        initial={estado({
+          membershipId: acesso.membershipId,
+          role: acesso.role,
+        })}
+        submit="Salvar papel"
+      >
         {(state) => (
           <>
             <input type="hidden" name="membershipId" value={acesso.membershipId} />

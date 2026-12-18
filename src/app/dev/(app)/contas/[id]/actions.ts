@@ -6,6 +6,8 @@ import { deleteBusiness, updateBusinessData, setBusinessStatus } from '@/server/
 import type { BusinessStatus } from '@/server/domain/platform/businesses'
 import type { BrandInput } from '@/server/domain/platform/customization'
 import { getCustomization, updateBrand, updateModules, updateNotificationsAsAdmin, updateRulesAsAdmin } from '@/server/domain/platform/customization'
+import { archiveUnitAsAdmin, createUnitAsAdmin, reorderUnitsAsAdmin, restoreUnitAsAdmin, lookupUnitPostalCodeAsAdmin, setFranchiseAsAdmin, updateUnitAsAdmin } from '@/server/domain/platform/units'
+import { camposDaUnidade, entradaDaUnidade, moverNaLista } from '@/app/_lib/unidades'
 import { changeMemberRole, inviteMember, listTeam, resendInvite, setMemberActive } from '@/server/domain/platform/team'
 import { DEFAULT_NOTIFICATION_SETTINGS } from '@/server/domain/settings/notification-settings'
 import type { NotificationSettings } from '@/server/domain/settings/notification-settings'
@@ -59,7 +61,9 @@ async function comVersao<T>(p: Promise<T>): Promise<T> {
     return await p
   } catch (err) {
     if (err instanceof DomainError && err.reason === 'stale_version') {
-      throw new DomainError('conflict', MSG_CONFLITO, { reason: 'stale_version' })
+      throw new DomainError('conflict', MSG_CONFLITO, {
+        reason: 'stale_version',
+      })
     }
     throw err
   }
@@ -88,18 +92,27 @@ export const salvarDados = porConta(
 type Motivo = NonNullable<Parameters<typeof setBusinessStatus>[3]['motivo']>
 
 /** O domínio dá o nome do campo pelo caminho (`motivo.tipo`); o formulário usa `motivoTipo` e `motivoTexto`. */
-const CAMPOS_MOTIVO = { 'motivo.tipo': 'motivoTipo', 'motivo.texto': 'motivoTexto', motivo: 'motivoTipo' }
+const CAMPOS_MOTIVO = {
+  'motivo.tipo': 'motivoTipo',
+  'motivo.texto': 'motivoTexto',
+  motivo: 'motivoTipo',
+}
 
 function situacao(to: BusinessStatus, mensagem: string, comMotivo = false) {
   return porConta(
-    { nomes: comMotivo ? ['confirmName', 'motivoTipo', 'motivoTexto'] : ['confirmName'] },
+    {
+      nomes: comMotivo ? ['confirmName', 'motivoTipo', 'motivoTexto'] : ['confirmName'],
+    },
     async (admin, v) => {
       const tipo = (v.motivoTipo ?? '').trim()
       const texto = (v.motivoTexto ?? '').trim()
       // O domínio confere o tipo e o tamanho do texto; o tipo só deixa de reclamar da lista de opções.
       const motivo = comMotivo && tipo !== '' ? ({ tipo, ...(texto === '' ? {} : { texto }) } as Motivo) : undefined
       try {
-        return await setBusinessStatus(admin, v.businessId ?? '', to, { confirmName: v.confirmName ?? '', ...(motivo ? { motivo } : {}) })
+        return await setBusinessStatus(admin, v.businessId ?? '', to, {
+          confirmName: v.confirmName ?? '',
+          ...(motivo ? { motivo } : {}),
+        })
       } catch (err) {
         throw renomear(err, CAMPOS_MOTIVO)
       }
@@ -115,7 +128,10 @@ export const arquivarConta = situacao('ARCHIVED', 'Conta arquivada.')
 /** Apaga a conta arquivada de vez. A página da conta deixa de existir: volta para a lista, com o aviso de que apagou. */
 export const apagarConta = porConta(
   { nomes: ['confirmName'] },
-  (admin, v) => deleteBusiness(admin, v.businessId ?? '', { confirmName: v.confirmName ?? '' }),
+  (admin, v) =>
+    deleteBusiness(admin, v.businessId ?? '', {
+      confirmName: v.confirmName ?? '',
+    }),
   () => {
     revalidatePath('/dev/contas')
     redirect('/contas?apagada=1')
@@ -154,7 +170,11 @@ async function versaoDasConfiguracoes(admin: PlatformAdminActor, businessId: str
 export const salvarModulos = porConta(
   { nomes: [], caixas: ['loyalty', 'banners', 'store'] },
   (admin, v) =>
-    updateModules(admin, v.businessId ?? '', { loyalty: v.loyalty === 'on', banners: v.banners === 'on', store: v.store === 'on' }),
+    updateModules(admin, v.businessId ?? '', {
+      loyalty: v.loyalty === 'on',
+      banners: v.banners === 'on',
+      store: v.store === 'on',
+    }),
   (r, v) => feitoNaConta('Módulos salvos.', v),
 )
 
@@ -204,12 +224,19 @@ export const convidarMembro = porConta(
   { nomes: ['name', 'email', 'role'] },
   (admin, v) =>
     // O domínio confere nome, e-mail e papel; o tipo só deixa de reclamar da lista de opções.
-    inviteMember(admin, v.businessId ?? '', { name: v.name ?? '', email: v.email ?? '', role: (v.role ?? '') as Parameters<typeof inviteMember>[2]['role'] }),
+    inviteMember(admin, v.businessId ?? '', {
+      name: v.name ?? '',
+      email: v.email ?? '',
+      role: (v.role ?? '') as Parameters<typeof inviteMember>[2]['role'],
+    }),
   // O cadastro existe de qualquer jeito (a pessoa já aparece na equipe): o formulário limpa, e se o e-mail não saiu a linha tem "Reenviar".
   (r, v) =>
     r.inviteMailFailed
       ? falhaDeEnvio({ ...v, name: '', email: '' })
-      : feitoNaConta('Convite enviado. A pessoa já aparece na equipe.', v, { name: '', email: '' }),
+      : feitoNaConta('Convite enviado. A pessoa já aparece na equipe.', v, {
+          name: '',
+          email: '',
+        }),
 )
 
 export const trocarPapel = porConta(
@@ -233,7 +260,11 @@ export const alternarAcesso = porConta(
     }
     return setMemberActive(admin, membro.membershipId, ativar)
   },
-  (r, v) => feitoNaConta(r.active ? 'Acesso reativado.' : 'Acesso desativado.', { ...v, confirmName: '' }),
+  (r, v) =>
+    feitoNaConta(r.active ? 'Acesso reativado.' : 'Acesso desativado.', {
+      ...v,
+      confirmName: '',
+    }),
 )
 
 export const reenviarConvite = porConta(
@@ -244,4 +275,53 @@ export const reenviarConvite = porConta(
   },
   // A situação vem do banco: a página recarrega e a linha mostra "Convite não enviado" se o e-mail não saiu.
   (r, v) => (r.inviteMailFailed ? falhaDeEnvio(v) : feitoNaConta('Convite reenviado.', v)),
+)
+
+// ---------------------------------------------------------------- unidades
+
+export const salvarFranquia = porConta(
+  { nomes: [], caixas: ['isFranchise'] },
+  (admin, v) => setFranchiseAsAdmin(admin, v.businessId ?? '', v.isFranchise === 'on'),
+  (_r, v) => feitoNaConta('Franquia salva.', v),
+)
+
+export const criarUnidade = porConta(
+  { nomes: camposDaUnidade() },
+  (admin, v) => createUnitAsAdmin(admin, v.businessId ?? '', entradaDaUnidade(v)),
+  (u) => feitoNaConta(`${u.name} adicionada.`, {}),
+)
+
+export const salvarUnidade = porConta(
+  { nomes: ['id', ...camposDaUnidade()], caixas: ['active'] },
+  (admin, v) =>
+    updateUnitAsAdmin(admin, v.businessId ?? '', v.id ?? '', {
+      ...entradaDaUnidade(v),
+      active: v.active === 'on',
+    }),
+  (u, v) => feitoNaConta(`${u.name} salva.`, v),
+)
+
+export const arquivarUnidade = porConta(
+  { nomes: ['id'] },
+  (admin, v) => archiveUnitAsAdmin(admin, v.businessId ?? '', v.id ?? ''),
+  (_r, v) => feitoNaConta('Unidade arquivada.', v),
+)
+
+export const restaurarUnidade = porConta(
+  { nomes: ['id'] },
+  (admin, v) => restoreUnitAsAdmin(admin, v.businessId ?? '', v.id ?? ''),
+  (u) => feitoNaConta(`${u.name} restaurada.`, {}),
+)
+
+export const moverUnidade = porConta(
+  { nomes: ['id', 'sentido', 'ids'] },
+  (admin, v) => reorderUnitsAsAdmin(admin, v.businessId ?? '', moverNaLista(v.ids ?? '', v.id ?? '', v.sentido ?? '')),
+  (_r, v) => feitoNaConta('Ordem salva.', v),
+)
+
+/** Rua, cidade e estado de um CEP para o formulário da unidade (volta em `values`; erro volta em `message`). */
+export const consultarCepDaUnidade = porConta(
+  { nomes: ['cep'] },
+  (admin, v) => lookupUnitPostalCodeAsAdmin(admin, v.businessId ?? '', v.cep ?? ''),
+  (r, v) => feito('', v, { street: r.street, city: r.city, state: r.state }),
 )

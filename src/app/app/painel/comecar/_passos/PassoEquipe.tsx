@@ -1,7 +1,7 @@
 'use client'
 import { Plus } from 'lucide-react'
 import { useState } from 'react'
-import { Button, Field, Input, Select } from '@/ui/components'
+import { Button, Checkbox, Field, Input, Select } from '@/ui/components'
 import { PainelForm } from '../../_lib/PainelForm'
 import type { EstadoPainel } from '../../_lib/PainelForm'
 import { convidarEquipe } from '../actions'
@@ -9,16 +9,21 @@ import { convidarEquipe } from '../actions'
 const MAX = 5
 
 /** Passo 6: convidar até cinco pessoas por e-mail. Opcional: sem ninguém, é só pular. */
-export function PassoEquipe() {
-  const inicial: EstadoPainel = { ok: false, message: null, fields: {}, values: {} }
+export function PassoEquipe({ unidades }: { unidades: { id: string; name: string }[] }) {
+  const inicial: EstadoPainel = {
+    ok: false,
+    message: null,
+    fields: {},
+    values: {},
+  }
   return (
     <PainelForm action={convidarEquipe} initial={inicial} submit="Enviar convites e continuar" anchors={{}}>
-      {(state) => <Pessoas valores={state.values} erros={state.fields} />}
+      {(state) => <Pessoas valores={state.values} erros={state.fields} unidades={unidades} />}
     </PainelForm>
   )
 }
 
-function Pessoas({ valores, erros }: { valores: Record<string, string>; erros: Record<string, string> }) {
+function Pessoas({ valores, erros, unidades }: { valores: Record<string, string>; erros: Record<string, string>; unidades: { id: string; name: string }[] }) {
   const [n, setN] = useState(() => Math.min(MAX, Math.max(1, Number(valores.n) || 1)))
   return (
     <>
@@ -39,6 +44,15 @@ function Pessoas({ valores, erros }: { valores: Record<string, string>; erros: R
                 <option value="MANAGER">Gerente</option>
               </Select>
             </Field>
+            {unidades.length > 0 ? (
+              <fieldset className="af-onb__units">
+                <legend>Atende em</legend>
+                {unidades.map((u) => {
+                  const marcadas = (valores[`t_${i}_units`] ?? '').split(',').filter((x) => x !== '')
+                  return <Checkbox key={u.id} name={`t_${i}_units`} value={u.id} label={u.name} defaultChecked={marcadas.length === 0 || marcadas.includes(u.id)} />
+                })}
+              </fieldset>
+            ) : null}
           </li>
         ))}
       </ul>

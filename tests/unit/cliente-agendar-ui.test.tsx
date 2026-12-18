@@ -16,6 +16,7 @@ const tosa = { id: 'tosa', name: 'Tosa', description: null, icon: 'scissors' as 
 function consultas(o: Partial<Consultas> = {}): Consultas {
   return {
     servicos: vi.fn(async () => ({ ok: true as const, servicos: [banho, tosa] })),
+    unidades: vi.fn(async () => ({ ok: true as const, obrigatoria: false, unidades: [] })),
     profissionais: vi.fn(async () => ({
       ok: true as const,
       profissionais: [
@@ -36,7 +37,7 @@ function consultas(o: Partial<Consultas> = {}): Consultas {
   }
 }
 
-const remarcacao = { id: 'h1', petId: 'thor', petName: 'Thor', serviceIds: ['banho'], services: [{ name: 'Banho', priceCents: 8500 }], totalCents: 8500, professionalId: 'ana', professionalName: 'Ana' }
+const remarcacao = { id: 'h1', petId: 'thor', petName: 'Thor', serviceIds: ['banho'], services: [{ name: 'Banho', priceCents: 8500 }], totalCents: 8500, professionalId: 'ana', professionalName: 'Ana', unit: null }
 
 function ver(c: Consultas, extra: Partial<React.ComponentProps<typeof AgendarCascata>> = {}) {
   render(<AgendarCascata slug="loja-a" today="2026-11-25" remarcacao={remarcacao} consultas={c} {...extra} />)

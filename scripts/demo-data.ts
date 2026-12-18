@@ -81,7 +81,15 @@ export type DemoProfissional = {
   expediente: Expediente
   /** Combinações de serviços (índices) que ele costuma atender. */
   combinacoes: number[][]
+  /** Índices em `DEMO_UNIDADES` onde atende; o primeiro é a unidade das marcações do roteiro. */
+  unidades: number[]
 }
+
+/** As duas unidades da demonstração (a primeira é o endereço da loja). */
+export const DEMO_UNIDADES = [
+  { nome: 'Batel', addressLine: 'Av. Sete de Setembro, 3150, Batel', city: 'Curitiba', state: 'PR', postalCode: '80230010', phone: '(41) 3555-0142' },
+  { nome: 'Água Verde', addressLine: 'Av. Água Verde, 1820, Água Verde', city: 'Curitiba', state: 'PR', postalCode: '80620200', phone: '(41) 3555-0187' },
+] as const
 
 export const DEMO_PROFISSIONAIS: DemoProfissional[] = [
   {
@@ -100,6 +108,7 @@ export const DEMO_PROFISSIONAIS: DemoProfissional[] = [
       SATURDAY: [{ startMin: 480, endMin: 780 }],
     },
     combinacoes: [[1], [1], [0], [2], [3], [1, 3], [0, 4], [2, 4], [0, 3], [0, 5]],
+    unidades: [0],
   },
   {
     nome: 'Rafael Mendes',
@@ -116,6 +125,7 @@ export const DEMO_PROFISSIONAIS: DemoProfissional[] = [
       SATURDAY: [{ startMin: 540, endMin: 840 }],
     },
     combinacoes: [[0], [0], [0, 4], [3], [0, 5], [4], [4, 5]],
+    unidades: [1],
   },
   {
     nome: 'Juliana Prado',
@@ -132,6 +142,7 @@ export const DEMO_PROFISSIONAIS: DemoProfissional[] = [
       SATURDAY: [{ startMin: 480, endMin: 780 }],
     },
     combinacoes: [[0], [2], [1], [0, 4], [2, 5], [1, 4], [4]],
+    unidades: [0, 1],
   },
   {
     nome: 'Thiago Weber',
@@ -148,6 +159,7 @@ export const DEMO_PROFISSIONAIS: DemoProfissional[] = [
       SATURDAY: [{ startMin: 480, endMin: 780 }],
     },
     combinacoes: [[0], [1], [1], [0, 3], [2], [0, 2], [3]],
+    unidades: [1],
   },
 ]
 

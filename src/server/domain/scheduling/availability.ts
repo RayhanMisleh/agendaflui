@@ -10,6 +10,7 @@ import { computeSlots, type Interval, type WorkingRange } from '@/server/domain/
 import { toServiceView, type ServiceView } from '@/server/domain/catalog/services'
 import { isServiceOffered, priceFor } from '@/server/domain/catalog/pricing'
 import { getNicheSettings } from '@/server/domain/settings/niche-settings'
+import { resolveBookingUnit } from '@/server/domain/units/units'
 import { variantDef, variantOfPet } from '@/server/niches'
 import type { PriceVariant } from '@/server/db/generated/client'
 import type { TenantClient, TenantTx } from '@/server/db/tenant'
@@ -256,13 +257,17 @@ function invalidProfessional(): DomainError {
 
 export type Candidate = { id: string; displayOrder: number }
 
-/** Profissionais ativos que fazem todos os serviços, na ordem de exibição. `serviceIds` já validados. */
-export async function listCandidates(ctx: TenantContext, serviceIds: string[], db: Db = ctx.db): Promise<Candidate[]> {
+/**
+ * Profissionais ativos que fazem todos os serviços, na ordem de exibição. `serviceIds` já validados. Com `unitId`, só os que
+ * atendem na unidade (os sem nenhuma unidade ligada atendem em todas).
+ */
+export async function listCandidates(ctx: TenantContext, serviceIds: string[], db: Db = ctx.db, unitId: string | null = null): Promise<Candidate[]> {
   return db.professional.findMany({
     where: {
       active: true,
       archivedAt: null,
       AND: serviceIds.map((serviceId) => ({ services: { some: { serviceId } } })),
+      ...(unitId === null ? {} : { OR: [{ units: { none: {} } }, { units: { some: { unitId } } }] }),
     },
     orderBy: [{ displayOrder: 'asc' }, { name: 'asc' }, { id: 'asc' }],
     select: { id: true, displayOrder: true },
@@ -349,8 +354,8 @@ export async function computeFreeStarts(
 }
 
 /** Profissionais que fazem todos os serviços; com `professionalId`, só ele (ou erro de validação). */
-async function chooseProfessionals(ctx: TenantContext, serviceIds: string[], professionalId?: string | null): Promise<string[]> {
-  const candidates = (await listCandidates(ctx, serviceIds)).map((p) => p.id)
+async function chooseProfessionals(ctx: TenantContext, serviceIds: string[], professionalId?: string | null, unitId: string | null = null): Promise<string[]> {
+  const candidates = (await listCandidates(ctx, serviceIds, ctx.db, unitId)).map((p) => p.id)
   if (!professionalId) return candidates
   if (!candidates.includes(professionalId)) throw invalidProfessional()
   return [professionalId]
@@ -363,12 +368,12 @@ async function chooseProfessionals(ctx: TenantContext, serviceIds: string[], pro
 async function reschedulingOf(
   ctx: TenantContext,
   id: string,
-): Promise<{ id: string; serviceIds: string[]; petId: string | null; durationMin: number; totalCents: number }> {
+): Promise<{ id: string; serviceIds: string[]; petId: string | null; unitId: string | null; durationMin: number; totalCents: number }> {
   const who = actorKind(ctx)
   const row = await loadForActor(ctx, ctx.db, id, who, await staffScope(ctx, who))
   if (!OPEN_STATUSES.includes(row.status)) throw invalidTransition('Só dá para remarcar agendamentos pendentes ou confirmados.')
   if (who === 'customer') assertCustomerWindow(ctx, await getSchedulingRules(ctx), row.startsAt, 'remarcar')
-  return { id: row.id, serviceIds: row.items.map((item) => item.serviceId), petId: row.petId, durationMin: row.totalDurationMin, totalCents: row.totalCents }
+  return { id: row.id, serviceIds: row.items.map((item) => item.serviceId), petId: row.petId, unitId: row.unitId, durationMin: row.totalDurationMin, totalCents: row.totalCents }
 }
 
 /**
@@ -385,6 +390,8 @@ export async function getAvailability(
     petId?: string | null
     durationMin?: number
     rescheduling?: string | null
+    /** Em conta de várias unidades é obrigatória (ao remarcar vale a do agendamento); numa unidade só, é ignorada. */
+    unitId?: string | null
   },
 ): Promise<AvailabilityView> {
   const { date, professionalId, petId: askedPet, durationMin: asked } = parse(availabilitySchema, {
@@ -413,7 +420,8 @@ export async function getAvailability(
   }
   const view = (slots: SlotView[]): AvailabilityView => ({ date, durationMin, totalCents, slots })
 
-  const chosen = await chooseProfessionals(ctx, serviceIds, professionalId)
+  const unitId = moving ? moving.unitId : await resolveBookingUnit(ctx, ctx.db, q.unitId)
+  const chosen = await chooseProfessionals(ctx, serviceIds, professionalId, unitId)
 
   const rules = await getSchedulingRules(ctx)
   const starts = await computeFreeStarts(ctx, { date, durationMin, professionalIds: chosen, rules, ...(moving ? { ignoreAppointmentId: moving.id } : {}) })
@@ -442,6 +450,8 @@ type DaysQuery = {
   professionalId?: string | null
   petId?: string | null
   rescheduling?: string | null
+  /** Como em `getAvailability`. */
+  unitId?: string | null
 }
 
 export async function listAvailableDays(ctx: TenantContext, q: DaysQuery): Promise<AvailableDay[]> {
@@ -488,7 +498,8 @@ async function freeStartsByDay(ctx: TenantContext, q: DaysQuery): Promise<{ date
     const variant = await variantOfQuery(ctx, petId ?? moving?.petId ?? null)
     durationMin = (await resolveServices(ctx, serviceIds, ctx.db, { variant })).durationMin
   }
-  const chosen = await chooseProfessionals(ctx, serviceIds, professionalId)
+  const unitId = moving ? moving.unitId : await resolveBookingUnit(ctx, ctx.db, q.unitId)
+  const chosen = await chooseProfessionals(ctx, serviceIds, professionalId, unitId)
 
   const rules = await getSchedulingRules(ctx)
   const today = todayIn(ctx.timeZone, ctx.clock())

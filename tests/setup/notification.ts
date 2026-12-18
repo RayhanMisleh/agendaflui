@@ -48,6 +48,7 @@ export function loaded(o: Overrides = {}): LoadedNotification {
       customerName: 'Maria Souza',
       professionalName: 'Ana',
       professionalMembershipId: 'm-1',
+      unit: null,
       services: ['Banho', 'Tosa'],
       petLabel: null,
     },

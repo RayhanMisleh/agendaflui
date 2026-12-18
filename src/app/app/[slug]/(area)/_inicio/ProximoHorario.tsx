@@ -29,7 +29,7 @@ export function ProximoHorario({ slug, next, today, total }: { slug: string; nex
         </p>
         <div className="af-cl-next__body">
           <h4 className="af-cl-next__who">{next.pet?.name ?? servicos}</h4>
-          <p className="af-cl-next__what">{next.pet ? `${servicos} · ` : ''}com {next.professional.name}</p>
+          <p className="af-cl-next__what">{next.pet ? `${servicos} · ` : ''}com {next.professional.name}{next.unit ? ` · ${next.unit.name}` : ''}</p>
           <p className="af-cl-next__total af-tabular">{formatMoney(next.totalCents)}</p>
           <AppointmentStatusBadge status={next.status} />
         </div>

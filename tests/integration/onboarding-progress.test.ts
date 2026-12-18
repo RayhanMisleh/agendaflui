@@ -37,14 +37,14 @@ describe('criação e leitura', () => {
   test('ordem e rótulos; sem nicho o passo Animais some', async () => {
     const { dono } = await contaPet()
     const v = await getOnboarding(dono)
-    expect(v?.steps.map((s) => s.label)).toEqual(['Dados da loja', 'Marca', 'Animais atendidos', 'Serviços', 'Expediente', 'Equipe', 'Link para clientes'])
+    expect(v?.steps.map((s) => s.label)).toEqual(['Dados da loja', 'Unidades', 'Marca', 'Animais atendidos', 'Serviços', 'Expediente', 'Equipe', 'Link para clientes'])
     expect(v?.steps.map((s) => s.slug)).toEqual(ONBOARDING_STEPS.map((s) => s.slug))
-    expect(v).toMatchObject({ done: 0, total: 7, current: 'STORE' })
+    expect(v).toMatchObject({ done: 0, total: 8, current: 'STORE' })
 
     const sem = await makeBusiness()
     await makeOnboarding(sem.id)
     const v2 = await getOnboarding(await ctxWithRole(sem, 'OWNER'))
-    expect(v2?.total).toBe(6)
+    expect(v2?.total).toBe(7)
     expect(v2?.steps.some((s) => s.key === 'ANIMALS')).toBe(false)
   })
 })
@@ -66,7 +66,7 @@ describe('marcas', () => {
     await markOnboardingStep(dono, 'STORE', 'skipped')
     const v = await getOnboarding(dono)
     expect(v?.done).toBe(0)
-    expect(v?.current).toBe('BRAND')
+    expect(v?.current).toBe('UNITS')
     expect(v?.steps[0]?.status).toBe('skipped')
   })
 
@@ -95,7 +95,7 @@ describe('marcas', () => {
 
   test('passos que passam a valer pelo que existe na loja concluem o começo ao ler (nada mais marcaria completedAt)', async () => {
     const { b, dono } = await contaPet()
-    for (const k of ['STORE', 'BRAND', 'ANIMALS', 'TEAM', 'LINK'] as const) await markOnboardingStep(dono, k, 'done')
+    for (const k of ['STORE', 'UNITS', 'BRAND', 'ANIMALS', 'TEAM', 'LINK'] as const) await markOnboardingStep(dono, k, 'done')
     await markOnboardingStep(dono, 'SERVICES', 'skipped')
     await markOnboardingStep(dono, 'HOURS', 'skipped')
     expect((await getOnboarding(dono))?.completed).toBe(false)
@@ -122,12 +122,12 @@ describe('marcas', () => {
 
   test('todos feitos: completedAt preenchido', async () => {
     const { b, dono } = await contaPet()
-    for (const s of ['STORE', 'BRAND', 'ANIMALS', 'SERVICES', 'HOURS', 'TEAM']) {
+    for (const s of ['STORE', 'UNITS', 'BRAND', 'ANIMALS', 'SERVICES', 'HOURS', 'TEAM']) {
       await markOnboardingStep(dono, s as 'STORE', 'done')
       expect((await prisma.onboardingProgress.findUniqueOrThrow({ where: { businessId: b.id } })).completedAt).toBeNull()
     }
     const v = await markOnboardingStep(dono, 'LINK', 'done')
-    expect(v).toMatchObject({ done: 7, current: null, completed: true })
+    expect(v).toMatchObject({ done: 8, current: null, completed: true })
     expect((await prisma.onboardingProgress.findUniqueOrThrow({ where: { businessId: b.id } })).completedAt).not.toBeNull()
   })
 })

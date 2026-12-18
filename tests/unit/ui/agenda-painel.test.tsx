@@ -27,6 +27,7 @@ const detalhe = (id: string, status: PageDetail['status'], extra: Partial<PageDe
   customer: { id: 'c1', name: `Cliente ${id}`, phoneLabel: '(92) 99999-0000' },
   professional: { id: 'p1', name: 'Bia' },
   pet: null,
+  unit: null,
   squeezeIn: false,
   items: [{ serviceId: 's1', name: 'Banho', priceCents: 5000, durationMin: 45, variant: null }],
   totalCents: 5000,
@@ -52,6 +53,7 @@ const item = (id: string, status: PageDetail['status'], canFinish = false) => ({
   squeezeIn: false,
   services: 'Banho',
   totalCents: 5000,
+  unit: null,
   canFinish,
 })
 
@@ -72,9 +74,15 @@ const pagina = (extra: Partial<AgendaPage> = {}): AgendaPage => ({
   unlinked: false,
   ownProfessionalId: null,
   professionals: [
-    { id: 'p1', name: 'Bia', avatarUrl: null, colorIndex: 0 },
-    { id: 'p2', name: 'Caio', avatarUrl: null, colorIndex: 1 },
+    { id: 'p1', name: 'Bia', avatarUrl: null, colorIndex: 0, unitIds: [] },
+    { id: 'p2', name: 'Caio', avatarUrl: null, colorIndex: 1, unitIds: [] },
   ],
+  bookable: [
+    { id: 'p1', name: 'Bia', unitIds: [] },
+    { id: 'p2', name: 'Caio', unitIds: [] },
+  ],
+  units: [],
+  unitId: null,
   selected: [],
   showCanceled: false,
   closed: { closed: false, reason: null },
@@ -165,9 +173,22 @@ test('barra: chips só com vários profissionais para quem vê tudo; Hoje em des
   expect(screen.getByRole('link', { name: 'Hoje' })).toHaveAttribute('aria-current', 'date')
   expect(screen.getByText(/1 marcado · 0 concluídos · 12 livres · 1 bloqueio/)).toBeInTheDocument()
   cleanup()
-  montar(pagina({ scope: 'own', professionals: [{ id: 'p1', name: 'Bia', avatarUrl: null, colorIndex: 0 }] }))
+  montar(pagina({ scope: 'own', professionals: [{ id: 'p1', name: 'Bia', avatarUrl: null, colorIndex: 0, unitIds: [] }] }))
   expect(screen.queryByRole('group', { name: 'Profissionais' })).toBeNull()
   expect(screen.getByRole('link', { name: 'Cancelados' })).toBeInTheDocument()
+})
+
+test('barra: filtro de unidade só em conta de várias unidades, guardado na URL (unidade=)', () => {
+  montar(pagina())
+  expect(screen.queryByRole('group', { name: 'Unidade' })).toBeNull()
+  cleanup()
+  const u = (id: string, name: string) => ({ id, name }) as AgendaPage['units'][number]
+  montar(pagina({ units: [u('u1', 'Batel'), u('u2', 'Água Verde')], unitId: 'u2' }))
+  const grupo = screen.getByRole('group', { name: 'Unidade' })
+  expect(within(grupo).getByRole('link', { name: 'Água Verde' })).toHaveAttribute('aria-current', 'true')
+  expect(within(grupo).getByRole('link', { name: 'Batel' }).getAttribute('href')).toContain('unidade=u1')
+  expect(within(grupo).getByRole('link', { name: 'Todas as unidades' }).getAttribute('href')).not.toContain('unidade=')
+  expect(screen.getByRole('link', { name: 'Hoje' }).getAttribute('href')).toContain('unidade=u2')
 })
 
 test('cancelar o atendimento aberto não deixa a pergunta de cancelar para o próximo', async () => {

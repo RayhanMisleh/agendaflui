@@ -2,6 +2,7 @@ import { areaLink } from '@/server/area-links'
 import { googleClient } from '@/server/auth/google/config'
 import { prisma } from '@/server/db/client'
 import { integrations, IntegrationError } from '@/server/integrations'
+import { unitAddressLabel } from '@/server/domain/units/units'
 import { addMinutes, localParts } from '@/server/time'
 import { enqueueCalendarForUserRaw } from './backfill'
 import { claimCalendarSyncs, type ClaimedSync } from './claim'
@@ -344,6 +345,7 @@ async function processLine(round: Round, line: ClaimedSync): Promise<void> {
         },
       },
       pet: { select: { name: true, species: true, size: true } },
+      unit: { select: { name: true, addressLine: true, city: true, state: true, postalCode: true } },
       items: { select: { name: true }, orderBy: { position: 'asc' } },
       business: { select: { slug: true, name: true, timezone: true, addressLine: true, city: true, state: true, branding: { select: { displayName: true } } } },
       professional: {
@@ -361,6 +363,7 @@ async function processLine(round: Round, line: ClaimedSync): Promise<void> {
   }
   const want = isCalendarVisible(a.status)
   const tz = a.business.timezone
+  const unit = a.unit === null ? null : { name: a.unit.name, address: unitAddressLabel(a.unit) }
 
   // 1. A agenda de quem atende.
   const vinculo = a.professional.membership
@@ -381,6 +384,7 @@ async function processLine(round: Round, line: ClaimedSync): Promise<void> {
           customerNote: a.customerNote,
           petLabel: a.pet === null ? null : petEventLabel(a.pet),
           serviceNames: a.items.map((i) => i.name),
+          unit,
         },
         { timeZone: tz, painelUrl: areaLink('app', `/painel/agenda?data=${localParts(a.startsAt, tz).date}&ag=${a.id}`) },
       ),
@@ -409,6 +413,7 @@ async function processLine(round: Round, line: ClaimedSync): Promise<void> {
           professionalName: a.professional.name,
           petName: a.pet?.name ?? null,
           serviceNames: a.items.map((i) => i.name),
+          unit,
         },
         { timeZone: tz, horarioUrl: areaLink('app', `/${b.slug}/horarios/${a.id}`) },
       ),

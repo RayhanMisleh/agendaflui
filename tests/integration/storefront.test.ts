@@ -38,7 +38,7 @@ describe('getStorefront', () => {
     const { b, guest } = await loja()
     await makeService(b.id)
     const v = await getStorefront(guest)
-    expect(Object.keys(v).sort()).toEqual(['address', 'modules', 'name', 'petNiche', 'phone', 'rules', 'servesCats', 'services'])
+    expect(Object.keys(v).sort()).toEqual(['address', 'modules', 'name', 'petNiche', 'phone', 'rules', 'servesCats', 'services', 'units'])
     expect(Object.keys(v.services[0] ?? {}).sort()).toEqual(['clubOnly', 'description', 'durationLabel', 'from', 'icon', 'id', 'imageUrl', 'name'])
     const texto = JSON.stringify(v)
     expect(texto).not.toContain('12345678000190')

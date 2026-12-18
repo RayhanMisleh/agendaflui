@@ -18,6 +18,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
     data: um(q.data),
     profissionais: um(q.profissionais),
     profissional: um(q.profissional),
+    unidade: um(q.unidade),
     cancelados: um(q.cancelados),
     lista: um(q.lista),
     ...(acao === 'marcar' ? { cliente: um(q.cliente) } : {}),

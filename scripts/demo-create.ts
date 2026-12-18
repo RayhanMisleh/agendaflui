@@ -50,6 +50,7 @@ import {
   DEMO_RESGATES,
   DEMO_SERVICOS,
   DEMO_SLUG,
+  DEMO_UNIDADES,
   demoEmail,
   demoTelefone,
   desfechoDe,
@@ -100,7 +101,7 @@ export type DemoSenhas = { dono: string | null; cliente: string | null }
 const PASSOS_DO_COMECO = ['STORE', 'BRAND', 'ANIMALS', 'SERVICES', 'HOURS', 'TEAM', 'LINK'] as const
 
 async function dominio() {
-  const [contexto, clientes, pets, fotoPet, servicos, profissionais, avatar, horarios, bloqueios, fechamentos, agendamentos, avisos, premios, resgates, ledger, fidelidade, banners, categorias, produtos, pedidos, pagamentos, loja, audit, marca, arquivos] =
+  const [contexto, clientes, pets, fotoPet, servicos, profissionais, unidades, ligacoes, avatar, horarios, bloqueios, fechamentos, agendamentos, avisos, premios, resgates, ledger, fidelidade, banners, categorias, produtos, pedidos, pagamentos, loja, audit, marca, arquivos] =
     await Promise.all([
       import('../src/server/auth/context'),
       import('../src/server/domain/customers/customers'),
@@ -108,6 +109,8 @@ async function dominio() {
       import('../src/server/domain/pets/photo'),
       import('../src/server/domain/catalog/services'),
       import('../src/server/domain/team/professionals'),
+      import('../src/server/domain/units/units'),
+      import('../src/server/domain/units/professional-units'),
       import('../src/server/domain/team/avatar'),
       import('../src/server/domain/team/working-hours'),
       import('../src/server/domain/team/time-blocks'),
@@ -128,7 +131,7 @@ async function dominio() {
       import('../src/server/domain/platform/brand-image'),
       import('../src/server/storage/images'),
     ])
-  return { contexto, clientes, pets, fotoPet, servicos, profissionais, avatar, horarios, bloqueios, fechamentos, agendamentos, avisos, premios, resgates, ledger, fidelidade, banners, categorias, produtos, pedidos, pagamentos, loja, audit, marca, arquivos }
+  return { contexto, clientes, pets, fotoPet, servicos, profissionais, unidades, ligacoes, avatar, horarios, bloqueios, fechamentos, agendamentos, avisos, premios, resgates, ledger, fidelidade, banners, categorias, produtos, pedidos, pagamentos, loja, audit, marca, arquivos }
 }
 
 function senhaAleatoria(): string {
@@ -470,6 +473,29 @@ export async function criarDemo(
       resumo['serviços'] = servicos.length
     })
 
+    // ---- 3b. Unidades ---------------------------------------------------------------------------------------------
+    // Duas unidades (Batel e Água Verde) e quem atende em cada uma. Só na primeira vez: depois o dono mexe como quiser. As marcações que já
+    // existiam (de antes das unidades) ficam na primeira unidade de quem atendeu (cru: não há função que ponha unidade em lote).
+    await secao('unidades', async () => {
+      // Só quando a conta não tem unidade nenhuma (nem arquivada): se o dono renomeou, arquivou ou religou alguém, a rodada seguinte não desfaz.
+      if ((await prisma.unit.count({ where: { businessId } })) > 0) return
+      const criadas = await d.unidades.listUnits(ctx, { includeInactive: true })
+      const ids: string[] = []
+      for (const u of DEMO_UNIDADES) {
+        const achada = criadas.find((c) => c.name === u.nome)
+        ids.push((achada ?? (await d.unidades.createUnit(ctx, { name: u.nome, addressLine: u.addressLine, city: u.city, state: u.state, postalCode: u.postalCode, phone: u.phone }))).id)
+      }
+      const pros = await ctx.db.professional.findMany({ where: { name: { in: DEMO_PROFISSIONAIS.map((p) => p.nome) } }, select: { id: true, name: true } })
+      for (const p of DEMO_PROFISSIONAIS) {
+        const achado = pros.find((x) => x.name === p.nome)
+        if (!achado) continue
+        await d.ligacoes.setProfessionalUnits(ctx, achado.id, p.unidades.flatMap((n) => ids[n] ?? []))
+        const primeira = ids[p.unidades[0] ?? 0]
+        if (primeira) await prisma.appointment.updateMany({ where: { businessId, professionalId: achado.id, unitId: null }, data: { unitId: primeira } })
+      }
+      resumo['unidades'] = ids.length
+    })
+
     // ---- 4. Clientes e pets --------------------------------------------------------------------------------------
     // Cliente com conta: a pessoa (senha aleatória que ninguém conhece) e o cliente ligado a ela (cru: ligar uma pessoa a um cliente
     // nasce do cadastro pela loja). Cliente de balcão: pela função de domínio, sem pessoa. O principal fica fora da seção e é conferido
@@ -620,6 +646,13 @@ export async function criarDemo(
       if (!achado) log(`Profissional de demonstração ausente (fica de fora): ${p.nome}.`)
       return achado
     })
+    // A unidade das marcações do roteiro: a primeira de cada profissional (sem unidades na conta, a marcação fica sem ela).
+    const unidadesRows = await ctx.db.unit.findMany({ where: { archivedAt: null }, select: { id: true, name: true } })
+    const unidadeDe = (profissional: number): { unitId?: string } => {
+      const nome = DEMO_UNIDADES[DEMO_PROFISSIONAIS[profissional]?.unidades[0] ?? 0]?.nome
+      const achada = unidadesRows.find((u) => u.name === nome)
+      return achada ? { unitId: achada.id } : {}
+    }
     const servRows = await ctx.db.service.findMany({ where: { name: { in: DEMO_SERVICOS.map((s) => s.nome) } }, select: { id: true, name: true } })
     const servPorIdx = DEMO_SERVICOS.map((s) => servRows.find((x) => x.name === s.nome)?.id ?? '')
     const principal = clientePorIdx[DEMO_CLIENTE_PRINCIPAL]
@@ -694,7 +727,7 @@ export async function criarDemo(
         const startsAt = minuteToInstant(f.data, f.minuto, tz)
         if (porChave.has(`${prof.id}|${String(startsAt.getTime())}`)) continue
         relogio.t = now
-        const feita = await d.agendamentos.bookAppointment(ctx, { customerId: principal.id, petId, professionalId: prof.id, serviceIds: f.servicos.map((i) => servPorIdx[i] ?? ''), startsAt })
+        const feita = await d.agendamentos.bookAppointment(ctx, { customerId: principal.id, petId, professionalId: prof.id, serviceIds: f.servicos.map((i) => servPorIdx[i] ?? ''), startsAt, ...unidadeDe(f.profissional) })
         tocados.add(feita.id)
       }
       await silenciarAgenda()
@@ -714,6 +747,7 @@ export async function criarDemo(
               professionalId: prof.id,
               serviceIds: m.servicos.map((i) => servPorIdx[i] ?? ''),
               startsAt: m.startsAt,
+              ...unidadeDe(m.profissional),
             })
             ag = { id: marcado.id, status: 'CONFIRMED' }
             tocados.add(marcado.id)
@@ -764,6 +798,7 @@ export async function criarDemo(
                 professionalId: prof.id,
                 serviceIds: PRINCIPAL_FUTURO.servicos.map((i) => servPorIdx[i] ?? ''),
                 startsAt: minuteToInstant(dia, minuto, tz),
+                ...unidadeDe(PRINCIPAL_FUTURO.profissional),
               })
               tocados.add(feita.id)
               marcado = true
@@ -813,7 +848,7 @@ export async function criarDemo(
       // Uma rodada que parou entre os dois já deixou o normal marcado; uma janela tomada por outro (ou já feita) não derruba a partida.
       const jaMarcado = (startsAt: Date) => ctx.db.appointment.findFirst({ where: { professionalId: fernanda.id, startsAt, status: { in: ['PENDING', 'CONFIRMED'] } }, select: { id: true } })
       try {
-        if (!(await jaMarcado(horaNormal))) tocados.add((await d.agendamentos.bookAppointment(ctx, { ...normal, professionalId: fernanda.id, serviceIds: [servPorIdx[0] ?? ''], startsAt: horaNormal })).id)
+        if (!(await jaMarcado(horaNormal))) tocados.add((await d.agendamentos.bookAppointment(ctx, { ...normal, professionalId: fernanda.id, serviceIds: [servPorIdx[0] ?? ''], startsAt: horaNormal, ...unidadeDe(JANELA_DO_ENCAIXE.profissional) })).id)
         if (!(await jaMarcado(horaEncaixe))) {
           const feito = await confirmando((acknowledged) =>
             d.agendamentos.bookAppointment(ctx, {
@@ -821,6 +856,7 @@ export async function criarDemo(
               professionalId: fernanda.id,
               serviceIds: [servPorIdx[4] ?? ''],
               startsAt: horaEncaixe,
+              ...unidadeDe(JANELA_DO_ENCAIXE.profissional),
               ...(acknowledged ? { acknowledged } : {}),
             }),
           )

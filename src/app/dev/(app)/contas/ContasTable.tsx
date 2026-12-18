@@ -15,6 +15,8 @@ export type ContaLinha = {
   slug: string
   status: BusinessStatusKey
   ownerName: string | null
+  unitCount: number
+  isFranchise: boolean
   /** A situação da mensalidade; `null` quando a consulta falhou (a coluna mostra "Sem dado"). */
   mensalidade: BillingSituation | null
 }
@@ -56,7 +58,11 @@ const COLUNAS: DataColumn<ContaLinha>[] = [
         <Link href={`/contas/${c.id}`} className="af-account__name">
           {c.name}
         </Link>
-        <span className="af-account__slug">{c.slug}</span>
+        <span className="af-account__slug">
+          {c.slug}
+          {c.unitCount >= 2 ? ` · ${c.unitCount} unidades` : ''}
+          {c.isFranchise ? ' · Franquia' : ''}
+        </span>
       </span>
     ),
   },

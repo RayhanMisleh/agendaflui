@@ -173,6 +173,27 @@
     }
   }
 
+  .af-onb__units {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+  .af-onb__units legend {
+    padding: 0;
+    margin-bottom: 0.25rem;
+    font-size: 0.875rem;
+    color: var(--ink-2, inherit);
+  }
+  @media (min-width: 48rem) {
+    .af-onb__units {
+      grid-column: 1 / -1;
+    }
+  }
+
   /* Link e QR */
   .af-onb__link {
     display: grid;

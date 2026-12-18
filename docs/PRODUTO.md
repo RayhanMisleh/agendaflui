@@ -71,7 +71,7 @@ Menu conforme capacidade e módulos (`src/ui/shells/painel-nav.ts`):
 - **Início**: resumo do dia e lista do que falta configurar.
 - **Agenda** (`/painel/agenda`, a URL guarda `visao=dia|semana|lista`, `data`, `profissionais=a,b`, `cancelados=1`, `lista=dia|semana`):
   barra com ‹ data › (o título abre o seletor de data), Hoje, Dia | Semana | Lista, faixa da semana, chips de profissionais
-  (só para quem vê todas as agendas), chip Cancelados e o resumo (marcados, concluídos, livres, bloqueios). Dia e Semana são
+  (só para quem vê todas as agendas), chip Cancelados, em conta de várias unidades os chips "Todas as unidades" e uma por unidade (`unidade=<id>`, limita profissionais e atendimentos; os sem unidade, de antes das unidades, aparecem em qualquer filtro) e o resumo (marcados, concluídos, livres, bloqueios). Dia e Semana são
   uma grade só (64 px por hora no computador, 56 no celular; no celular a semana vira a lista da semana). No computador a agenda usa a largura toda e a altura da tela, e só a grade rola. As cores dos profissionais são a marca da conta girada em passos de matiz, pela ordem dos ids de toda a equipe. Clicar na área vazia
   abre o menu rápido (novo horário ou bloquear, no passo da conta); arrastar nela com o mouse seleciona um intervalo para
   bloquear; clicar num bloqueio o abre; arrastar um atendimento o remarca (também pelo teclado). A cor do cartão é a da
@@ -83,7 +83,7 @@ Menu conforme capacidade e módulos (`src/ui/shells/painel-nav.ts`):
   atendimento (antes, Remarcar é a ação principal); Concluir age direto e avisa com um aviso na tela; Falta e Cancelar pedem uma
   confirmação curta. Na lista, Concluir também só vale depois do início. Editar troca pet, serviços, duração, valor e observação na própria folha. Novo horário: dia, hora e
   profissional do clique ficam numa linha ("Mudar" abre os campos); `?acao=marcar&cliente=<id>` (usado na ficha do cliente)
-  já escolhe o cliente. Bloquear: profissional (quem vê tudo), dia, "Dia inteiro" ou início e fim no passo da grade, e motivo;
+  já escolhe o cliente. Em conta de várias unidades o campo Unidade é obrigatório (vem preenchido pelo filtro) e a lista de profissionais é a da unidade. Bloquear: profissional (quem vê tudo), dia, "Dia inteiro" ou início e fim no passo da grade, e motivo;
   avisa quantos atendimentos o bloqueio atinge. Clicar num bloqueio mostra o período inteiro (um bloqueio de vários dias é um só) e o motivo, e remove depois de confirmar; o resumo o conta uma vez. Sem profissional escolhido (clique na semana com todos à vista), o bloqueio pede que se escolha quem.
   Remarcar mostra os horários livres contando o próprio horário do atendimento como livre.
 - **Clientes**: lista, ficha, pets do cliente, arquivar e restaurar.
@@ -103,6 +103,10 @@ Menu conforme capacidade e módulos (`src/ui/shells/painel-nav.ts`):
 - **A equipe** marca em qualquer minuto, com duração livre (5 a 720 min). Conflito pede confirmação; confirmado, o
   agendamento que sobrepõe um normal vira **encaixe** (`is_squeeze_in`). Encaixe não entra na restrição de sobreposição e o
   cliente não o vê como tal. Quando um normal sai, os encaixes do intervalo são reavaliados.
+- **Unidades** (lojas físicas): a conta com 0 ou 1 unidade ativa funciona como sempre. Com 2 ou mais, cada agendamento tem uma
+  unidade (o cliente escolhe depois dos serviços; a equipe escolhe ao marcar), o profissional atende nas unidades ligadas a ele (sem
+  ligação, em todas) e remarcar mantém a unidade. O dono cadastra as unidades e marca se é franquia no passo "Unidades" do começo da conta (depois de Dados da loja; "Você tem mais de uma loja?", opcional) e depois em Configurações, Unidades (adicionar, editar, subir e descer, arquivar com confirmação, restaurar as arquivadas; o CEP preenche rua, cidade e estado pelo ViaCEP). Arquivar ou desativar uma unidade apaga as ligações dela: quem só atendia nela passa a atender em todas. Mudar o nome ou o endereço reenfileira os atendimentos futuros da unidade no Google Agenda. Nas contas antigas, o passo Unidades do começo conta como feito quando o dono já passou da Loja. Em Editar o atendimento, a equipe troca a unidade entre as que o profissional atende. Na ficha do profissional (aba Dados) e no passo Equipe do começo, "Atende em" marca as unidades (todas marcadas = sem ligação). O painel dev tem a aba Unidades na conta (mesmas ações, auditadas como admin), mostra "N unidades" e "Franquia" na lista de contas e pergunta "É franquia" no assistente de nova conta.
+  Em conta de várias unidades: o passo "Qual unidade?" do cliente (abaixo), o filtro de unidade na Agenda, a unidade na ficha e na lista da agenda, no Início do painel, em Meus horários e no detalhe do horário (com link de mapa), no resumo e na comemoração, nos e-mails de aviso (linha "Unidade" com o endereço) e no Google Agenda (`location` é o endereço da unidade, na agenda da equipe e na do cliente). A página pública da loja mostra "Nossas unidades" (nome, endereço com link do Google Maps e telefone). A loja demo vem com duas unidades, Batel e Água Verde.
 - Situações: pendente, confirmado, concluído, cancelado, falta. Sem confirmação automática, o pedido do cliente fica pendente.
 - Fuso e horário de verão: `docs/TEMPO.md`.
 
@@ -131,26 +135,25 @@ Menu conforme capacidade e módulos (`src/ui/shells/painel-nav.ts`):
   o custo, "Faltam X pontos" ou "Resgatar", com a mesma confirmação da tela Prêmios; "Últimas unidades" com estoque de 1 a 3);
   os pets (loja pet) com "Adicionar"; e, por último, o próximo horário (completo, com "Ver detalhes" e "Remarcar"; "Ver todos"
   leva a Meus horários), "De novo" (repete o último atendimento) e o chamado "Agendar horário" ("Agendar outro horário" com
-  horário futuro). O Início não agenda: "De novo" e o chamado levam a `/<slug>/servicos` (o primeiro já com `?pet=`, `?servicos=`
-  e `?profissional=`).
+  horário futuro). O Início não agenda: "De novo" e o chamado levam a `/<slug>/servicos` (o primeiro já com `?pet=`, `?servicos=`,
+  `?unidade=` e `?profissional=`; "De novo" repete a unidade do último atendimento, se ainda ativa).
 - **Link de banner**: `https://` abre em nova aba; um caminho da loja (`/loja`, `/premios`, `/servicos`) vale dentro dela
   (`/<slug>/loja`); `/<slug>/...` também vale. `/<slug>/servicos` abre a tela Serviços do cliente; quem não é cliente vai para o
   bloco de serviços da página pública da loja.
 - **Remarcar** (`/<slug>/horarios/<id>/remarcar`): numa tela só, cada escolha faz surgir o bloco seguinte logo abaixo, e o que
   já foi decidido continua à vista e editável (mudar uma escolha limpa só o que depende dela). O pet e os serviços são os do
-  horário antigo e não aparecem; só profissional (carrossel de rostos; "Qualquer um" primeiro; some quando só um faz os serviços),
+  horário antigo e não aparecem; só profissional (carrossel de rostos; "Qualquer um" primeiro; some quando só um faz os serviços; em conta de várias unidades, só os da unidade do horário, que o resumo mostra e não muda),
   dia (calendário em grade de 7 colunas: dia sem horário em cinza e não escolhível, hoje marcado; ‹ volta à leva anterior e › traz os 28 dias seguintes), horário (Manhã, Tarde e Noite) e o resumo
   com "Remarcar para este horário". Com um profissional que não faz mais o serviço, mostra o bloco do profissional com o aviso.
   Horário tomado no meio do caminho: aviso e sugestões no bloco do horário, mesma chave de idempotência. Remarcou: a comemoração
   (dia e hora em destaque, resumo, "Conectar Google Agenda" ou "Na sua Google Agenda", "Ver detalhes" e "Voltar ao início").
 - **Serviços** (`/<slug>/servicos`, item do menu, o único lugar de agendar): o Agendar em um passo por tela, com barra de progresso, seta de
   voltar e a barra "Continuar" (com o resumo da escolha: o total e o tempo nos serviços) acima da navegação. Passos: pet (só com
-  2+ pets), serviços (grade de cartões com foto ou a arte do ícone, tempo e preço do porte do pet; mais de um), profissional
-  (some quando só um faz os serviços), dia (calendário em grade: dia sem horário em cinza e não escolhível, ‹ volta à leva anterior e › traz os 28 dias seguintes) e horário (Manhã,
+  2+ pets), serviços (grade de cartões com foto ou a arte do ícone, tempo e preço do porte do pet; mais de um), unidade ("Qual unidade?", só em conta de várias unidades: cartões com nome, endereço e telefone das unidades que têm profissional para os serviços; se só uma serve, é escolhida sozinha e o passo some), profissional (só os da unidade escolhida; some quando só um faz os serviços), dia (calendário em grade: dia sem horário em cinza e não escolhível, ‹ volta à leva anterior e › traz os 28 dias seguintes) e horário (Manhã,
   Tarde e Noite), e o resumo com o recado opcional e "Confirmar horário". Marcou: a comemoração (dia e hora em destaque, resumo,
   "Conectar Google Agenda" ou "Na sua Google Agenda", "Ver detalhes" e "Agendar outro horário", que recomeça sem a pré-seleção).
   Horário tomado volta ao passo do horário com aviso e sugestões, mesma chave de idempotência. A pré-seleção (`?pet=`,
-  `?servicos=`, `?profissional=`, vinda do Início e dos atalhos): só vale o que é deste cliente e é oferecido ao pet; com um pet só
+  `?servicos=`, `?unidade=`, `?profissional=`, vinda do Início e dos atalhos; sem unidade válida em conta de várias, o passo da unidade vem antes do profissional): só vale o que é deste cliente e é oferecido ao pet; com um pet só
   (ou loja sem nicho) abre já nos serviços ou no profissional; com 2+ pets abre no pet e guarda os serviços; o que não é oferecido
   cai com o aviso "X não é oferecido para {pet}" (serviço do Clube para quem não é: "X é só para quem é do Clube"). Pet shop sem
   pet leva ao quiz e volta para cá; o "Adicionar pet" do passo do pet também volta para cá. `/<slug>/agendar` (endereço antigo,

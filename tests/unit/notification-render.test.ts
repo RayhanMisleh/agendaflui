@@ -60,6 +60,12 @@ describe('renderNotification', () => {
     expect(s.email.text).toContain('Pet: Rex (Cão médio)')
   })
 
+  test('com unidade, o aviso traz o nome e o endereço dela; sem, nada', () => {
+    const com = renderNotification(loaded({ kind: 'APPOINTMENT_CONFIRMED', appointment: { unit: { name: 'Batel', address: 'Rua A, 10, Curitiba - PR' } } }))
+    expect(com.email.text).toContain('Unidade: Batel · Rua A, 10, Curitiba - PR')
+    expect(renderNotification(one('APPOINTMENT_CONFIRMED')).email.text).not.toContain('Unidade:')
+  })
+
   test('todo href do HTML começa no endereço do app, em todos os tipos de aviso', () => {
     const origem = new URL(areaLink('app', '/')).origin
     for (const kind of KINDS) {

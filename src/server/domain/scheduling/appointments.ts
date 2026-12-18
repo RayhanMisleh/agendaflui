@@ -8,6 +8,7 @@ import { loadPetForBooking } from '@/server/domain/pets/pets'
 import { variantOfPet } from '@/server/niches'
 import { getNicheSettings } from '@/server/domain/settings/niche-settings'
 import { getSchedulingRules } from '@/server/domain/settings/scheduling-rules'
+import { professionalServesUnit, resolveBookingUnit } from '@/server/domain/units/units'
 import {
   listCandidates,
   resolveServices,
@@ -70,6 +71,7 @@ const bookSchema = z.object({
   professionalId: z.uuid('Escolha um profissional válido.').nullish(),
   startsAt: startsAtSchema,
   petId: z.uuid('Escolha o pet.').nullish(),
+  unitId: z.uuid('Escolha uma unidade válida.').nullish(),
   durationMin: durationSchema.optional(),
   acknowledged: z.string().max(64).optional(),
   notes: optionalText(2000).nullable().optional(),
@@ -89,6 +91,7 @@ const rescheduleSchema = z.object({
 
 const adjustSchema = z.object({
   petId: z.uuid('Escolha o pet.').optional(),
+  unitId: z.uuid('Escolha uma unidade válida.').optional(),
   durationMin: durationSchema.optional(),
   acknowledged: z.string().max(64).optional(),
   totalCents: z
@@ -102,6 +105,11 @@ const adjustSchema = z.object({
 
 export function invalidProfessional(message = 'Este profissional não está disponível para esses serviços.'): DomainError {
   return new DomainError('validation', message, { fields: { professionalId: message } })
+}
+
+/** Com unidade no atendimento, a recusa diz que o profissional também pode não atender nela. */
+function invalidProfessionalIn(unitId: string | null): DomainError {
+  return unitId === null ? invalidProfessional() : invalidProfessional('Este profissional não atende nesta unidade ou não faz esses serviços.')
 }
 
 /** Candidatos que entram na trava de "qualquer um": para a equipe sem agenda geral, só o próprio. */
@@ -157,6 +165,8 @@ type BookInput = {
   serviceIds: string[]
   /** Pet do atendimento: obrigatório em conta pet. */
   petId?: string | null
+  /** Unidade (loja física): obrigatória em conta de várias unidades; numa unidade só é ignorada. */
+  unitId?: string | null
   startsAt: Date
   /** Duração em minutos (5 a 720): só a equipe; sem ela, a soma dos serviços. */
   durationMin?: number
@@ -193,11 +203,12 @@ export function idempotencyRequestHash(r: {
   professionalId?: string | null
   customerNote?: string | null
   petId?: string | null
+  unitId?: string | null
 }): string {
   const note = r.customerNote?.trim() ?? ''
   const base = [[...r.serviceIds].sort(), r.startsAt.getTime(), r.professionalId ?? null, note === '' ? null : note]
   // O pet entra só quando existe: as impressões antigas (sem pet) não mudam.
-  const canonical = JSON.stringify(r.petId ? [...base, r.petId] : base)
+  const canonical = JSON.stringify(r.unitId ? [...base, r.petId ?? null, r.unitId] : r.petId ? [...base, r.petId] : base)
   return createHash('sha256').update(canonical).digest('hex')
 }
 
@@ -243,6 +254,7 @@ export async function bookAppointmentWithOutcome(
     customerId: i.customerId,
     professionalId: i.professionalId,
     petId: i.petId,
+    unitId: i.unitId,
     startsAt: i.startsAt,
     durationMin: i.durationMin,
     acknowledged: i.acknowledged,
@@ -285,6 +297,7 @@ export async function bookAppointmentWithOutcome(
             professionalId: specificId,
             customerNote: input.customerNote ?? null,
             petId: input.petId ?? null,
+            unitId: input.unitId ?? null,
           }),
         }
   // Repetição de um pedido já atendido: responde antes de revalidar serviços e horário (que podem ter mudado desde então).
@@ -296,9 +309,10 @@ export async function bookAppointmentWithOutcome(
   // Leitura prévia, só para validar cedo e saber quem travar; a decisão é refeita dentro da transação.
   const petId = input.petId ?? null
   const pre = (await resolveBooking(ctx, ctx.db, { petId, customerId, serviceIds: i.serviceIds })).services
+  const preUnitId = await resolveBookingUnit(ctx, ctx.db, input.unitId)
   const lockIds = specificId
     ? [specificId]
-    : restrictToScope(who, scope, await listCandidates(ctx, i.serviceIds)).map((c) => c.id)
+    : restrictToScope(who, scope, await listCandidates(ctx, i.serviceIds, ctx.db, preUnitId)).map((c) => c.id)
   if (lockIds.length === 0) {
     if (who === 'customer') {
       throw new DomainError('conflict', 'Nenhum profissional está disponível para esses serviços.', {
@@ -333,12 +347,13 @@ export async function bookAppointmentWithOutcome(
         const { pet, services } = await resolveBooking(ctx, tx, { petId, customerId, serviceIds: i.serviceIds })
         const durationMin = input.durationMin ?? services.durationMin
         const endsAt = addMinutes(startsAt, durationMin)
-        const candidates = await listCandidates(ctx, services.items.map((s) => s.id), tx)
+        const unitId = await resolveBookingUnit(ctx, tx, input.unitId)
+        const candidates = await listCandidates(ctx, services.items.map((s) => s.id), tx, unitId)
         const locked = new Set(lockIds)
         let eligible: Candidate[]
         if (specificId) {
           const found = candidates.find((c) => c.id === specificId)
-          if (!found) throw invalidProfessional()
+          if (!found) throw invalidProfessionalIn(unitId)
           eligible = [found]
         } else {
           eligible = restrictToScope(who, scope, candidates).filter((c) => locked.has(c.id))
@@ -362,6 +377,7 @@ export async function bookAppointmentWithOutcome(
             customerId,
             professionalId,
             petId: pet?.id ?? null,
+            unitId,
             isSqueezeIn,
             startsAt,
             endsAt,
@@ -385,7 +401,7 @@ export async function bookAppointmentWithOutcome(
             action: 'appointment.booked',
             targetType: 'Appointment',
             targetId: created.id,
-            metadata: { professionalId, startsAt: toIsoInstant(startsAt), source: created.source, status: created.status },
+            metadata: { professionalId, startsAt: toIsoInstant(startsAt), source: created.source, status: created.status, ...(unitId ? { unitId } : {}) },
           },
           tx,
         )
@@ -437,9 +453,10 @@ export async function rescheduleAppointment(
   const pre = changesServices ? await resolveServices(ctx, i.serviceIds ?? [], ctx.db, { variant }) : null
   const serviceIds = i.serviceIds ?? before.items.map((item) => item.serviceId)
 
+  // Remarcar mantém a unidade do agendamento.
   const anyIds = specificId
     ? []
-    : restrictToScope(who, scope, await listCandidates(ctx, serviceIds)).map((c) => c.id)
+    : restrictToScope(who, scope, await listCandidates(ctx, serviceIds, ctx.db, before.unitId)).map((c) => c.id)
   const lockIds = [before.professionalId, ...(specificId ? [specificId] : anyIds)]
   const durationHint = input.durationMin ?? pre?.durationMin ?? before.totalDurationMin
 
@@ -469,17 +486,17 @@ export async function rescheduleAppointment(
       let eligible: Candidate[]
       if (specificId) {
         if (needsCandidateCheck) {
-          const found = (await listCandidates(ctx, services?.items.map((s) => s.id) ?? serviceIds, tx)).find(
+          const found = (await listCandidates(ctx, services?.items.map((s) => s.id) ?? serviceIds, tx, row.unitId)).find(
             (c) => c.id === specificId,
           )
-          if (!found) throw invalidProfessional()
+          if (!found) throw invalidProfessionalIn(row.unitId)
           eligible = [found]
         } else {
           eligible = [{ id: specificId, displayOrder: 0 }]
         }
       } else {
         const locked = new Set(lockIds)
-        const candidates = await listCandidates(ctx, services?.items.map((s) => s.id) ?? serviceIds, tx)
+        const candidates = await listCandidates(ctx, services?.items.map((s) => s.id) ?? serviceIds, tx, row.unitId)
         eligible = restrictToScope(who, scope, candidates).filter((c) => locked.has(c.id))
       }
       const { professionalId } = await placeAppointment(ctx, tx, {
@@ -546,6 +563,8 @@ export async function adjustAppointment(
   i: {
     serviceIds?: string[]
     petId?: string
+    /** Troca a unidade do atendimento (só a equipe; o profissional precisa atender nela). */
+    unitId?: string
     durationMin?: number
     totalCents?: number
     notes?: string | null
@@ -556,6 +575,7 @@ export async function adjustAppointment(
   if (who === 'customer') throw forbidden()
   const input = parse(adjustSchema, {
     petId: i.petId,
+    unitId: i.unitId,
     durationMin: i.durationMin,
     acknowledged: i.acknowledged,
     totalCents: i.totalCents,
@@ -606,11 +626,25 @@ export async function adjustAppointment(
         const message = 'Escolha o pet.'
         throw new DomainError('validation', message, { fields: { petId: message } })
       }
+      let newUnitId: string | null = null
+      if (input.unitId !== undefined && input.unitId !== row.unitId) {
+        newUnitId = await resolveBookingUnit(ctx, tx, input.unitId)
+        if (newUnitId === null) {
+          const message = 'Esta loja tem uma unidade só.'
+          throw new DomainError('validation', message, { fields: { unitId: message } })
+        }
+        if (!(await professionalServesUnit(tx, row.professionalId, newUnitId))) {
+          const message = 'Este profissional não atende nesta unidade. Troque o profissional antes.'
+          throw new DomainError('validation', message, { fields: { unitId: message } })
+        }
+        data.unitId = newUnitId
+        fields.push('unitId')
+      }
       const services = redoItems
         ? await resolveServices(ctx, i.serviceIds ?? row.items.map((item) => item.serviceId), tx, { variant })
         : null
       if (services) {
-        const candidates = await listCandidates(ctx, services.items.map((s) => s.id), tx)
+        const candidates = await listCandidates(ctx, services.items.map((s) => s.id), tx, newUnitId ?? row.unitId)
         if (!candidates.some((c) => c.id === row.professionalId)) {
           const message = 'Este profissional não faz algum dos serviços escolhidos.'
           throw new DomainError('validation', message, { fields: { serviceIds: message } })

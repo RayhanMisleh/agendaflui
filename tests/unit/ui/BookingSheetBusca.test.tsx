@@ -12,7 +12,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: 
 
 import { BookingSheet } from '@/app/app/painel/agenda/BookingSheet'
 
-const page = { professionals: [], services: [], scope: 'all', ownProfessionalId: null, filter: 'todos', date: '2026-11-17', today: '2026-11-17', view: 'dia' } as unknown as AgendaPage
+const page = { professionals: [], bookable: [], units: [], unitId: null, services: [], scope: 'all', ownProfessionalId: null, filter: 'todos', date: '2026-11-17', today: '2026-11-17', view: 'dia' } as unknown as AgendaPage
 const termos = { customerSingular: 'Cliente', professionalSingular: 'Profissional', professionalPlural: 'Profissionais' }
 
 function abrir() {

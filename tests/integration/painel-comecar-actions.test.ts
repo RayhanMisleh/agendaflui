@@ -15,7 +15,7 @@ vi.mock('next/navigation', async (original) => {
   return { ...real, redirect: vi.fn((destino: string) => { throw Object.assign(new Error(`NEXT_REDIRECT ${destino}`), { digest: `NEXT_REDIRECT;replace;${destino};307;` }) }) }
 })
 
-import { convidarEquipe, dispensar, pularPasso, salvarAnimais, salvarExpediente, salvarLoja, salvarServicos, terminar } from '@/app/app/painel/comecar/actions'
+import { convidarEquipe, dispensar, pularPasso, salvarAnimais, salvarExpediente, salvarLoja, salvarServicos, salvarUnidades, terminar } from '@/app/app/painel/comecar/actions'
 import InicioPage from '@/app/app/painel/(indice)/page'
 import ComecarPage from '@/app/app/painel/comecar/page'
 
@@ -104,16 +104,61 @@ describe('Início e redirecionamento', () => {
   })
 })
 
+describe('unidades', () => {
+  const unidades = (extra: Record<string, string>) => form({ multi: 'sim', n: '2', u_0_name: 'Batel', u_0_addressLine: 'Av. do Batel, 10', u_0_city: 'Curitiba', u_0_state: 'pr', u_1_name: 'Água Verde', ...extra })
+
+  test('"Não" só marca o passo e segue para a marca', async () => {
+    await expect(salvarUnidades(ini, form({ multi: 'nao', n: '2' }))).rejects.toThrow('NEXT_REDIRECT /painel/comecar?passo=marca')
+    expect(await prisma.unit.count({ where: { businessId } })).toBe(0)
+    expect((await getOnboarding(dono))?.steps.find((x) => x.key === 'UNITS')?.status).toBe('done')
+  })
+
+  test('"Sim" cria as unidades, guarda a franquia e segue', async () => {
+    await expect(salvarUnidades(ini, unidades({ isFranchise: 'on' }))).rejects.toThrow('NEXT_REDIRECT /painel/comecar?passo=marca')
+    const lista = await prisma.unit.findMany({ where: { businessId }, orderBy: { displayOrder: 'asc' } })
+    expect(lista.map((u) => [u.name, u.state])).toEqual([['Batel', 'PR'], ['Água Verde', '']])
+    expect((await prisma.business.findUniqueOrThrow({ where: { id: businessId } })).isFranchise).toBe(true)
+  })
+
+  test('linha com erro fica no formulário e as boas não se repetem', async () => {
+    const r = await salvarUnidades(ini, unidades({ u_1_state: 'XYZ' }))
+    expect(r.ok).toBe(false)
+    expect(r.fields).toHaveProperty('u_1_state')
+    expect(r.values.u_0_name).toBe('')
+    expect(await prisma.unit.count({ where: { businessId } })).toBe(1)
+  })
+
+  test('"Sim" sem nenhuma unidade preenchida é erro', async () => {
+    const r = await salvarUnidades(ini, form({ multi: 'sim', n: '2' }))
+    expect(r.ok).toBe(false)
+  })
+
+  test('convidar para a equipe liga só as unidades marcadas (todas marcadas = sem ligação)', async () => {
+    await salvarUnidades(ini, unidades({})).catch(() => undefined)
+    const [a, b] = await prisma.unit.findMany({ where: { businessId }, orderBy: { displayOrder: 'asc' } })
+    await expect(
+      convidarEquipe(ini, form({ n: '2', unidades: '2', t_0_name: 'Ana', t_0_email: 'ana@exemplo.test', t_0_role: 'PROFESSIONAL', t_1_name: 'Bia', t_1_email: 'bia@exemplo.test', t_1_role: 'PROFESSIONAL' }))
+    ).rejects.toThrow('NEXT_REDIRECT')
+    expect(await prisma.professionalUnit.count({ where: { businessId } })).toBe(0)
+    const fd = form({ n: '1', unidades: '2', t_0_name: 'Caio', t_0_email: 'caio@exemplo.test', t_0_role: 'PROFESSIONAL' })
+    fd.append('t_0_units', a!.id)
+    await expect(convidarEquipe(ini, fd)).rejects.toThrow('NEXT_REDIRECT')
+    const ligacoes = await prisma.professionalUnit.findMany({ where: { businessId } })
+    expect(ligacoes.map((l) => l.unitId)).toEqual([a!.id])
+    expect(b).toBeDefined()
+  })
+})
+
 describe('passos', () => {
   test('salvarLoja grava, marca feito e vai para a marca', async () => {
     const v = (await prisma.business.findUniqueOrThrow({ where: { id: businessId } })).version
-    await expect(salvarLoja(ini, form({ version: String(v), name: 'Focinho Feliz', contactEmail: 'oi@exemplo.test', contactPhone: '(11) 91234-5678' }))).rejects.toThrow('NEXT_REDIRECT /painel/comecar?passo=marca')
+    await expect(salvarLoja(ini, form({ version: String(v), name: 'Focinho Feliz', contactEmail: 'oi@exemplo.test', contactPhone: '(11) 91234-5678' }))).rejects.toThrow('NEXT_REDIRECT /painel/comecar?passo=unidades')
     expect((await prisma.businessBranding.findUniqueOrThrow({ where: { businessId } })).displayName).toBe('Focinho Feliz')
     expect((await getOnboarding(dono))?.steps[0]?.status).toBe('done')
   })
 
   test('pularPasso marca skipped e avança; voltar ao passo pulado e salvar marca done', async () => {
-    await expect(pularPasso(ini, form({ passo: 'STORE' }))).rejects.toThrow('NEXT_REDIRECT /painel/comecar?passo=marca')
+    await expect(pularPasso(ini, form({ passo: 'STORE' }))).rejects.toThrow('NEXT_REDIRECT /painel/comecar?passo=unidades')
     expect((await getOnboarding(dono))?.steps[0]?.status).toBe('skipped')
     const v = (await prisma.business.findUniqueOrThrow({ where: { id: businessId } })).version
     await expect(salvarLoja(ini, form({ version: String(v), name: 'Outro nome' }))).rejects.toThrow('NEXT_REDIRECT')
