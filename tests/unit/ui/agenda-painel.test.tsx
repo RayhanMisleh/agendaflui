@@ -77,6 +77,10 @@ const pagina = (extra: Partial<AgendaPage> = {}): AgendaPage => ({
     { id: 'p1', name: 'Bia', avatarUrl: null, colorIndex: 0, unitIds: [] },
     { id: 'p2', name: 'Caio', avatarUrl: null, colorIndex: 1, unitIds: [] },
   ],
+  bookable: [
+    { id: 'p1', name: 'Bia', unitIds: [] },
+    { id: 'p2', name: 'Caio', unitIds: [] },
+  ],
   units: [],
   unitId: null,
   selected: [],

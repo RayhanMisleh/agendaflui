@@ -32,10 +32,12 @@ export function BlocoUnidade({
           {pedido.unidades.map((u) => (
             <button key={u.id} type="button" className="af-cl-unit" aria-pressed={escolhida === u.id} onClick={() => onEscolher(u.id)}>
               <span className="af-cl-unit__name">{u.name}</span>
-              <span className="af-cl-unit__line">
-                <MapPin size={14} aria-hidden="true" />
-                {u.addressLabel}
-              </span>
+              {u.addressLabel !== '' ? (
+                <span className="af-cl-unit__line">
+                  <MapPin size={14} aria-hidden="true" />
+                  {u.addressLabel}
+                </span>
+              ) : null}
               {u.phoneLabel ? (
                 <span className="af-cl-unit__line">
                   <Phone size={14} aria-hidden="true" />

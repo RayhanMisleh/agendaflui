@@ -13,20 +13,27 @@ export async function enqueueCalendarSync(tx: TenantTx, ctx: TenantContext, appo
   await tx.calendarSync.upsert({
     where: { appointmentId },
     create: { businessId: ctx.businessId, appointmentId },
-    update: { generation: { increment: 1 }, attempts: 0, nextAttemptAt: null, failedAt: null, lastError: null },
+    update: {
+      generation: { increment: 1 },
+      attempts: 0,
+      nextAttemptAt: null,
+      failedAt: null,
+      lastError: null,
+    },
   })
 }
 
-export type CalendarScope = { professionalId: string } | { customerId: string } | { petId: string }
+export type CalendarScope = { professionalId: string } | { customerId: string } | { petId: string } | { unitId: string }
 
 function scopeWhere(scope: CalendarScope): CalendarScope {
   if ('professionalId' in scope) return { professionalId: scope.professionalId }
   if ('customerId' in scope) return { customerId: scope.customerId }
-  return { petId: scope.petId }
+  if ('petId' in scope) return { petId: scope.petId }
+  return { unitId: scope.unitId }
 }
 
 /**
- * Enfileira os agendamentos de um profissional, de um cliente ou de um pet, em ordem de id (a ordem fixa evita espera em
+ * Enfileira os agendamentos de um profissional, de um cliente, de um pet ou de uma unidade, em ordem de id (a ordem fixa evita espera em
  * círculo entre duas operações). `futureOnly`: só os que ainda não terminaram. `onlyPlaced`: só os que já estão numa agenda.
  * Devolve quantos enfileirou.
  */
@@ -38,7 +45,10 @@ export async function enqueueCalendarFor(
 ): Promise<number> {
   const where = scopeWhere(scope)
   const rows = await tx.appointment.findMany({
-    where: { ...where, ...(o.futureOnly ? { endsAt: { gte: ctx.clock() } } : {}) },
+    where: {
+      ...where,
+      ...(o.futureOnly ? { endsAt: { gte: ctx.clock() } } : {}),
+    },
     select: { id: true },
     orderBy: { id: 'asc' },
   })

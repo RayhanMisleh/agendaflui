@@ -8,6 +8,11 @@ Só o que está aberto hoje. Tirar daqui o que for resolvido.
 - App nativo (repositório irmão `app/`): parado. Não funciona com este backend, que não tem mais rotas para ele.
 - Páginas `/privacidade` e `/termos` não existem no app (os nomes estão reservados).
 
+## Unidades
+
+- Relatórios sem filtro por unidade (somam todas as unidades da conta).
+- Mudar o atendimento de unidade e de profissional ao mesmo tempo não existe: quem só atende numa unidade não passa para a outra por Remarcar nem por Editar (cancelar e marcar de novo).
+
 ## Antes de abrir a Loja para uma conta real
 
 - Mercado Pago, Frenet e ViaCEP reais nunca foram chamados (só as versões falsas). Rodar o teste no sandbox de

@@ -10,7 +10,12 @@ const MAX = 5
 
 /** Passo 6: convidar até cinco pessoas por e-mail. Opcional: sem ninguém, é só pular. */
 export function PassoEquipe({ unidades }: { unidades: { id: string; name: string }[] }) {
-  const inicial: EstadoPainel = { ok: false, message: null, fields: {}, values: {} }
+  const inicial: EstadoPainel = {
+    ok: false,
+    message: null,
+    fields: {},
+    values: {},
+  }
   return (
     <PainelForm action={convidarEquipe} initial={inicial} submit="Enviar convites e continuar" anchors={{}}>
       {(state) => <Pessoas valores={state.values} erros={state.fields} unidades={unidades} />}
@@ -24,7 +29,6 @@ function Pessoas({ valores, erros, unidades }: { valores: Record<string, string>
     <>
       <p className="af-onb__lead">Cada pessoa recebe um convite por e-mail para criar a senha. Você muda o acesso depois, em Profissionais.</p>
       <input type="hidden" name="n" value={String(n)} />
-      <input type="hidden" name="unidades" value={String(unidades.length)} />
       <ul className="af-onb__people">
         {Array.from({ length: n }, (_, i) => (
           <li key={i} className="af-onb__person">

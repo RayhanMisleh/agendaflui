@@ -1135,6 +1135,19 @@
     border-top: 0;
     padding-top: 0;
   }
+  /* A linha entre unidades é a do item; o subtítulo não traz a sua. */
+  .af-units__item .af-settings__subtitle {
+    margin: 0;
+    padding-top: 0;
+    border-top: 0;
+  }
+  .af-units__item--arquivada {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
   .af-units__acoes {
     display: flex;
     flex-wrap: wrap;

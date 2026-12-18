@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Ban, BellRing, CalendarClock, Check, CircleCheck, MessageCircle, Pencil, Undo2, UserX } from 'lucide-react'
 import type { AgendaPage, PageDetail } from '@/server/domain/scheduling/agenda-page'
-import { AppointmentStatusBadge, Button, Checkbox, Dialog, Field, MinutesField, MoneyField, PetIllustration, PhoneLink, Sheet, Textarea, useToast, whatsappHref } from '@/ui/components'
+import { AppointmentStatusBadge, Button, Checkbox, Dialog, Field, MinutesField, MoneyField, PetIllustration, PhoneLink, Select, Sheet, Textarea, useToast, whatsappHref } from '@/ui/components'
 import { formatDuration, formatLongDate, formatMoney } from '@/ui/format'
 import { formatMoneyInput } from '@/ui/money'
 import { AcaoDeLinha } from '../_lib/AcaoDeLinha'
@@ -18,14 +18,27 @@ import { duracaoBase, nomeCampoDuracao } from './duracao-ajuste'
 export type Decisao = 'noshow' | 'cancel'
 
 const DECISOES: Record<Decisao, { titulo: (nome: string) => string; verbo: string; texto: string }> = {
-  noshow: { titulo: (n) => `Marcar falta de ${n}?`, verbo: 'Marcar falta', texto: 'O horário fica sem atendimento. Você pode desfazer depois, se foi engano.' },
-  cancel: { titulo: (n) => `Cancelar o atendimento de ${n}?`, verbo: 'Cancelar atendimento', texto: 'O horário volta a ficar livre e o cliente é avisado.' },
+  noshow: {
+    titulo: (n) => `Marcar falta de ${n}?`,
+    verbo: 'Marcar falta',
+    texto: 'O horário fica sem atendimento. Você pode desfazer depois, se foi engano.',
+  },
+  cancel: {
+    titulo: (n) => `Cancelar o atendimento de ${n}?`,
+    verbo: 'Cancelar atendimento',
+    texto: 'O horário volta a ficar livre e o cliente é avisado.',
+  },
 }
 
 /** Confirmação de falta e de cancelar: o botão repete o verbo do título. Cancelar leva o motivo. */
 export function DecisaoDialog({ detalhe, decisao, onClose, onDone }: { detalhe: PageDetail; decisao: Decisao | null; onClose: () => void; onDone: () => void }) {
   const d = decisao ? DECISOES[decisao] : null
-  const inicial: EstadoPainel = { ok: false, message: null, fields: {}, values: {} }
+  const inicial: EstadoPainel = {
+    ok: false,
+    message: null,
+    fields: {},
+    values: {},
+  }
   return (
     <Dialog open={decisao !== null} onClose={onClose} title={d ? d.titulo(detalhe.customer.name) : ''}>
       {d && decisao ? (
@@ -50,7 +63,12 @@ export function DecisaoDialog({ detalhe, decisao, onClose, onDone }: { detalhe: 
 
 /** Desfazer falta: o horário pode ter virado de outro; o servidor pede confirmação e, confirmado, reabre como encaixe. */
 function DesfazerFalta({ id, onDone }: { id: string; onDone: () => void }) {
-  const inicial: EstadoPainel = { ok: false, message: null, fields: {}, values: {} }
+  const inicial: EstadoPainel = {
+    ok: false,
+    message: null,
+    fields: {},
+    values: {},
+  }
   return (
     <PainelForm id="desfazer-form" action={mudarSituacao} initial={inicial} submit="Desfazer falta" onDone={onDone} className="af-slipdetail__undo">
       {(state) => (
@@ -67,7 +85,18 @@ function DesfazerFalta({ id, onDone }: { id: string; onDone: () => void }) {
 function Ajustes({ detalhe, page, onDone, onCancel }: { detalhe: PageDetail; page: AgendaPage; onDone: () => void; onCancel: () => void }) {
   const niche = page.niche
   const [marcados, setMarcados] = useState(detalhe.items.map((i) => i.serviceId))
-  const [pets, setPets] = useState<PetResumo[]>(detalhe.pet ? [{ id: detalhe.pet.id, name: detalhe.pet.name, typeLabel: detalhe.pet.typeLabel, variant: detalhe.items[0]?.variant ?? 'DOG_MEDIUM' }] : [])
+  const [pets, setPets] = useState<PetResumo[]>(
+    detalhe.pet
+      ? [
+          {
+            id: detalhe.pet.id,
+            name: detalhe.pet.name,
+            typeLabel: detalhe.pet.typeLabel,
+            variant: detalhe.items[0]?.variant ?? 'DOG_MEDIUM',
+          },
+        ]
+      : [],
+  )
   const [petId, setPetId] = useState<string | null>(detalhe.pet?.id ?? null)
   const somaAtual = detalhe.items.reduce((t, i) => t + i.durationMin, 0)
   const [duracao, setDuracao] = useState(String(detalhe.totalDurationMin))
@@ -91,10 +120,31 @@ function Ajustes({ detalhe, page, onDone, onCancel }: { detalhe: PageDetail; pag
   )
   const soma = opcoes.filter((s) => marcados.includes(s.id)).reduce((t, s) => t + s.durationMin, 0) || somaAtual
   // Enquanto pet e serviços são os do atendimento, a duração é a guardada nele: a tabela de hoje não vale para o que já foi marcado.
-  const base = duracaoBase({ petId, marcados, original: { petId: detalhe.pet?.id ?? null, serviceIds: detalhe.items.map((i) => i.serviceId) }, somaViva: soma, totalGuardado: detalhe.totalDurationMin })
+  const base = duracaoBase({
+    petId,
+    marcados,
+    original: {
+      petId: detalhe.pet?.id ?? null,
+      serviceIds: detalhe.items.map((i) => i.serviceId),
+    },
+    somaViva: soma,
+    totalGuardado: detalhe.totalDurationMin,
+  })
   const valor = editada ? duracao : String(base)
-  const inicial: EstadoPainel = { ok: false, message: null, fields: {}, values: { price: formatMoneyInput(detalhe.totalCents), notes: detalhe.notes ?? '' } }
+  const inicial: EstadoPainel = {
+    ok: false,
+    message: null,
+    fields: {},
+    values: {
+      price: formatMoneyInput(detalhe.totalCents),
+      notes: detalhe.notes ?? '',
+    },
+  }
   const lista = niche && petId !== null
+  // Em conta de várias unidades a unidade se troca aqui, entre as que o profissional do atendimento atende.
+  const doProfissional = page.bookable.find((p) => p.id === detalhe.professional.id)
+  const unidadesPossiveis = page.units.filter((u) => !doProfissional || doProfissional.unitIds.length === 0 || doProfissional.unitIds.includes(u.id))
+  const [unidade, setUnidade] = useState(detalhe.unit?.id ?? '')
 
   return (
     <div>
@@ -106,11 +156,31 @@ function Ajustes({ detalhe, page, onDone, onCancel }: { detalhe: PageDetail; pag
         secondary={<Button variant="ghost" onClick={onCancel}>Voltar</Button>}
         blocked={doPet.carregando}
         onDone={onDone}
-        labels={{ price: 'Valor', notes: 'Observação', serviceIds: 'Serviços', petId: 'Pet', durationMin: 'Duração' }}
+        labels={{
+          unitId: 'Unidade',
+          price: 'Valor',
+          notes: 'Observação',
+          serviceIds: 'Serviços',
+          petId: 'Pet',
+          durationMin: 'Duração',
+        }}
       >
         {(state) => (
           <>
             <input type="hidden" name="id" value={detalhe.id} />
+            {page.units.length > 1 ? <input type="hidden" name="unitId" value={unidade} /> : null}
+            {page.units.length > 1 ? (
+              <Field label="Unidade" error={state.fields.unitId}>
+                <Select id="ajustar-unidade" value={unidade} onChange={(e) => setUnidade(e.target.value)}>
+                  {detalhe.unit ? null : <option value="">Sem unidade</option>}
+                  {unidadesPossiveis.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            ) : null}
             {niche ? (
               <>
                 <input type="hidden" name="petId" value={petId ?? ''} />
@@ -233,7 +303,10 @@ function Ficha({ detalhe, page, onClose, onReschedule }: { detalhe: PageDetail |
                     size="md"
                     icon={<CircleCheck size={18} />}
                     onDone={() => {
-                      toast({ tone: 'success', message: `Atendimento de ${d.pet?.name ?? d.customer.name} concluído. Abra-o para desfazer.` })
+                      toast({
+                        tone: 'success',
+                        message: `Atendimento de ${d.pet?.name ?? d.customer.name} concluído. Abra-o para desfazer.`,
+                      })
                       fechar()
                     }}
                   >
@@ -304,8 +377,12 @@ function Ficha({ detalhe, page, onClose, onReschedule }: { detalhe: PageDetail |
                   <dt>Unidade</dt>
                   <dd>
                     {d.unit.name}
-                    <br />
-                    <span className="af-section__help">{d.unit.addressLabel}</span>
+                    {d.unit.addressLabel !== '' ? (
+                      <>
+                        <br />
+                        <span className="af-section__help">{d.unit.addressLabel}</span>
+                      </>
+                    ) : null}
                   </dd>
                 </div>
               ) : null}

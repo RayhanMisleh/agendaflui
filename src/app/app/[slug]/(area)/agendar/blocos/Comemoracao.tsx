@@ -6,7 +6,12 @@ import { formatMoney } from '@/ui/format'
 import type { ResumoDoAgendamento } from './BlocoResumo'
 
 /** O agendamento como o servidor gravou (quem atende e o total, não o que o navegador escolheu: "Qualquer um" já tem nome). */
-export type Marcado = { id: string; status: 'PENDING' | 'CONFIRMED'; professionalName: string | null; totalCents: number | null }
+export type Marcado = {
+  id: string
+  status: 'PENDING' | 'CONFIRMED'
+  professionalName: string | null
+  totalCents: number | null
+}
 
 export function tituloDaComemoracao(m: Pick<Marcado, 'status'>, remarcado: boolean): string {
   if (remarcado) return 'Horário remarcado'
@@ -48,7 +53,10 @@ export function Comemoracao({
     const el = secao.current
     if (!el || typeof el.scrollIntoView !== 'function') return
     const movimento = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: no-preference)').matches
-    el.scrollIntoView({ behavior: movimento ? 'smooth' : 'auto', block: 'start' })
+    el.scrollIntoView({
+      behavior: movimento ? 'smooth' : 'auto',
+      block: 'start',
+    })
   }, [])
   return (
     <section ref={secao} className="af-cl-casc__done" aria-labelledby="casc-sucesso">
@@ -80,8 +88,12 @@ export function Comemoracao({
             <dt>Onde</dt>
             <dd>
               {resumo.unidade.name}
-              <br />
-              <span className="af-cl-casc__sub">{resumo.unidade.addressLabel}</span>
+              {resumo.unidade.addressLabel !== '' ? (
+                <>
+                  <br />
+                  <span className="af-cl-casc__sub">{resumo.unidade.addressLabel}</span>
+                </>
+              ) : null}
             </dd>
           </div>
         ) : null}

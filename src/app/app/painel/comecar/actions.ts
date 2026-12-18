@@ -8,6 +8,7 @@ import { applyServiceSuggestions, inviteTeamFromOnboarding, setupOwnerSchedule }
 import type { SuggestionRow } from '@/server/domain/onboarding/steps'
 import { updateBusinessProfile, updateBrandColors } from '@/server/domain/settings/business-profile'
 import { updateNicheOptions } from '@/server/domain/settings/niche-settings'
+import { collapseToAllUnits } from '@/server/domain/units/professional-units'
 import { createUnit, listUnits, setFranchise } from '@/server/domain/units/units'
 import { NICHES } from '@/server/niches'
 import { isServiceIcon } from '@/shared/service-icons'
@@ -60,7 +61,11 @@ export const salvarLoja = tenantAction(
   (fd) => ler(fd, ['version', 'name', 'contactEmail', 'contactPhone']),
   async (ctx, v) => {
     try {
-      await updateBusinessProfile(ctx, Number(v.version), { name: v.name ?? '', contactEmail: v.contactEmail ?? '', contactPhone: v.contactPhone ?? '' })
+      await updateBusinessProfile(ctx, Number(v.version), {
+        name: v.name ?? '',
+        contactEmail: v.contactEmail ?? '',
+        contactPhone: v.contactPhone ?? '',
+      })
     } catch (err) {
       throw comConflito(err)
     }
@@ -87,7 +92,12 @@ export const salvarUnidades = tenantAction(
   'manage_account',
   lerUnidades,
   async (ctx, v) => {
-    if (v.multi !== 'sim') return { erros: {} as Record<string, string>, feitas: [] as number[], destino: await marcarEIr(ctx, 'UNITS') }
+    if (v.multi !== 'sim')
+      return {
+        erros: {} as Record<string, string>,
+        feitas: [] as number[],
+        destino: await marcarEIr(ctx, 'UNITS'),
+      }
     const n = Number(v.n)
     const erros: Record<string, string> = {}
     const feitas: number[] = []
@@ -108,7 +118,11 @@ export const salvarUnidades = tenantAction(
     }
     if (tentadas === 0 && (await listUnits(ctx)).length === 0) throw new DomainError('validation', 'Informe pelo menos uma unidade, ou escolha "Não" e continue.')
     atualizarPainel()
-    return { erros, feitas, destino: Object.keys(erros).length === 0 ? await marcarEIr(ctx, 'UNITS') : null }
+    return {
+      erros,
+      feitas,
+      destino: Object.keys(erros).length === 0 ? await marcarEIr(ctx, 'UNITS') : null,
+    }
   },
   (r, v) => {
     if (r.destino !== null) return redirect(r.destino)
@@ -116,7 +130,12 @@ export const salvarUnidades = tenantAction(
     const values: Campos = { ...v }
     for (const i of r.feitas) for (const c of camposDaUnidade(`u_${i}_`)) values[c] = ''
     const criadas = r.feitas.length === 0 ? '' : r.feitas.length === 1 ? '1 unidade criada. ' : `${r.feitas.length} unidades criadas. `
-    return { ok: false, message: `${criadas}Corrija as unidades com erro e envie de novo.`, fields: r.erros, values }
+    return {
+      ok: false,
+      message: `${criadas}Corrija as unidades com erro e envie de novo.`,
+      fields: r.erros,
+      values,
+    }
   },
 )
 
@@ -127,7 +146,10 @@ export const salvarMarca = tenantAction(
   (fd) => ler(fd, ['version', 'primary', 'accent']),
   async (ctx, v) => {
     try {
-      await updateBrandColors(ctx, Number(v.version), { primary: (v.primary ?? '').trim(), accent: (v.accent ?? '').trim() })
+      await updateBrandColors(ctx, Number(v.version), {
+        primary: (v.primary ?? '').trim(),
+        accent: (v.accent ?? '').trim(),
+      })
     } catch (err) {
       throw comConflito(err)
     }
@@ -143,7 +165,10 @@ export const salvarAnimais = tenantAction(
   (fd) => ler(fd, ['version'], ['servesCats']),
   async (ctx, v) => {
     try {
-      await updateNicheOptions(ctx, { servesCats: v.servesCats === 'on', version: Number(v.version) })
+      await updateNicheOptions(ctx, {
+        servesCats: v.servesCats === 'on',
+        version: Number(v.version),
+      })
     } catch (err) {
       throw comConflito(err)
     }
@@ -196,7 +221,12 @@ export const salvarServicos = tenantAction(
       }
       if (prices.length === 0) throw erroDeCampo(`s_${i}_name`, `Preencha o preço de pelo menos um porte em "${name}".`)
       const descricao = (v[`s_${i}_desc`] ?? '').trim()
-      linhas.push({ name, icon: isServiceIcon(icon) ? icon : 'sparkles', description: descricao === '' ? null : descricao, prices })
+      linhas.push({
+        name,
+        icon: isServiceIcon(icon) ? icon : 'sparkles',
+        description: descricao === '' ? null : descricao,
+        prices,
+      })
       origem.push(i)
     }
     if (linhas.length === 0) throw new DomainError('validation', 'Marque pelo menos um serviço, ou pule este passo.')
@@ -229,7 +259,10 @@ export const salvarExpediente = tenantAction(
   async (ctx, v) => {
     if (v.attends === 'sim') {
       try {
-        await setupOwnerSchedule(ctx, { attends: true, schedule: expedienteDe(v) })
+        await setupOwnerSchedule(ctx, {
+          attends: true,
+          schedule: expedienteDe(v),
+        })
       } catch (err) {
         throw faixaDoFormulario(err)
       }
@@ -251,7 +284,7 @@ const unidadesDe = (fd: FormData, i: number): string[] => fd.getAll(`t_${i}_unit
 
 function lerEquipe(fd: FormData): Campos {
   const n = Math.min(MAX_PESSOAS, Math.max(1, Math.trunc(Number(fd.get('n'))) || 1))
-  const campos = ler(fd, ['n', 'unidades', ...camposDaEquipe(n)])
+  const campos = ler(fd, ['n', ...camposDaEquipe(n)])
   campos.n = String(n)
   for (let i = 0; i < n; i += 1) campos[`t_${i}_units`] = unidadesDe(fd, i).join(',')
   return campos
@@ -262,22 +295,36 @@ export const convidarEquipe = tenantAction(
   lerEquipe,
   async (ctx, v) => {
     const n = Number(v.n)
-    const linhas: { name: string; email: string; role: 'PROFESSIONAL' | 'MANAGER'; unitIds: string[] }[] = []
-    const total = Number(v.unidades) || 0
+    const linhas: {
+      name: string
+      email: string
+      role: 'PROFESSIONAL' | 'MANAGER'
+      unitIds: string[]
+    }[] = []
     const posicoes: number[] = []
     for (let i = 0; i < n; i += 1) {
       const name = (v[`t_${i}_name`] ?? '').trim()
       const email = (v[`t_${i}_email`] ?? '').trim()
       if (name === '' && email === '') continue
       const unitIds = (v[`t_${i}_units`] ?? '').split(',').filter((x) => x !== '')
-      linhas.push({ name, email, role: v[`t_${i}_role`] === 'MANAGER' ? 'MANAGER' : 'PROFESSIONAL', unitIds: unitIds.length === total ? [] : unitIds })
+      linhas.push({
+        name,
+        email,
+        role: v[`t_${i}_role`] === 'MANAGER' ? 'MANAGER' : 'PROFESSIONAL',
+        unitIds: await collapseToAllUnits(ctx, unitIds),
+      })
       posicoes.push(i)
     }
     if (linhas.length === 0) throw new DomainError('validation', 'Informe pelo menos uma pessoa, ou pule este passo.')
     const r = await inviteTeamFromOnboarding(ctx, linhas)
     atualizarPainel()
     const erros = Object.entries(r.errors).map(([k, msg]) => [posicoes[Number(k)] ?? 0, msg] as const)
-    return { ...r, erros, posicoes, destino: erros.length === 0 ? await irDepoisDe(ctx, 'TEAM') : null }
+    return {
+      ...r,
+      erros,
+      posicoes,
+      destino: erros.length === 0 ? await irDepoisDe(ctx, 'TEAM') : null,
+    }
   },
   (r, v) => {
     if (r.destino !== null) return redirect(r.destino)
@@ -291,7 +338,12 @@ export const convidarEquipe = tenantAction(
     }
     const fields = Object.fromEntries(r.erros.map(([i, msg]) => [`t_${i}_email`, msg]))
     const enviados = r.invited === 0 ? '' : r.invited === 1 ? '1 convite enviado. ' : `${r.invited} convites enviados. `
-    return { ok: false, message: `${enviados}Corrija as pessoas com erro e envie de novo.`, fields, values }
+    return {
+      ok: false,
+      message: `${enviados}Corrija as pessoas com erro e envie de novo.`,
+      fields,
+      values,
+    }
   },
 )
 

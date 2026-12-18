@@ -474,9 +474,11 @@ export async function criarDemo(
     })
 
     // ---- 3b. Unidades ---------------------------------------------------------------------------------------------
-    // Duas unidades (Batel e Água Verde) e quem atende em cada uma. Uma só vez: depois o dono mexe como quiser. As marcações que já
+    // Duas unidades (Batel e Água Verde) e quem atende em cada uma. Só na primeira vez: depois o dono mexe como quiser. As marcações que já
     // existiam (de antes das unidades) ficam na primeira unidade de quem atendeu (cru: não há função que ponha unidade em lote).
     await secao('unidades', async () => {
+      // Só quando a conta não tem unidade nenhuma (nem arquivada): se o dono renomeou, arquivou ou religou alguém, a rodada seguinte não desfaz.
+      if ((await prisma.unit.count({ where: { businessId } })) > 0) return
       const criadas = await d.unidades.listUnits(ctx, { includeInactive: true })
       const ids: string[] = []
       for (const u of DEMO_UNIDADES) {

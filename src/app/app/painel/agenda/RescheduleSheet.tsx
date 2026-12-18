@@ -15,9 +15,26 @@ function Formulario({ detalhe, page, professionalSingular, onDone }: { detalhe: 
   const [escolhido, setEscolhido] = useState('')
   const [duracao, setDuracao] = useState(String(detalhe.totalDurationMin))
   const duracaoNum = /^\d{1,4}$/.test(duracao) && Number(duracao) >= 5 && Number(duracao) <= 720 ? Number(duracao) : undefined
-  const inicial: EstadoPainel = { ok: false, message: null, fields: {}, values: {} }
+  const inicial: EstadoPainel = {
+    ok: false,
+    message: null,
+    fields: {},
+    values: {},
+  }
   return (
-    <PainelForm id="remarcar-form" action={remarcarAtendimento} initial={inicial} submit="Remarcar atendimento" onDone={onDone} labels={{ date: 'Dia', time: 'Horário', professionalId: professionalSingular, durationMin: 'Duração' }}>
+    <PainelForm
+      id="remarcar-form"
+      action={remarcarAtendimento}
+      initial={inicial}
+      submit="Remarcar atendimento"
+      onDone={onDone}
+      labels={{
+        date: 'Dia',
+        time: 'Horário',
+        professionalId: professionalSingular,
+        durationMin: 'Duração',
+      }}
+    >
       {(state) => (
         <>
           <input type="hidden" name="id" value={detalhe.id} />
@@ -29,11 +46,13 @@ function Formulario({ detalhe, page, professionalSingular, onDone }: { detalhe: 
           {page.scope === 'all' ? (
             <Field label={professionalSingular} error={state.fields.professionalId}>
               <Select name="professionalId" value={profissional} onChange={(e) => setProfissional(e.target.value)}>
-                {page.professionals.filter((p) => !detalhe.unit || p.unitIds.length === 0 || p.unitIds.includes(detalhe.unit.id)).map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
+                {page.bookable
+                  .filter((p) => !detalhe.unit || p.unitIds.length === 0 || p.unitIds.includes(detalhe.unit.id))
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
               </Select>
             </Field>
           ) : (

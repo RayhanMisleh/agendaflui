@@ -200,6 +200,8 @@ export type AgendaPage = {
   ownProfessionalId: string | null
   /** `unitIds` vazio = atende em todas as unidades. */
   professionals: { id: string; name: string; avatarUrl: string | null; colorIndex: number; unitIds: string[] }[]
+  /** Quem pode receber uma marcação ou remarcação, sem o filtro de unidade da agenda (o formulário filtra pela unidade escolhida nele). */
+  bookable: { id: string; name: string; unitIds: string[] }[]
   /** Unidades para o filtro da barra (vazio em conta de uma unidade: nenhum filtro). */
   units: UnitView[]
   /** A unidade do filtro (`?unidade=`), se válida. */
@@ -331,7 +333,8 @@ export async function getAgendaPage(ctx: TenantContext, q: AgendaQuery): Promise
   // A cor é do profissional, pela ordem dos ids de todos os da conta: não muda com o filtro, a semana nem a ordem de exibição.
   const colorOf = new Map(every.map((p) => p.id).sort().map((id, i) => [id, i % COLORS]))
   const color = (id: string): number => colorOf.get(id) ?? 0
-  const everyone = every.filter((p) => p.active !== false && p.archived !== true && (unitId === null || p.unitIds.length === 0 || p.unitIds.includes(unitId)))
+  const allActive = every.filter((p) => p.active !== false && p.archived !== true)
+  const everyone = allActive.filter((p) => unitId === null || p.unitIds.length === 0 || p.unitIds.includes(unitId))
   const professionals = scope.all ? everyone : everyone.filter((p) => p.id === scope.ownId)
   const unlinked = !scope.all && scope.ownId === null
   // Quem não vê todas as agendas recebe sempre a própria, qualquer que seja o pedido.
@@ -523,6 +526,7 @@ export async function getAgendaPage(ctx: TenantContext, q: AgendaQuery): Promise
     unlinked,
     ownProfessionalId: scope.ownId,
     professionals: professionals.map((p) => ({ id: p.id, name: p.name, avatarUrl: p.avatarUrl, colorIndex: color(p.id), unitIds: p.unitIds })),
+    bookable: (scope.all ? allActive : allActive.filter((p) => p.id === scope.ownId)).map((p) => ({ id: p.id, name: p.name, unitIds: p.unitIds })),
     units: unitList,
     unitId,
     selected,

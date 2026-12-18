@@ -17,7 +17,10 @@ import { GoogleAgenda } from '../../_lib/GoogleAgenda'
 import { CancelarHorario } from '../../_lib/CancelarHorario'
 import { dataDoHorario } from '../../_lib/data'
 
-type Props = { params: Promise<{ slug: string; id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }
+type Props = {
+  params: Promise<{ slug: string; id: string }>
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return metadataDaLoja((await params).slug, 'Horário')
@@ -74,10 +77,14 @@ export default async function HorarioPage({ params, searchParams }: Props) {
               <dt>Onde</dt>
               <dd>
                 {a.unit.name}
-                <br />
-                <a className="af-cl-casc__sub" href={mapsUrl(a.unit.addressLabel)} target="_blank" rel="noopener noreferrer">
-                  {a.unit.addressLabel}
-                </a>
+                {a.unit.addressLabel !== '' ? (
+                  <>
+                    <br />
+                    <a className="af-cl-casc__sub" href={mapsUrl(a.unit.addressLabel)} target="_blank" rel="noopener noreferrer">
+                      {a.unit.addressLabel}
+                    </a>
+                  </>
+                ) : null}
               </dd>
             </div>
           ) : null}
@@ -109,7 +116,8 @@ export default async function HorarioPage({ params, searchParams }: Props) {
           ) : (
             <>
               <p role="note" className="af-cl-notice">
-                O prazo para mudar por aqui terminou{a.change.untilLabel ? ` em ${a.change.untilLabel}` : ''}. Fale com a loja
+                O prazo para mudar por aqui terminou
+                {a.change.untilLabel ? ` em ${a.change.untilLabel}` : ''}. Fale com a loja
                 {telefone ? (
                   <>
                     : <a href={telefone.href}>{telefone.label}</a>

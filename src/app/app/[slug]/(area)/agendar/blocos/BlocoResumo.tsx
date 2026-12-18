@@ -71,8 +71,12 @@ export function BlocoResumo({
               <dt>Onde</dt>
               <dd>
                 {resumo.unidade.name}
-                <br />
-                <span className="af-cl-casc__sub">{resumo.unidade.addressLabel}</span>
+                {resumo.unidade.addressLabel !== '' ? (
+                  <>
+                    <br />
+                    <span className="af-cl-casc__sub">{resumo.unidade.addressLabel}</span>
+                  </>
+                ) : null}
               </dd>
             </div>
           ) : null}

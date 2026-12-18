@@ -19,7 +19,12 @@ export const ONBOARDING_STEPS: readonly OnboardingStepDef[] = [
   { key: 'STORE', slug: 'loja', label: 'Dados da loja', nicheOnly: false },
   { key: 'UNITS', slug: 'unidades', label: 'Unidades', nicheOnly: false },
   { key: 'BRAND', slug: 'marca', label: 'Marca', nicheOnly: false },
-  { key: 'ANIMALS', slug: 'animais', label: 'Animais atendidos', nicheOnly: true },
+  {
+    key: 'ANIMALS',
+    slug: 'animais',
+    label: 'Animais atendidos',
+    nicheOnly: true,
+  },
   { key: 'SERVICES', slug: 'servicos', label: 'Serviços', nicheOnly: false },
   { key: 'HOURS', slug: 'expediente', label: 'Expediente', nicheOnly: false },
   { key: 'TEAM', slug: 'equipe', label: 'Equipe', nicheOnly: false },
@@ -29,7 +34,12 @@ export const ONBOARDING_STEPS: readonly OnboardingStepDef[] = [
 export type OnboardingStatus = 'done' | 'skipped' | 'todo'
 
 export type OnboardingView = {
-  steps: { key: OnboardingStepKey; slug: string; label: string; status: OnboardingStatus }[]
+  steps: {
+    key: OnboardingStepKey
+    slug: string
+    label: string
+    status: OnboardingStatus
+  }[]
   done: number
   total: number
   /** O primeiro passo não feito (os pendentes antes dos pulados); `null` com tudo feito. */
@@ -43,18 +53,37 @@ export type OnboardingView = {
 
 const MAX_TENTATIVAS = 3
 
-type Fatos = { hasNiche: boolean; hasService: boolean; hasHours: boolean; hasUnits: boolean }
+type Fatos = {
+  hasNiche: boolean
+  hasService: boolean
+  hasHours: boolean
+  hasUnits: boolean
+}
 
 /** O que já existe na loja e conta como passo feito: serviço ativo e expediente de algum profissional ativo. */
 async function lerFatos(ctx: TenantContext): Promise<Fatos> {
-  const conta = await ctx.db.business.findUnique({ where: { id: ctx.businessId }, select: { niche: true } })
-  const servico = await ctx.db.service.findFirst({ where: { active: true, archivedAt: null }, select: { id: true } })
+  const conta = await ctx.db.business.findUnique({
+    where: { id: ctx.businessId },
+    select: { niche: true },
+  })
+  const servico = await ctx.db.service.findFirst({
+    where: { active: true, archivedAt: null },
+    select: { id: true },
+  })
   const horas = await ctx.db.workingHours.findFirst({
     where: { professional: { active: true, archivedAt: null } },
     select: { id: true },
   })
-  const unidade = await ctx.db.unit.findFirst({ where: { archivedAt: null }, select: { id: true } })
-  return { hasNiche: conta?.niche != null, hasService: servico !== null, hasHours: horas !== null, hasUnits: unidade !== null }
+  const unidade = await ctx.db.unit.findFirst({
+    where: { archivedAt: null },
+    select: { id: true },
+  })
+  return {
+    hasNiche: conta?.niche != null,
+    hasService: servico !== null,
+    hasHours: horas !== null,
+    hasUnits: unidade !== null,
+  }
 }
 
 function viewOf(
@@ -62,7 +91,9 @@ function viewOf(
   fatos: Fatos,
 ): OnboardingView {
   const steps = ONBOARDING_STEPS.filter((s) => !s.nicheOnly || fatos.hasNiche).map((s) => {
-    const existente = (s.key === 'SERVICES' && fatos.hasService) || (s.key === 'HOURS' && fatos.hasHours) || (s.key === 'UNITS' && fatos.hasUnits)
+    // Conta antiga que já passou da Loja sem ver o passo Unidades: ele é opcional e conta como feito, para não travar o começo.
+    const passouDasUnidades = row.doneSteps.some((k) => k !== 'STORE' && k !== 'UNITS')
+    const existente = (s.key === 'SERVICES' && fatos.hasService) || (s.key === 'HOURS' && fatos.hasHours) || (s.key === 'UNITS' && (fatos.hasUnits || passouDasUnidades))
     const status: OnboardingStatus = existente || row.doneSteps.includes(s.key) ? 'done' : row.skippedSteps.includes(s.key) ? 'skipped' : 'todo'
     return { key: s.key, slug: s.slug, label: s.label, status }
   })
@@ -90,15 +121,22 @@ function versaoVelha(): DomainError {
 /** O começo da conta. Só o dono (`manage_account`) o lê; conta sem linha de progresso não tem começo (`null`). */
 export async function getOnboarding(ctx: TenantContext): Promise<OnboardingView | null> {
   if (!can(ctx.actor, 'manage_account')) return null
-  const row = await ctx.db.onboardingProgress.findUnique({ where: { businessId: ctx.businessId } })
+  const row = await ctx.db.onboardingProgress.findUnique({
+    where: { businessId: ctx.businessId },
+  })
   if (row === null) return null
   const view = viewOf(row, await lerFatos(ctx))
   if (row.completedAt !== null || view.done !== view.total) return view
   // Todos os passos já valem (um pulado foi feito depois, fora do passo a passo): conclui aqui, senão nada mais marcaria `completedAt`.
   // Uma leitura não sobe a versão: ela só confere gravações de passos, e um formulário aberto não pode dar conflito por causa de um GET.
   const agora = ctx.clock()
-  await ctx.db.onboardingProgress.updateMany({ where: { businessId: ctx.businessId, completedAt: null }, data: { completedAt: agora } })
-  const atual = await ctx.db.onboardingProgress.findUnique({ where: { businessId: ctx.businessId } })
+  await ctx.db.onboardingProgress.updateMany({
+    where: { businessId: ctx.businessId, completedAt: null },
+    data: { completedAt: agora },
+  })
+  const atual = await ctx.db.onboardingProgress.findUnique({
+    where: { businessId: ctx.businessId },
+  })
   return atual === null ? view : viewOf(atual, await lerFatos(ctx))
 }
 
@@ -110,7 +148,9 @@ export async function markOnboardingStep(ctx: TenantContext, step: OnboardingSte
   authorize(ctx, 'manage_account')
   const fatos = await lerFatos(ctx)
   for (let tentativa = 1; tentativa <= MAX_TENTATIVAS; tentativa += 1) {
-    const row = await ctx.db.onboardingProgress.findUnique({ where: { businessId: ctx.businessId } })
+    const row = await ctx.db.onboardingProgress.findUnique({
+      where: { businessId: ctx.businessId },
+    })
     if (row === null) throw semProgresso()
     const feitos = new Set(row.doneSteps)
     const pulados = new Set(row.skippedSteps)
@@ -137,7 +177,16 @@ export async function markOnboardingStep(ctx: TenantContext, step: OnboardingSte
         },
       })
       if (r.count === 0) return false
-      await audit(ctx, { action: 'onboarding.step_marked', targetType: 'OnboardingProgress', targetId: row.id, metadata: { step, how } }, tx)
+      await audit(
+        ctx,
+        {
+          action: 'onboarding.step_marked',
+          targetType: 'OnboardingProgress',
+          targetId: row.id,
+          metadata: { step, how },
+        },
+        tx,
+      )
       return true
     })
     if (ok) return viewOf({ ...novo, completedAt: conclui ? ctx.clock() : row.completedAt }, fatos)
@@ -147,7 +196,9 @@ export async function markOnboardingStep(ctx: TenantContext, step: OnboardingSte
 
 async function marcarMomento(ctx: TenantContext, campo: 'wizardFinishedAt' | 'dismissedAt', action: string): Promise<void> {
   authorize(ctx, 'manage_account')
-  const row = await ctx.db.onboardingProgress.findUnique({ where: { businessId: ctx.businessId } })
+  const row = await ctx.db.onboardingProgress.findUnique({
+    where: { businessId: ctx.businessId },
+  })
   if (row === null) throw semProgresso()
   if (row[campo] !== null) return
   await ctx.db.$transaction(async (tx) => {
@@ -173,6 +224,8 @@ export async function dismissOnboarding(ctx: TenantContext): Promise<void> {
 /** Só o dono é levado ao começo, e só enquanto não terminou, concluiu nem dispensou. O suporte nunca é levado. */
 export async function shouldRedirectToOnboarding(ctx: TenantContext): Promise<boolean> {
   if (ctx.actor.kind !== 'member' || ctx.actor.role !== 'OWNER') return false
-  const row = await ctx.db.onboardingProgress.findUnique({ where: { businessId: ctx.businessId } })
+  const row = await ctx.db.onboardingProgress.findUnique({
+    where: { businessId: ctx.businessId },
+  })
   return row !== null && row.wizardFinishedAt === null && row.completedAt === null && row.dismissedAt === null
 }

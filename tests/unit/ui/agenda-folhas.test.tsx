@@ -18,6 +18,7 @@ import { BookingSheet } from '@/app/app/painel/agenda/BookingSheet'
 
 const page = {
   professionals: [{ id: 'p1', name: 'Bia', unitIds: [] }],
+  bookable: [{ id: 'p1', name: 'Bia', unitIds: [] }],
   units: [],
   unitId: null,
   services: [{ id: 's1', name: 'Banho', priceCents: 5000, durationMin: 45 }],

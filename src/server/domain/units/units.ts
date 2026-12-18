@@ -3,6 +3,7 @@ import type { TenantContext } from '@/server/auth/actor'
 import type { Unit } from '@/server/db/generated/client'
 import type { TenantClient, TenantTx } from '@/server/db/tenant'
 import { audit } from '@/server/domain/audit'
+import { enqueueCalendarFor } from '@/server/domain/calendar/queue'
 import { formatPhone, normalizeContactPhone } from '@/server/domain/customers/contact'
 import { authorize, DomainError, isRecordNotFound, isUniqueViolation, orNotFound, parse, z } from '@/server/domain/errors'
 import { definedOnly, isCustomer } from '@/server/domain/input'
@@ -29,7 +30,12 @@ export type UnitView = {
 }
 
 /** O que os avisos, o agendamento e a ficha mostram da unidade do atendimento. */
-export type UnitBrief = { id: string; name: string; addressLabel: string; phoneLabel: string | null }
+export type UnitBrief = {
+  id: string
+  name: string
+  addressLabel: string
+  phoneLabel: string | null
+}
 
 export type UnitInput = {
   name: string
@@ -64,7 +70,10 @@ const fields = {
       try {
         return normalizeContactPhone(v)
       } catch (e) {
-        ctx.addIssue({ code: 'custom', message: e instanceof RangeError ? e.message : 'Informe um telefone válido.' })
+        ctx.addIssue({
+          code: 'custom',
+          message: e instanceof RangeError ? e.message : 'Informe um telefone válido.',
+        })
         return z.NEVER
       }
     }),
@@ -118,7 +127,12 @@ export function toUnitView(u: Unit): UnitView {
 }
 
 export function toUnitBrief(u: Unit): UnitBrief {
-  return { id: u.id, name: u.name, addressLabel: unitAddressLabel(u), phoneLabel: u.phone === null ? null : formatPhone(u.phone) }
+  return {
+    id: u.id,
+    name: u.name,
+    addressLabel: unitAddressLabel(u),
+    phoneLabel: u.phone === null ? null : formatPhone(u.phone),
+  }
 }
 
 /**
@@ -146,11 +160,28 @@ export const multiUnit = cache(async (ctx: TenantContext, db: Db = ctx.db): Prom
 })
 
 /** Franquia (informativo) e todas as unidades não arquivadas (também as inativas), para a tela do dono e do painel dev. */
-export async function getUnitSettings(ctx: TenantContext): Promise<{ isFranchise: boolean; multi: boolean; units: UnitView[] }> {
+export async function getUnitSettings(ctx: TenantContext): Promise<{
+  isFranchise: boolean
+  multi: boolean
+  units: UnitView[]
+  archived: UnitView[]
+}> {
   authorize(ctx, 'manage_settings')
-  const business = orNotFound(await ctx.db.business.findUnique({ where: { id: ctx.businessId }, select: { isFranchise: true } }), 'Conta')
+  const business = orNotFound(
+    await ctx.db.business.findUnique({
+      where: { id: ctx.businessId },
+      select: { isFranchise: true },
+    }),
+    'Conta',
+  )
   const units = await listUnits(ctx, { includeInactive: true })
-  return { isFranchise: business.isFranchise, multi: units.filter((u) => u.active).length >= 2, units }
+  const archived = (await listUnits(ctx, { includeInactive: true, includeArchived: true })).filter((u) => u.archived)
+  return {
+    isFranchise: business.isFranchise,
+    multi: units.filter((u) => u.active).length >= 2,
+    units,
+    archived,
+  }
 }
 
 /** "Sou franqueado": só informativo. Repetir o mesmo valor não grava nem audita. */
@@ -163,7 +194,16 @@ export async function setFranchise(ctx: TenantContext, isFranchise: boolean): Pr
       data: { isFranchise: value, version: { increment: 1 } },
     })
     if (r.count === 0) return
-    await audit(ctx, { action: 'business.franchise_set', targetType: 'business', targetId: ctx.businessId, metadata: { isFranchise: value } }, tx)
+    await audit(
+      ctx,
+      {
+        action: 'business.franchise_set',
+        targetType: 'business',
+        targetId: ctx.businessId,
+        metadata: { isFranchise: value },
+      },
+      tx,
+    )
   })
 }
 
@@ -188,9 +228,27 @@ export async function createUnit(ctx: TenantContext, input: UnitInput): Promise<
       if ((await tx.unit.count({ where: { archivedAt: null } })) >= MAX_UNITS) {
         throw new DomainError('validation', `Use até ${MAX_UNITS} unidades.`)
       }
-      const last = await tx.unit.aggregate({ where: { archivedAt: null }, _max: { displayOrder: true } })
-      const unit = await tx.unit.create({ data: { ...data, businessId: ctx.businessId, displayOrder: (last._max.displayOrder ?? 0) + 1 } })
-      await audit(ctx, { action: 'unit.created', targetType: 'Unit', targetId: unit.id, metadata: { name: unit.name } }, tx)
+      const last = await tx.unit.aggregate({
+        where: { archivedAt: null },
+        _max: { displayOrder: true },
+      })
+      const unit = await tx.unit.create({
+        data: {
+          ...data,
+          businessId: ctx.businessId,
+          displayOrder: (last._max.displayOrder ?? 0) + 1,
+        },
+      })
+      await audit(
+        ctx,
+        {
+          action: 'unit.created',
+          targetType: 'Unit',
+          targetId: unit.id,
+          metadata: { name: unit.name },
+        },
+        tx,
+      )
       return unit
     })
     return toUnitView(row)
@@ -210,7 +268,22 @@ export async function updateUnit(ctx: TenantContext, id: string, input: Partial<
   try {
     const row = await ctx.db.$transaction(async (tx) => {
       const unit = await tx.unit.update({ where: { id }, data })
-      await audit(ctx, { action: 'unit.updated', targetType: 'Unit', targetId: id, metadata: { fields: fieldsChanged } }, tx)
+      // Desativada, a unidade sai das escolhas como a arquivada: as ligações dela também saem.
+      if (data.active === false) await tx.professionalUnit.deleteMany({ where: { unitId: id } })
+      // O nome e o endereço vão no `location` do Google Agenda: reenfileira os atendimentos futuros da unidade.
+      if (unitAddressLabel({ ...current, ...data }) !== unitAddressLabel(current) || (data.name !== undefined && data.name !== current.name)) {
+        await enqueueCalendarFor(tx, ctx, { unitId: id }, { futureOnly: true })
+      }
+      await audit(
+        ctx,
+        {
+          action: 'unit.updated',
+          targetType: 'Unit',
+          targetId: id,
+          metadata: { fields: fieldsChanged },
+        },
+        tx,
+      )
       return unit
     })
     return toUnitView(row)
@@ -228,6 +301,8 @@ export async function archiveUnit(ctx: TenantContext, id: string): Promise<void>
   if (current.archivedAt !== null) return
   await ctx.db.$transaction(async (tx) => {
     await tx.unit.update({ where: { id }, data: { archivedAt: ctx.clock() } })
+    // Sem a ligação com a unidade arquivada, quem só atendia nela volta a "atende em todas" em vez de sumir das escolhas.
+    await tx.professionalUnit.deleteMany({ where: { unitId: id } })
     await audit(ctx, { action: 'unit.archived', targetType: 'Unit', targetId: id }, tx)
   })
 }
@@ -239,8 +314,17 @@ export async function restoreUnit(ctx: TenantContext, id: string): Promise<UnitV
   if (current.archivedAt === null) return toUnitView(current)
   try {
     const row = await ctx.db.$transaction(async (tx) => {
-      const last = await tx.unit.aggregate({ where: { archivedAt: null }, _max: { displayOrder: true } })
-      const unit = await tx.unit.update({ where: { id }, data: { archivedAt: null, displayOrder: (last._max.displayOrder ?? 0) + 1 } })
+      const last = await tx.unit.aggregate({
+        where: { archivedAt: null },
+        _max: { displayOrder: true },
+      })
+      const unit = await tx.unit.update({
+        where: { id },
+        data: {
+          archivedAt: null,
+          displayOrder: (last._max.displayOrder ?? 0) + 1,
+        },
+      })
       await audit(ctx, { action: 'unit.restored', targetType: 'Unit', targetId: id }, tx)
       return unit
     })
@@ -256,11 +340,26 @@ export async function reorderUnits(ctx: TenantContext, ids: string[]): Promise<v
   authorize(ctx, 'manage_settings')
   const list = parse(z.array(z.uuid('Unidade inválida.')).max(MAX_UNITS), ids)
   await ctx.db.$transaction(async (tx) => {
-    const current = await tx.unit.findMany({ where: { archivedAt: null }, select: { id: true } })
+    const current = await tx.unit.findMany({
+      where: { archivedAt: null },
+      select: { id: true },
+    })
     const same = new Set(list).size === list.length && list.length === current.length && current.every((u) => list.includes(u.id))
     if (!same) throw new DomainError('conflict', 'A lista de unidades mudou. Recarregue a página e tente de novo.', { reason: 'changed' })
-    for (const [index, id] of list.entries()) await tx.unit.update({ where: { id }, data: { displayOrder: index + 1 } })
-    await audit(ctx, { action: 'unit.reordered', targetType: 'business', targetId: ctx.businessId }, tx)
+    for (const [index, id] of list.entries())
+      await tx.unit.update({
+        where: { id },
+        data: { displayOrder: index + 1 },
+      })
+    await audit(
+      ctx,
+      {
+        action: 'unit.reordered',
+        targetType: 'business',
+        targetId: ctx.businessId,
+      },
+      tx,
+    )
   })
 }
 
@@ -273,20 +372,28 @@ export async function resolveBookingUnit(ctx: TenantContext, db: Db, unitId: str
   const refuse = (message: string) => new DomainError('validation', message, { fields: { unitId: message } })
   if (unitId === null || unitId === undefined) throw refuse('Escolha a unidade.')
   if (!idSchema.safeParse(unitId).success) throw refuse('Escolha uma unidade válida.')
-  const unit = await db.unit.findFirst({ where: { id: unitId, active: true, archivedAt: null }, select: { id: true } })
+  const unit = await db.unit.findFirst({
+    where: { id: unitId, active: true, archivedAt: null },
+    select: { id: true },
+  })
   if (!unit) throw refuse('Esta unidade não está disponível. Escolha outra.')
   return unit.id
 }
 
 /** O profissional atende na unidade? Sem nenhuma unidade ligada, atende em todas. */
 export async function professionalServesUnit(db: Db, professionalId: string, unitId: string): Promise<boolean> {
-  const links = await db.professionalUnit.findMany({ where: { professionalId }, select: { unitId: true } })
+  const links = await db.professionalUnit.findMany({
+    where: { professionalId },
+    select: { unitId: true },
+  })
   return links.length === 0 || links.some((l) => l.unitId === unitId)
 }
 
 /** Para filtrar profissionais por unidade em memória: quem não tem unidade ligada atende em todas. */
 export async function unitServer(db: Db, unitId: string): Promise<(professionalId: string) => boolean> {
-  const links = await db.professionalUnit.findMany({ select: { professionalId: true, unitId: true } })
+  const links = await db.professionalUnit.findMany({
+    select: { professionalId: true, unitId: true },
+  })
   const withLinks = new Set(links.map((l) => l.professionalId))
   const here = new Set(links.filter((l) => l.unitId === unitId).map((l) => l.professionalId))
   return (professionalId) => !withLinks.has(professionalId) || here.has(professionalId)

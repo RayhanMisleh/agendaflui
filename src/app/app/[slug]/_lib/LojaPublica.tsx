@@ -12,7 +12,12 @@ import { UsarMinhaConta } from './UsarMinhaConta'
 
 export type LojaPublicaVisit =
   | { kind: 'anonymous' }
-  | { kind: 'visitor'; person: StorePerson; isStaff: boolean; blocked: boolean }
+  | {
+      kind: 'visitor'
+      person: StorePerson
+      isStaff: boolean
+      blocked: boolean
+    }
 
 /**
  * A página pública da loja (`/<slug>` sem ser cliente): capa, nome, contato, serviços com o preço "a partir de" e o prazo para
@@ -21,7 +26,12 @@ export type LojaPublicaVisit =
  */
 export function LojaPublica(p: {
   slug: string
-  brand: { name: string; logoUrl: string | null; symbolUrl: string | null; loginImageUrl: string | null }
+  brand: {
+    name: string
+    logoUrl: string | null
+    symbolUrl: string | null
+    loginImageUrl: string | null
+  }
   storefront: Storefront
   visit: LojaPublicaVisit
   /** Caminho de volta já validado (`safeReturnPath`), para depois de entrar ou usar a conta. */
@@ -157,10 +167,12 @@ export function LojaPublica(p: {
               {s.units.map((u) => (
                 <li key={u.id} className="af-cl-unit af-cl-unit--static">
                   <span className="af-cl-unit__name">{u.name}</span>
-                  <a className="af-cl-unit__line" href={mapsUrl(u.addressLabel)} target="_blank" rel="noopener noreferrer">
-                    <MapPin size={14} aria-hidden="true" />
-                    {u.addressLabel}
-                  </a>
+                  {u.addressLabel !== '' ? (
+                    <a className="af-cl-unit__line" href={mapsUrl(u.addressLabel)} target="_blank" rel="noopener noreferrer">
+                      <MapPin size={14} aria-hidden="true" />
+                      {u.addressLabel}
+                    </a>
+                  ) : null}
                   {u.phoneLabel ? (
                     <span className="af-cl-unit__line">
                       <Phone size={14} aria-hidden="true" />

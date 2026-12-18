@@ -2,12 +2,14 @@
 import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Button, Checkbox, Field, Select } from '@/ui/components'
-import { ROTULOS_DA_UNIDADE, UnidadeCampos } from '@/app/_lib/UnidadeCampos'
+import { buscaDeCep, ROTULOS_DA_UNIDADE, UnidadeCampos } from '@/app/_lib/UnidadeCampos'
 import { PainelForm } from '../../_lib/PainelForm'
 import type { EstadoPainel } from '../../_lib/PainelForm'
+import { consultarCepDaUnidade } from '../../configuracoes/actions'
 import { salvarUnidades } from '../actions'
 
 const MAX = 10
+const buscarCep = buscaDeCep(consultarCepDaUnidade)
 
 /** Os rótulos do resumo de erros: "Unidade 2: Nome da unidade". */
 const ROTULOS = Object.fromEntries(
@@ -16,7 +18,15 @@ const ROTULOS = Object.fromEntries(
 
 /** Passo "Unidades": a loja é uma só (padrão, é só continuar) ou são várias, e então cada uma entra com nome e endereço. */
 export function PassoUnidades({ existentes, franquia }: { existentes: number; franquia: boolean }) {
-  const inicial: EstadoPainel = { ok: false, message: null, fields: {}, values: { multi: existentes > 0 ? 'sim' : 'nao', isFranchise: franquia ? 'on' : '' } }
+  const inicial: EstadoPainel = {
+    ok: false,
+    message: null,
+    fields: {},
+    values: {
+      multi: existentes > 0 ? 'sim' : 'nao',
+      isFranchise: franquia ? 'on' : '',
+    },
+  }
   return (
     <PainelForm action={salvarUnidades} initial={inicial} submit="Salvar e continuar" labels={ROTULOS}>
       {(state) => <Corpo valores={state.values} erros={state.fields} existentes={existentes} />}
@@ -29,8 +39,10 @@ function Corpo({ valores, erros, existentes }: { valores: Record<string, string>
   const [n, setN] = useState(() => Math.min(MAX, Math.max(2, Number(valores.n) || 2)))
   return (
     <>
+      {/* O formulário volta ao valor inicial depois de um erro; o campo escondido leva o que está no estado. */}
+      <input type="hidden" name="multi" value={multi ? 'sim' : 'nao'} />
       <Field label="Você tem mais de uma loja?">
-        <Select name="multi" value={multi ? 'sim' : 'nao'} onChange={(e) => setMulti(e.target.value === 'sim')}>
+        <Select value={multi ? 'sim' : 'nao'} onChange={(e) => setMulti(e.target.value === 'sim')}>
           <option value="nao">Não, só uma</option>
           <option value="sim">Sim, mais de uma</option>
         </Select>
@@ -47,6 +59,7 @@ function Corpo({ valores, erros, existentes }: { valores: Record<string, string>
                 <UnidadeCampos
                   prefixo={`u_${i}_`}
                   erros={erros}
+                  buscarCep={buscarCep}
                   valores={{
                     name: valores[`u_${i}_name`] ?? '',
                     addressLine: valores[`u_${i}_addressLine`] ?? '',

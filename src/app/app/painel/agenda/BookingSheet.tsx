@@ -15,22 +15,50 @@ import { EscolherPet, ServicosDoPetLista, useServicosDoPet } from './PetsEServic
 import { HorarioFields } from './HorarioFields'
 
 export type Prefill = { professionalId: string; date: string; time: string }
-export type TermosAgenda = { customerSingular: string; professionalSingular: string; professionalPlural: string }
+export type TermosAgenda = {
+  customerSingular: string
+  professionalSingular: string
+  professionalPlural: string
+}
 
-const ROTULOS = { customerId: 'Cliente', petId: 'Pet', durationMin: 'Duração', serviceIds: 'Serviços', unitId: 'Unidade', professionalId: 'Profissional', date: 'Dia', time: 'Horário', notes: 'Observação' }
-const ANCORAS = { customerId: 'marcar-cliente', petId: 'marcar-pet', durationMin: 'marcar-duracao', serviceIds: 'marcar-servicos', date: 'marcar-dia', time: 'marcar-hora' }
+const ROTULOS = {
+  customerId: 'Cliente',
+  petId: 'Pet',
+  durationMin: 'Duração',
+  serviceIds: 'Serviços',
+  unitId: 'Unidade',
+  professionalId: 'Profissional',
+  date: 'Dia',
+  time: 'Horário',
+  notes: 'Observação',
+}
+const ANCORAS = {
+  customerId: 'marcar-cliente',
+  petId: 'marcar-pet',
+  durationMin: 'marcar-duracao',
+  serviceIds: 'marcar-servicos',
+  date: 'marcar-dia',
+  time: 'marcar-hora',
+}
 
 /** Busca o cliente pelo nome, telefone ou e-mail; sem resultado, cadastra na hora (nome e telefone). */
 function EscolherCliente({ valor, onChange, podeCadastrar, termo, erro, niche }: { valor: ClienteBusca | null; onChange: (c: ClienteBusca | null) => void; podeCadastrar: boolean; termo: string; erro: string | undefined; niche: { servesCats: boolean } | null }) {
   const [busca, setBusca] = useState('')
   // A resposta guarda o termo que a gerou: com outro termo na caixa há uma busca em andamento e a lista antiga some.
-  const [resposta, setResposta] = useState<{ chave: string; clientes: ClienteBusca[]; erro: string | null } | null>(null)
+  const [resposta, setResposta] = useState<{
+    chave: string
+    clientes: ClienteBusca[]
+    erro: string | null
+  } | null>(null)
   const [tentativa, setTentativa] = useState(0)
   const [avisoCadastro, setAvisoCadastro] = useState<string | null>(null)
   const [nomeNovo, setNomeNovo] = useState<string | null>(null)
   const [telefone, setTelefone] = useState('')
   const [nomePet, setNomePet] = useState('')
-  const [tipoPet, setTipoPet] = useState<PetTypeValue>({ species: 'DOG', size: null })
+  const [tipoPet, setTipoPet] = useState<PetTypeValue>({
+    species: 'DOG',
+    size: null,
+  })
   const [pendente, comecar] = useTransition()
   const termoBusca = busca.trim()
   const chave = `${termoBusca}|${tentativa}`
@@ -47,7 +75,12 @@ function EscolherCliente({ valor, onChange, podeCadastrar, termo, erro, niche }:
           setResposta(r.ok ? { chave, clientes: r.clientes, erro: null } : { chave, clientes: [], erro: r.message })
         })
         .catch(() => {
-          if (vivo) setResposta({ chave, clientes: [], erro: 'Não deu para buscar agora.' })
+          if (vivo)
+            setResposta({
+              chave,
+              clientes: [],
+              erro: 'Não deu para buscar agora.',
+            })
         })
     }, 250)
     return () => {
@@ -110,7 +143,8 @@ function EscolherCliente({ valor, onChange, podeCadastrar, termo, erro, niche }:
         podeCadastrar ? (
           <div className="af-pick__new">
             <p className="af-section__help">
-              Ninguém com esse nome. Cadastre {termo.toLowerCase()} agora{niche ? ': nome, telefone e o pet' : ': só o nome e o telefone'}.
+              Ninguém com esse nome. Cadastre {termo.toLowerCase()} agora
+              {niche ? ': nome, telefone e o pet' : ': só o nome e o telefone'}.
             </p>
             <Field label="Nome">
               <Input value={nomeNovo ?? termoBusca} onChange={(e) => setNomeNovo(e.target.value)} maxLength={80} autoComplete="off" />
@@ -132,7 +166,19 @@ function EscolherCliente({ valor, onChange, podeCadastrar, termo, erro, niche }:
               loading={pendente}
               onClick={() =>
                 comecar(async () => {
-                  const r = await cadastrarClienteRapido({ nome: (nomeNovo ?? termoBusca).trim(), telefone, ...(niche ? { pet: { name: nomePet, species: tipoPet.species, size: tipoPet.size } } : {}) })
+                  const r = await cadastrarClienteRapido({
+                    nome: (nomeNovo ?? termoBusca).trim(),
+                    telefone,
+                    ...(niche
+                      ? {
+                          pet: {
+                            name: nomePet,
+                            species: tipoPet.species,
+                            size: tipoPet.size,
+                          },
+                        }
+                      : {}),
+                  })
                   if (r.ok) {
                     onChange(r.cliente)
                     setAvisoCadastro(null)
@@ -166,7 +212,7 @@ function Formulario({ page, prefill, termos, podeCadastrar, onDone }: { page: Ag
   // Em conta de várias unidades a unidade é obrigatória; o filtro da agenda a deixa preenchida.
   const [unidade, setUnidade] = useState(page.unitId ?? '')
   const doisLugares = page.units.length > 1
-  const profissionais = page.professionals.filter((p) => unidade === '' || p.unitIds.length === 0 || p.unitIds.includes(unidade))
+  const profissionais = page.bookable.filter((p) => unidade === '' || p.unitIds.length === 0 || p.unitIds.includes(unidade))
   const [dia, setDia] = useState(prefill.date)
   const [escolhido, setEscolhido] = useState('')
   const [hora, setHora] = useState(prefill.time)
@@ -180,7 +226,13 @@ function Formulario({ page, prefill, termos, podeCadastrar, onDone }: { page: Ag
   const opcoes = useMemo(
     () =>
       niche
-        ? doPet.servicos.filter((s) => s.offered && s.priceCents !== null && s.durationMin !== null).map((s) => ({ id: s.id, priceCents: s.priceCents ?? 0, durationMin: s.durationMin ?? 0 }))
+        ? doPet.servicos
+            .filter((s) => s.offered && s.priceCents !== null && s.durationMin !== null)
+            .map((s) => ({
+              id: s.id,
+              priceCents: s.priceCents ?? 0,
+              durationMin: s.durationMin ?? 0,
+            }))
         : page.services,
     [niche, doPet.servicos, page.services],
   )
@@ -201,7 +253,12 @@ function Formulario({ page, prefill, termos, podeCadastrar, onDone }: { page: Ag
     setServicos([])
   }
 
-  const inicial: EstadoPainel = { ok: false, message: null, fields: {}, values: { notes: '' } }
+  const inicial: EstadoPainel = {
+    ok: false,
+    message: null,
+    fields: {},
+    values: { notes: '' },
+  }
   return (
     <PainelForm
       id="marcar-form"
@@ -296,7 +353,7 @@ function Formulario({ page, prefill, termos, podeCadastrar, onDone }: { page: Ag
               <p>
                 {formatLongDate(dia)} às {hora}
                 {unidade !== '' ? ` · ${page.units.find((u) => u.id === unidade)?.name ?? ''}` : ''}
-                {page.scope === 'all' ? ` · ${page.professionals.find((p) => p.id === profissional)?.name ?? `Qualquer ${termos.professionalSingular.toLowerCase()}`}` : ''}
+                {page.scope === 'all' ? ` · ${page.bookable.find((p) => p.id === profissional)?.name ?? `Qualquer ${termos.professionalSingular.toLowerCase()}`}` : ''}
               </p>
               <Button size="sm" variant="ghost" onClick={() => setMudando(true)}>
                 Mudar
@@ -305,15 +362,17 @@ function Formulario({ page, prefill, termos, podeCadastrar, onDone }: { page: Ag
           ) : null}
           <div hidden={!aberto(state)}>
             <div className="af-formgrid">
+              {/* O formulário volta ao valor inicial depois de um erro (o select mostraria "Escolha…"); os campos escondidos levam o que está no estado. */}
+              {doisLugares ? <input type="hidden" name="unitId" value={unidade} /> : null}
+              {page.scope === 'all' ? <input type="hidden" name="professionalId" value={profissional} /> : null}
               {doisLugares ? (
                 <Field label="Unidade" error={state.fields.unitId}>
                   <Select
-                    name="unitId"
                     value={unidade}
                     onChange={(e) => {
                       const nova = e.target.value
                       setUnidade(nova)
-                      const quem = page.professionals.find((p) => p.id === profissional)
+                      const quem = page.bookable.find((p) => p.id === profissional)
                       if (quem && nova !== '' && quem.unitIds.length > 0 && !quem.unitIds.includes(nova)) setProfissional('')
                     }}
                   >
@@ -328,7 +387,7 @@ function Formulario({ page, prefill, termos, podeCadastrar, onDone }: { page: Ag
               ) : null}
               {page.scope === 'all' ? (
                 <Field label={termos.professionalSingular} error={state.fields.professionalId}>
-                  <Select name="professionalId" value={profissional} onChange={(e) => setProfissional(e.target.value)}>
+                  <Select value={profissional} onChange={(e) => setProfissional(e.target.value)}>
                     <option value="">Qualquer um que faça</option>
                     {profissionais.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -344,6 +403,7 @@ function Formulario({ page, prefill, termos, podeCadastrar, onDone }: { page: Ag
 
             <HorarioFields
               serviceIds={niche && petId === null ? [] : servicos}
+              needsUnit={doisLugares && unidade === ''}
               professionalId={profissional}
               {...(unidade !== '' ? { unitId: unidade } : {})}
               {...(petId ? { petId } : {})}

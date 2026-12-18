@@ -30,6 +30,8 @@ async function contar() {
     produtos: await prisma.product.count({ where: { businessId } }),
     uploads: await prisma.upload.count({ where: { businessId } }),
     pontos: await prisma.loyaltyTransaction.count({ where: { businessId } }),
+    unidades: await prisma.unit.count({ where: { businessId } }),
+    ligacoes: await prisma.professionalUnit.count({ where: { businessId } }),
     pessoas: await prisma.user.count(),
   }
 }
@@ -367,6 +369,23 @@ describe('o que o dono muda pelo app e o que se define depois', () => {
     expect(n['APPOINTMENT_CONFIRMED']?.email).toBe(true)
     // Nenhuma marcação da demo fica pendente de envio ao Google Agenda.
     expect(await prisma.calendarSync.count({ where: { businessId, syncedGeneration: { lt: prisma.calendarSync.fields.generation } } })).toBe(0)
+  }, MUITO * 2)
+
+  test('unidade renomeada e ligação apagada pelo dono: a partida seguinte não cria outra nem desfaz', async () => {
+    await resetDb()
+    await criarDemo(prisma, { now: AGORA })
+    const loja = await prisma.business.findUniqueOrThrow({ where: { slug: DEMO_SLUG } })
+    const businessId = loja.id
+    const batel = await prisma.unit.findFirstOrThrow({ where: { businessId, name: 'Batel' } })
+    await prisma.unit.update({ where: { id: batel.id }, data: { name: 'Batel Premium' } })
+    const ligacao = await prisma.professionalUnit.findFirstOrThrow({ where: { businessId } })
+    await prisma.professionalUnit.delete({ where: { professionalId_unitId: { professionalId: ligacao.professionalId, unitId: ligacao.unitId } } })
+    const unidades = await prisma.unit.count({ where: { businessId } })
+    const ligacoes = await prisma.professionalUnit.count({ where: { businessId } })
+    await criarDemo(prisma, { now: AGORA })
+    expect(await prisma.unit.count({ where: { businessId } })).toBe(unidades)
+    expect(await prisma.unit.findFirst({ where: { businessId, name: 'Batel' } })).toBeNull()
+    expect(await prisma.professionalUnit.count({ where: { businessId } })).toBe(ligacoes)
   }, MUITO * 2)
 })
 

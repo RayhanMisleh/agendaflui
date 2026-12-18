@@ -18,6 +18,7 @@ export function HorarioFields({
   durationMin,
   rescheduling,
   unitId,
+  needsUnit = false,
   date,
   onDate,
   time,
@@ -37,6 +38,8 @@ export function HorarioFields({
   rescheduling?: string
   /** A unidade do atendimento (conta de várias unidades; ao remarcar vale a do atendimento). */
   unitId?: string
+  /** Conta de várias unidades e nenhuma escolhida ainda: não há o que consultar. */
+  needsUnit?: boolean
   date: string
   onDate: (d: string) => void
   time: string
@@ -50,12 +53,16 @@ export function HorarioFields({
 }) {
   // A resposta guarda a consulta que a gerou: se a consulta de agora é outra (dia, serviços, pet, duração), há uma busca em
   // andamento e a lista antiga não aparece (não dá para escolher um horário de outro dia).
-  const [resposta, setResposta] = useState<{ consulta: string; horarios: HorarioLivre[]; erro: string | null } | null>(null)
+  const [resposta, setResposta] = useState<{
+    consulta: string
+    horarios: HorarioLivre[]
+    erro: string | null
+  } | null>(null)
   const [tentativa, setTentativa] = useState(0)
   const chave = serviceIds.join(',')
   const consulta = [chave, date, professionalId, petId ?? '', durationMin ?? '', rescheduling ?? '', unitId ?? '', prefillTime, tentativa].join('|')
   // Remarcar sem serviços novos consulta mesmo assim: o servidor usa os serviços e a duração gravados no atendimento.
-  const consultavel = (chave !== '' || !!rescheduling) && date !== ''
+  const consultavel = (chave !== '' || !!rescheduling) && date !== '' && !needsUnit
   const buscando = consultavel && resposta?.consulta !== consulta
 
   useEffect(() => {
@@ -75,7 +82,12 @@ export function HorarioFields({
         }
       })
       .catch(() => {
-        if (vivo) setResposta({ consulta, horarios: [], erro: 'Não deu para buscar os horários.' })
+        if (vivo)
+          setResposta({
+            consulta,
+            horarios: [],
+            erro: 'Não deu para buscar os horários.',
+          })
       })
     return () => {
       vivo = false
@@ -106,7 +118,7 @@ export function HorarioFields({
       </Field>
       <fieldset className="af-pick">
         <legend className="af-field__label">Horários livres</legend>
-        {!consultavel ? <p className="af-section__help">Escolha os serviços para ver os horários livres do dia.</p> : null}
+        {!consultavel ? <p className="af-section__help">{needsUnit && (chave !== '' || !!rescheduling) ? 'Escolha a unidade para ver os horários livres.' : 'Escolha os serviços para ver os horários livres do dia.'}</p> : null}
         {buscando ? (
           <p aria-live="polite" className="af-section__help af-pick__loading">
             Buscando horários…
