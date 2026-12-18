@@ -6,6 +6,7 @@ import { getBusinessAppearance, getBusinessProfile } from '@/server/domain/setti
 import { listClosuresFor } from '@/server/domain/settings/closures'
 import { getNotificationSettingsView } from '@/server/domain/settings/notification-settings'
 import { getSchedulingRules, RULE_LIMITS, SLOT_STEPS } from '@/server/domain/settings/scheduling-rules'
+import { getUnitSettings } from '@/server/domain/units/units'
 import { addDays, todayIn } from '@/server/time'
 import { Card, EmptyHint, ImageUpload, LinkButton, NavTabs } from '@/ui/components'
 import { labelOf, SIDEBAR_FIELD_LABEL, SIDEBAR_OPTIONS } from '@/shared/theme/labels'
@@ -13,11 +14,13 @@ import { tiposDeAviso } from '@/app/_lib/avisos'
 import { porCodigo, um } from '@/app/_lib/params'
 import { DICA_DO_SIMBOLO, LOGO, SIMBOLO, dicaDaLogo } from '../_lib/logo-mensagens'
 import { ShellPage } from '@/ui/shells'
+import { UnidadesEditor } from '@/app/_lib/UnidadesEditor'
+import { arquivarUnidade, criarUnidade, moverUnidade, salvarFranquia, salvarUnidade } from './actions'
 import { AnimaisForm, AvisosForm, CoresForm, FechamentoForm, FechamentosLista, NegocioForm, RegrasForm } from './Formularios'
 
 export const metadata: Metadata = { title: 'Configurações | Agenda Flui' }
 
-type Secao = 'negocio' | 'aparencia' | 'agenda' | 'animais' | 'fechamentos' | 'avisos' | 'perfil'
+type Secao = 'negocio' | 'aparencia' | 'agenda' | 'unidades' | 'animais' | 'fechamentos' | 'avisos' | 'perfil'
 
 const caixa = (v: boolean): string => (v ? 'on' : '')
 
@@ -33,6 +36,7 @@ export default async function ConfiguracoesPage({ searchParams }: { searchParams
     ...(gerencia
       ? [
           { id: 'agenda' as const, label: 'Agenda' },
+          { id: 'unidades' as const, label: 'Unidades' },
           ...(nicho?.niche ? [{ id: 'animais' as const, label: 'Animais' }] : []),
           { id: 'fechamentos' as const, label: 'Fechamentos' },
           { id: 'avisos' as const, label: 'Avisos' },
@@ -97,6 +101,15 @@ export default async function ConfiguracoesPage({ searchParams }: { searchParams
           }}
         />
       </Card>
+    )
+  } else if (secao === 'unidades') {
+    const u = await getUnitSettings(ctx)
+    corpo = (
+      <UnidadesEditor
+        isFranchise={u.isFranchise}
+        units={u.units.map((x) => ({ id: x.id, name: x.name, addressLine: x.addressLine, city: x.city, state: x.state, postalCodeLabel: x.postalCodeLabel, phoneLabel: x.phoneLabel, active: x.active }))}
+        acoes={{ franquia: salvarFranquia, criar: criarUnidade, salvar: salvarUnidade, arquivar: arquivarUnidade, mover: moverUnidade }}
+      />
     )
   } else if (secao === 'animais' && nicho) {
     corpo = (

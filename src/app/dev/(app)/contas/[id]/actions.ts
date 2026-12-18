@@ -6,6 +6,8 @@ import { deleteBusiness, updateBusinessData, setBusinessStatus } from '@/server/
 import type { BusinessStatus } from '@/server/domain/platform/businesses'
 import type { BrandInput } from '@/server/domain/platform/customization'
 import { getCustomization, updateBrand, updateModules, updateNotificationsAsAdmin, updateRulesAsAdmin } from '@/server/domain/platform/customization'
+import { archiveUnitAsAdmin, createUnitAsAdmin, reorderUnitsAsAdmin, setFranchiseAsAdmin, updateUnitAsAdmin } from '@/server/domain/platform/units'
+import { camposDaUnidade, entradaDaUnidade, moverNaLista } from '@/app/_lib/unidades'
 import { changeMemberRole, inviteMember, listTeam, resendInvite, setMemberActive } from '@/server/domain/platform/team'
 import { DEFAULT_NOTIFICATION_SETTINGS } from '@/server/domain/settings/notification-settings'
 import type { NotificationSettings } from '@/server/domain/settings/notification-settings'
@@ -244,4 +246,36 @@ export const reenviarConvite = porConta(
   },
   // A situação vem do banco: a página recarrega e a linha mostra "Convite não enviado" se o e-mail não saiu.
   (r, v) => (r.inviteMailFailed ? falhaDeEnvio(v) : feitoNaConta('Convite reenviado.', v)),
+)
+
+// ---------------------------------------------------------------- unidades
+
+export const salvarFranquia = porConta(
+  { nomes: [], caixas: ['isFranchise'] },
+  (admin, v) => setFranchiseAsAdmin(admin, v.businessId ?? '', v.isFranchise === 'on'),
+  (_r, v) => feitoNaConta('Franquia salva.', v),
+)
+
+export const criarUnidade = porConta(
+  { nomes: camposDaUnidade() },
+  (admin, v) => createUnitAsAdmin(admin, v.businessId ?? '', entradaDaUnidade(v)),
+  (u) => feitoNaConta(`${u.name} adicionada.`, {}),
+)
+
+export const salvarUnidade = porConta(
+  { nomes: ['id', ...camposDaUnidade()], caixas: ['active'] },
+  (admin, v) => updateUnitAsAdmin(admin, v.businessId ?? '', v.id ?? '', { ...entradaDaUnidade(v), active: v.active === 'on' }),
+  (u, v) => feitoNaConta(`${u.name} salva.`, v),
+)
+
+export const arquivarUnidade = porConta(
+  { nomes: ['id'] },
+  (admin, v) => archiveUnitAsAdmin(admin, v.businessId ?? '', v.id ?? ''),
+  (_r, v) => feitoNaConta('Unidade arquivada.', v),
+)
+
+export const moverUnidade = porConta(
+  { nomes: ['id', 'sentido', 'ids'] },
+  (admin, v) => reorderUnitsAsAdmin(admin, v.businessId ?? '', moverNaLista(v.ids ?? '', v.id ?? '', v.sentido ?? '')),
+  (_r, v) => feitoNaConta('Ordem salva.', v),
 )

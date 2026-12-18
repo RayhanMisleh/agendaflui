@@ -8,7 +8,7 @@ export type OnboardingStepKey = OnboardingStep
 
 export type OnboardingStepDef = {
   key: OnboardingStepKey
-  slug: 'loja' | 'marca' | 'animais' | 'servicos' | 'expediente' | 'equipe' | 'link'
+  slug: 'loja' | 'unidades' | 'marca' | 'animais' | 'servicos' | 'expediente' | 'equipe' | 'link'
   label: string
   /** Só existe em conta com nicho (a pergunta de gatos é do pet shop). */
   nicheOnly: boolean
@@ -17,6 +17,7 @@ export type OnboardingStepDef = {
 /** Os passos na ordem da spec. */
 export const ONBOARDING_STEPS: readonly OnboardingStepDef[] = [
   { key: 'STORE', slug: 'loja', label: 'Dados da loja', nicheOnly: false },
+  { key: 'UNITS', slug: 'unidades', label: 'Unidades', nicheOnly: false },
   { key: 'BRAND', slug: 'marca', label: 'Marca', nicheOnly: false },
   { key: 'ANIMALS', slug: 'animais', label: 'Animais atendidos', nicheOnly: true },
   { key: 'SERVICES', slug: 'servicos', label: 'Serviços', nicheOnly: false },
@@ -42,7 +43,7 @@ export type OnboardingView = {
 
 const MAX_TENTATIVAS = 3
 
-type Fatos = { hasNiche: boolean; hasService: boolean; hasHours: boolean }
+type Fatos = { hasNiche: boolean; hasService: boolean; hasHours: boolean; hasUnits: boolean }
 
 /** O que já existe na loja e conta como passo feito: serviço ativo e expediente de algum profissional ativo. */
 async function lerFatos(ctx: TenantContext): Promise<Fatos> {
@@ -52,7 +53,8 @@ async function lerFatos(ctx: TenantContext): Promise<Fatos> {
     where: { professional: { active: true, archivedAt: null } },
     select: { id: true },
   })
-  return { hasNiche: conta?.niche != null, hasService: servico !== null, hasHours: horas !== null }
+  const unidade = await ctx.db.unit.findFirst({ where: { archivedAt: null }, select: { id: true } })
+  return { hasNiche: conta?.niche != null, hasService: servico !== null, hasHours: horas !== null, hasUnits: unidade !== null }
 }
 
 function viewOf(
@@ -60,7 +62,7 @@ function viewOf(
   fatos: Fatos,
 ): OnboardingView {
   const steps = ONBOARDING_STEPS.filter((s) => !s.nicheOnly || fatos.hasNiche).map((s) => {
-    const existente = (s.key === 'SERVICES' && fatos.hasService) || (s.key === 'HOURS' && fatos.hasHours)
+    const existente = (s.key === 'SERVICES' && fatos.hasService) || (s.key === 'HOURS' && fatos.hasHours) || (s.key === 'UNITS' && fatos.hasUnits)
     const status: OnboardingStatus = existente || row.doneSteps.includes(s.key) ? 'done' : row.skippedSteps.includes(s.key) ? 'skipped' : 'todo'
     return { key: s.key, slug: s.slug, label: s.label, status }
   })

@@ -29,7 +29,7 @@ test('o resumo só fica ativo na rota exata da conta, não nas subrotas', () => 
 })
 
 test('as abas da conta não têm mais a aba Chaves; Integrações vem depois de Equipe e Cobrança depois de Integrações', () => {
-  expect(ACCOUNT_TABS.map((t) => t.label)).toEqual(['Resumo', 'Marca', 'Módulos', 'Regras', 'Equipe', 'Integrações', 'Cobrança', 'Auditoria'])
-  expect(ACCOUNT_TABS).toHaveLength(8)
+  expect(ACCOUNT_TABS.map((t) => t.label)).toEqual(['Resumo', 'Marca', 'Módulos', 'Regras', 'Unidades', 'Equipe', 'Integrações', 'Cobrança', 'Auditoria'])
+  expect(ACCOUNT_TABS).toHaveLength(9)
   expect(accountTabs('abc').find((t) => t.id === 'cobranca')?.href).toBe('/contas/abc/cobranca')
 })

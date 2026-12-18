@@ -5,6 +5,7 @@ import { getOnboarding } from '@/server/domain/onboarding/progress'
 import { getServiceSuggestions } from '@/server/domain/onboarding/steps'
 import { getBusinessAppearance, getBusinessProfile } from '@/server/domain/settings/business-profile'
 import { getCustomerLink } from '@/server/domain/settings/customer-link'
+import { getUnitSettings } from '@/server/domain/units/units'
 import { getNicheSettings } from '@/server/domain/settings/niche-settings'
 import { Card, Meter } from '@/ui/components'
 import { porCodigo, um } from '@/app/_lib/params'
@@ -18,6 +19,7 @@ import { PassoExpediente } from './_passos/PassoExpediente'
 import { PassoLink } from './_passos/PassoLink'
 import { PassoLoja } from './_passos/PassoLoja'
 import { PassoMarca } from './_passos/PassoMarca'
+import { PassoUnidades } from './_passos/PassoUnidades'
 import { PassoServicos } from './_passos/PassoServicos'
 import { Trilho } from './_passos/Trilho'
 
@@ -26,6 +28,7 @@ export const metadata: Metadata = { title: 'Começar | Agenda Flui' }
 /** O título e a frase de cada passo: curtos, com o verbo na frente. */
 const TEXTO: Record<string, { titulo: string; frase: string }> = {
   loja: { titulo: 'Dados da loja', frase: 'Diga como sua loja se chama e como falar com ela.' },
+  unidades: { titulo: 'Unidades', frase: 'Se você tem mais de uma loja, cadastre cada uma. Com uma só, é só continuar.' },
   marca: { titulo: 'Marca', frase: 'Escolha a logo e as cores. A prévia muda na hora.' },
   animais: { titulo: 'Animais atendidos', frase: 'Escolha quem passa pela sua porta.' },
   servicos: { titulo: 'Serviços', frase: 'Ajuste os preços de exemplo, desmarque o que não faz ou adicione outro.' },
@@ -51,6 +54,11 @@ export default async function ComecarPage({ searchParams }: { searchParams: Prom
     case 'STORE': {
       const p = await getBusinessProfile(ctx)
       corpo = <PassoLoja version={p.version} name={p.name} contactEmail={p.contactEmail ?? ''} contactPhone={p.phoneLabel ?? ''} />
+      break
+    }
+    case 'UNITS': {
+      const u = await getUnitSettings(ctx)
+      corpo = <PassoUnidades existentes={u.units.length} franquia={u.isFranchise} />
       break
     }
     case 'BRAND': {
@@ -88,9 +96,11 @@ export default async function ComecarPage({ searchParams }: { searchParams: Prom
     case 'HOURS':
       corpo = <PassoExpediente />
       break
-    case 'TEAM':
-      corpo = <PassoEquipe />
+    case 'TEAM': {
+      const ativas = (await getUnitSettings(ctx)).units.filter((x) => x.active)
+      corpo = <PassoEquipe unidades={ativas.length >= 2 ? ativas.map((x) => ({ id: x.id, name: x.name })) : []} />
       break
+    }
     case 'LINK': {
       const [link, p] = await Promise.all([getCustomerLink(ctx), getBusinessProfile(ctx)])
       corpo = link ? <PassoLink url={link.url} qrSvg={link.qrSvg} storeName={p.name} /> : null

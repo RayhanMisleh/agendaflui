@@ -5,7 +5,9 @@ import { DEFAULT_NOTIFICATION_SETTINGS, updateNotificationSettings } from '@/ser
 import type { NotificationSettings } from '@/server/domain/settings/notification-settings'
 import { updateNicheOptions } from '@/server/domain/settings/niche-settings'
 import { updateSchedulingRules } from '@/server/domain/settings/scheduling-rules'
+import { archiveUnit, createUnit, reorderUnits, setFranchise, updateUnit } from '@/server/domain/units/units'
 import { erroDeCampo, feito, ler } from '@/app/_lib/campos'
+import { camposDaUnidade, entradaDaUnidade, moverNaLista } from '@/app/_lib/unidades'
 import type { Campos } from '@/app/_lib/campos'
 import { tenantAction } from '../_lib/action'
 import { atualizarPainel } from '../_lib/revalidar'
@@ -164,6 +166,63 @@ export const removerFechamento = tenantAction(
     await deleteClosure(ctx, v.id ?? '')
     atualizarPainel()
     return 'Fechamento removido.'
+  },
+  (mensagem, v) => feito(mensagem, v),
+)
+
+// ---------------------------------------------------------------- unidades
+
+export const salvarFranquia = tenantAction(
+  'manage_settings',
+  (fd) => ler(fd, [], ['isFranchise']),
+  async (ctx, v) => {
+    await setFranchise(ctx, v.isFranchise === 'on')
+    atualizarPainel()
+    return 'Franquia salva.'
+  },
+  (mensagem, v) => feito(mensagem, v),
+)
+
+export const criarUnidade = tenantAction(
+  'manage_settings',
+  (fd) => ler(fd, camposDaUnidade()),
+  async (ctx, v) => {
+    const u = await createUnit(ctx, entradaDaUnidade(v))
+    atualizarPainel()
+    return `${u.name} adicionada.`
+  },
+  (mensagem) => feito(mensagem, {}),
+)
+
+export const salvarUnidade = tenantAction(
+  'manage_settings',
+  (fd) => ler(fd, ['id', ...camposDaUnidade()], ['active']),
+  async (ctx, v) => {
+    const u = await updateUnit(ctx, v.id ?? '', { ...entradaDaUnidade(v), active: v.active === 'on' })
+    atualizarPainel()
+    return `${u.name} salva.`
+  },
+  (mensagem, v) => feito(mensagem, v),
+)
+
+export const arquivarUnidade = tenantAction(
+  'manage_settings',
+  (fd) => ler(fd, ['id']),
+  async (ctx, v) => {
+    await archiveUnit(ctx, v.id ?? '')
+    atualizarPainel()
+    return 'Unidade arquivada.'
+  },
+  (mensagem, v) => feito(mensagem, v),
+)
+
+export const moverUnidade = tenantAction(
+  'manage_settings',
+  (fd) => ler(fd, ['id', 'sentido', 'ids']),
+  async (ctx, v) => {
+    await reorderUnits(ctx, moverNaLista(v.ids ?? '', v.id ?? '', v.sentido ?? ''))
+    atualizarPainel()
+    return 'Ordem salva.'
   },
   (mensagem, v) => feito(mensagem, v),
 )

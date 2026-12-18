@@ -69,6 +69,8 @@ export default async function ContasPage({ searchParams }: { searchParams: Promi
     slug: c.slug,
     status: c.status,
     ownerName: c.ownerName,
+    unitCount: c.unitCount,
+    isFranchise: c.isFranchise,
     mensalidade: situacoes?.[c.id] ?? null,
   }))
 

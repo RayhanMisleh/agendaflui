@@ -40,6 +40,9 @@ export type BusinessRow = {
   status: BusinessStatus
   createdAt: Date
   ownerName: string | null
+  /** Unidades ativas (lojas físicas) e se a conta é franquia: a lista só destaca com 2 ou mais. */
+  unitCount: number
+  isFranchise: boolean
 }
 
 export type BusinessDetail = BusinessRow & {
@@ -156,6 +159,7 @@ const criarSchema = z.object({
   ...camposOpcionais,
   niche: z.literal('PET', { error: 'Escolha o nicho da conta.' }),
   nicheOptions: z.object({ servesCats: z.boolean() }).optional(),
+  isFranchise: z.boolean().optional(),
   /** O plano de cobrança da conta (opcional; só plano ativo). */
   planId: z.uuid('Escolha um plano da lista.').nullish(),
   trial: newTrialSchema.optional(),
@@ -216,6 +220,8 @@ const SELECAO_LINHA = {
   name: true,
   status: true,
   createdAt: true,
+  isFranchise: true,
+  _count: { select: { units: { where: { active: true, archivedAt: null } } } },
   memberships: {
     where: { role: 'OWNER', active: true },
     orderBy: { createdAt: 'asc' },
@@ -234,6 +240,8 @@ function paraLinha(b: LinhaBruta): BusinessRow {
     status: b.status,
     createdAt: b.createdAt,
     ownerName: b.memberships[0]?.user.name ?? null,
+    unitCount: b._count.units,
+    isFranchise: b.isFranchise,
   }
 }
 
@@ -436,6 +444,7 @@ export async function createBusiness(
     contactPhone?: string
     niche: 'PET'
     nicheOptions?: { servesCats: boolean }
+    isFranchise?: boolean
     planId?: string | null
     trial?: NewTrial
     owner: { name: string; email: string }
@@ -465,6 +474,7 @@ export async function createBusiness(
               email: i.contactEmail ?? null,
               phone: i.contactPhone ?? null,
               niche: i.niche,
+              isFranchise: i.isFranchise ?? false,
               billingPlanId: i.planId ?? null,
               trialEndsOn: teste.endsOn === null ? null : localToDbDate(teste.endsOn),
               branding: { create: { displayName: i.name } },

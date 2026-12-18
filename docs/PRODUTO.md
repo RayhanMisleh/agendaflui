@@ -105,7 +105,7 @@ Menu conforme capacidade e módulos (`src/ui/shells/painel-nav.ts`):
   cliente não o vê como tal. Quando um normal sai, os encaixes do intervalo são reavaliados.
 - **Unidades** (lojas físicas): a conta com 0 ou 1 unidade ativa funciona como sempre. Com 2 ou mais, cada agendamento tem uma
   unidade (o cliente escolhe depois dos serviços; a equipe escolhe ao marcar), o profissional atende nas unidades ligadas a ele (sem
-  ligação, em todas) e remarcar mantém a unidade. O dono cadastra as unidades e marca se é franquia.
+  ligação, em todas) e remarcar mantém a unidade. O dono cadastra as unidades e marca se é franquia no passo "Unidades" do começo da conta (depois de Dados da loja; "Você tem mais de uma loja?", opcional) e depois em Configurações, Unidades (adicionar, editar, subir e descer, arquivar). Na ficha do profissional (aba Dados) e no passo Equipe do começo, "Atende em" marca as unidades (todas marcadas = sem ligação). O painel dev tem a aba Unidades na conta (mesmas ações, auditadas como admin), mostra "N unidades" e "Franquia" na lista de contas e pergunta "É franquia" no assistente de nova conta.
 - Situações: pendente, confirmado, concluído, cancelado, falta. Sem confirmação automática, o pedido do cliente fica pendente.
 - Fuso e horário de verão: `docs/TEMPO.md`.
 

@@ -121,6 +121,7 @@ O ESLint impõe as fronteiras: cliente Prisma cru só em `src/server/db`, `auth`
   profissional que não atende nela; `adjustAppointment` troca a unidade (só a equipe). Expediente e sobreposição seguem por profissional.
 - Arquivar unidade não apaga atendimentos: os futuros continuam válidos. `getAgenda` com `unitId` limita as colunas a quem atende na
   unidade e os atendimentos aos dela (os sem unidade, anteriores às unidades, aparecem em qualquer filtro).
+- Telas de unidades (Configurações, começo da conta e painel dev) dividem `app/_lib/UnidadesEditor` e `UnidadeCampos`; o painel dev chama o mesmo domínio por `domain/platform/units.ts` (contexto de admin, que tem `manage_settings`). O passo `UNITS` do começo conta como feito quando já existe unidade.
 
 ## Isolamento entre contas
 

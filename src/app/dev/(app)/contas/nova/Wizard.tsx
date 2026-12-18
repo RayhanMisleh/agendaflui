@@ -47,6 +47,7 @@ const ROTULOS: Record<string, string> = {
   material: SIDEBAR_FIELD_LABEL,
   niche: 'Nicho',
   servesCats: 'Atende gatos',
+  isFranchise: 'É franquia',
   store: 'Loja',
   slotStepMin: 'Grade de horários',
   minLeadMin: 'Antecedência mínima',
@@ -249,6 +250,15 @@ function AssistenteDeConta({ initial, grades, limites, planos, hoje, onAgain }: 
               <Checkbox name="servesCats" label="Atende gatos" defaultChecked={v.servesCats} />
             )}
             <p className="af-field__hint">Desligado: a loja atende só cães. Dá para mudar depois em Configurações.</p>
+            {hidratado ? (
+              <>
+                <Switch checked={v.isFranchise} onCheckedChange={(on) => set('isFranchise', on)} label="É franquia" />
+                {v.isFranchise ? <input type="hidden" name="isFranchise" value="on" /> : null}
+              </>
+            ) : (
+              <Checkbox name="isFranchise" label="É franquia" defaultChecked={v.isFranchise} />
+            )}
+            <p className="af-field__hint">Só informativo. O dono cadastra as unidades no começo da conta.</p>
           </Etapa>
 
           <Etapa i={3} step={step} hidratado={hidratado} tituloRef={tituloRef} titulo="Módulos" ajuda="O que esta conta usa além da agenda. Módulo desligado some do menu e das telas.">
@@ -333,7 +343,7 @@ function AssistenteDeConta({ initial, grades, limites, planos, hoje, onAgain }: 
               <dt>Dono</dt>
               <dd>{v.ownerEmail || 'Sem e-mail ainda'}</dd>
               <dt>Nicho</dt>
-              <dd>Pet shop · Gatos: {v.servesCats ? 'sim' : 'não'}</dd>
+              <dd>Pet shop · Gatos: {v.servesCats ? 'sim' : 'não'} · Franquia: {v.isFranchise ? 'sim' : 'não'}</dd>
               <dt>Plano</dt>
               <dd>{planos.find((p) => p.id === v.planId)?.name ?? 'Definir depois'}</dd>
               <dt>Teste grátis</dt>

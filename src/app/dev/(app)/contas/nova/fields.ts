@@ -15,6 +15,8 @@ export type WizardValues = {
   material: CoverMaterial
   // Nicho: o nicho é sempre pet shop; a opção é se a loja atende gatos
   servesCats: boolean
+  // Franquia (informativo); as unidades o dono cadastra no começo da conta
+  isFranchise: boolean
   // Módulos
   loyalty: boolean
   banners: boolean
@@ -66,6 +68,7 @@ export const EMPTY_VALUES: WizardValues = {
   accent: '#F2A93B',
   material: 'LEATHER',
   servesCats: false,
+  isFranchise: false,
   loyalty: false,
   banners: false,
   store: false,
@@ -87,7 +90,7 @@ export type StepId = 'dados' | 'marca' | 'nicho' | 'modulos' | 'regras' | 'plano
 export const STEPS: ReadonlyArray<{ id: StepId; label: string; fields: readonly string[] }> = [
   { id: 'dados', label: 'Dados', fields: ['name', 'slug', 'document', 'contactEmail', 'contactPhone'] },
   { id: 'marca', label: 'Marca', fields: ['displayName', 'primary', 'accent', 'material'] },
-  { id: 'nicho', label: 'Nicho', fields: ['niche', 'servesCats'] },
+  { id: 'nicho', label: 'Nicho', fields: ['niche', 'servesCats', 'isFranchise'] },
   { id: 'modulos', label: 'Módulos', fields: ['loyalty', 'banners', 'store'] },
   {
     id: 'regras',
@@ -121,7 +124,7 @@ export function stepsWithError(fields: Record<string, string>): number[] {
   return [...new Set(Object.keys(fields).map(stepOfField).filter((i): i is number => i !== null))].sort((a, b) => a - b)
 }
 
-const BOOLEANOS = ['servesCats', 'loyalty', 'banners', 'store', 'autoConfirm'] as const
+const BOOLEANOS = ['servesCats', 'isFranchise', 'loyalty', 'banners', 'store', 'autoConfirm'] as const
 const TEXTOS = Object.keys(EMPTY_VALUES).filter((k) => !(BOOLEANOS as readonly string[]).includes(k)) as Array<
   Exclude<keyof WizardValues, (typeof BOOLEANOS)[number]>
 >

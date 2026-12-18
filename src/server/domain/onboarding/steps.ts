@@ -9,6 +9,7 @@ import { getSchedulingRules } from '@/server/domain/settings/scheduling-rules'
 import { addTeamMember } from '@/server/domain/team/access'
 import { createProfessional, ownProfessionalId } from '@/server/domain/team/professionals'
 import { setWeekSchedule, type WeekSchedule } from '@/server/domain/team/working-hours'
+import { setProfessionalUnits } from '@/server/domain/units/professional-units'
 import { visibleVariants, type VariantDef } from '@/server/niches'
 import { isServiceIcon, type ServiceIconName } from '@/shared/service-icons'
 
@@ -167,7 +168,7 @@ const MAX_CONVITES = 5
 /** Convida até cinco pessoas. Cada linha vale sozinha: a que falha vira erro da linha e as outras seguem. */
 export async function inviteTeamFromOnboarding(
   ctx: TenantContext,
-  rows: { name: string; email: string; role: 'PROFESSIONAL' | 'MANAGER' }[],
+  rows: { name: string; email: string; role: 'PROFESSIONAL' | 'MANAGER'; unitIds?: string[] }[],
 ): Promise<{ invited: number; errors: Record<number, string> }> {
   authorize(ctx, 'manage_team')
   if (rows.length === 0) throw new DomainError('validation', 'Informe pelo menos uma pessoa.')
@@ -176,8 +177,11 @@ export async function inviteTeamFromOnboarding(
   const errors: Record<number, string> = {}
   for (const [indice, linha] of rows.entries()) {
     try {
-      await addTeamMember(ctx, linha)
+      const { unitIds, ...pessoa } = linha
+      const membro = await addTeamMember(ctx, pessoa)
       invited += 1
+      // Sem unidade marcada = atende em todas (o padrão); a pessoa já está convidada se esta ligação falhar.
+      if (unitIds && unitIds.length > 0 && membro.professionalId) await setProfessionalUnits(ctx, membro.professionalId, unitIds)
     } catch (err) {
       if (!(err instanceof DomainError)) throw err
       errors[indice] = err.message.startsWith('Esta pessoa já faz parte') ? 'Esta pessoa já está na equipe.' : (Object.values(err.fields ?? {})[0] ?? err.message)

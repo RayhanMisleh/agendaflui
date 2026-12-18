@@ -6,6 +6,7 @@ export const ACCOUNT_TABS: ReadonlyArray<{ id: string; label: string; path: stri
   { id: 'marca', label: 'Marca', path: '/marca' },
   { id: 'modulos', label: 'Módulos', path: '/modulos' },
   { id: 'regras', label: 'Regras', path: '/regras' },
+  { id: 'unidades', label: 'Unidades', path: '/unidades' },
   { id: 'equipe', label: 'Equipe', path: '/equipe' },
   { id: 'integracoes', label: 'Integrações', path: '/integracoes' },
   { id: 'cobranca', label: 'Cobrança', path: '/cobranca' },

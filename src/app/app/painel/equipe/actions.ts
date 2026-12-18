@@ -5,6 +5,7 @@ import { addTeamMember, changeAccessRole, inviteAccess, resendAccessInvite, send
 import { updateProfessional } from '@/server/domain/team/professionals'
 import { removeProfessional } from '@/server/domain/team/removal'
 import { createTimeBlock, deleteTimeBlock, previewTimeBlock } from '@/server/domain/team/time-blocks'
+import { setProfessionalUnits } from '@/server/domain/units/professional-units'
 import { setWeekSchedule } from '@/server/domain/team/working-hours'
 import { isLocalDate, isLocalTime, toInstant } from '@/server/time'
 import { conviteNaoEnviado, erroDeCampo, feito, ler, renomear } from '@/app/_lib/campos'
@@ -86,6 +87,20 @@ export const salvarServicosProfissional = tenantAction(
     await updateProfessional(ctx, v.id ?? '', { serviceIds: (v.serviceIds ?? '').split(',').filter((s) => s !== '') })
     atualizarPainel()
     return 'Serviços salvos.'
+  },
+  (mensagem, v) => feito(mensagem, v),
+)
+
+export const salvarUnidadesDoProfissional = tenantAction(
+  'manage_team',
+  (fd) => comLista(fd, ['id', 'total'], 'unitIds'),
+  async (ctx, v) => {
+    const marcadas = (v.unitIds ?? '').split(',').filter((s) => s !== '')
+    if (marcadas.length === 0) throw erroDeCampo('unitIds', 'Marque pelo menos uma unidade.')
+    // Todas marcadas = sem ligação nenhuma, para uma unidade nova também valer.
+    await setProfessionalUnits(ctx, v.id ?? '', marcadas.length === Number(v.total) ? [] : marcadas)
+    atualizarPainel()
+    return 'Unidades salvas.'
   },
   (mensagem, v) => feito(mensagem, v),
 )

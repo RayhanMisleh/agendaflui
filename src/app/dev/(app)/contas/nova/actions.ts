@@ -29,6 +29,7 @@ function dadosDaConta(v: WizardData) {
     ...(vazio(v.contactPhone) ? {} : { contactPhone: v.contactPhone }),
     niche: 'PET' as const,
     nicheOptions: { servesCats: v.servesCats },
+    isFranchise: v.isFranchise,
     ...(vazio(v.planId) ? {} : { planId: v.planId }),
     // Quem valida o período é o domínio; a data só vale com "Outro período".
     trial: { period: v.trial as NewTrial['period'], lastFreeDay: v.trialDate },

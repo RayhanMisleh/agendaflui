@@ -22,6 +22,7 @@ import {
   salvarDadosProfissional,
   salvarExpediente,
   salvarServicosProfissional,
+  salvarUnidadesDoProfissional,
 } from './actions'
 
 const VAZIO = { ok: false, message: null, fields: {} }
@@ -108,6 +109,25 @@ export function ServicosForm({ id, servicos }: { id: string; servicos: ServicoMa
         <>
           <input type="hidden" name="id" value={id} />
           <ListaDeServicos servicos={servicos} />
+        </>
+      )}
+    </PainelForm>
+  )
+}
+
+/** Em quais unidades a pessoa atende (só em conta de várias unidades). */
+export function UnidadesDoProfissionalForm({ id, unidades }: { id: string; unidades: { id: string; name: string; marcada: boolean }[] }) {
+  return (
+    <PainelForm action={salvarUnidadesDoProfissional} initial={estado({ id })} submit="Salvar unidades" labels={{ unitIds: 'Atende em' }}>
+      {() => (
+        <>
+          <input type="hidden" name="id" value={id} />
+          <input type="hidden" name="total" value={String(unidades.length)} />
+          <div className="af-checklist">
+            {unidades.map((u) => (
+              <Checkbox key={u.id} name="unitIds" value={u.id} label={u.name} defaultChecked={u.marcada} />
+            ))}
+          </div>
         </>
       )}
     </PainelForm>
