@@ -13,6 +13,7 @@ const EVENTO = buildCalendarEvent(
     customerNote: null,
     petLabel: null,
     serviceNames: ['Banho'],
+    unit: null,
   },
   { timeZone: 'America/Sao_Paulo', painelUrl: 'https://app.exemplo.test/painel/agenda' },
 )

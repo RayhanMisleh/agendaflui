@@ -35,7 +35,7 @@ function ocupado(err: unknown): unknown {
 }
 
 export const marcarHorario = clienteAction(
-  (fd): Campos => ({ ...ler(fd, ['petId', 'professionalId', 'startsAt', 'customerNote', 'key']), serviceIds: fd.getAll('serviceIds').filter((x) => typeof x === 'string').join(',') }),
+  (fd): Campos => ({ ...ler(fd, ['petId', 'professionalId', 'unitId', 'startsAt', 'customerNote', 'key']), serviceIds: fd.getAll('serviceIds').filter((x) => typeof x === 'string').join(',') }),
   async (v, c) => {
     await assertCustomerRate(v, 'booking', v.ctx.clock())
     const startsAt = instante(c.startsAt)
@@ -46,6 +46,7 @@ export const marcarHorario = clienteAction(
         petId: c.petId === '' ? null : (c.petId ?? null),
         professionalId: c.professionalId === '' ? null : (c.professionalId ?? null),
         startsAt,
+        ...((c.unitId ?? '') === '' ? {} : { unitId: c.unitId }),
         customerNote: c.customerNote ?? null,
         ...((c.key ?? '') === '' ? {} : { idempotencyKey: c.key }),
       })

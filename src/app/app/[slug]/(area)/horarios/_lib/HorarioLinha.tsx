@@ -21,7 +21,10 @@ export function HorarioLinha({ slug, a, today }: { slug: string; a: AppointmentV
             {a.pet ? `${a.pet.name} · ` : ''}
             {a.items.map((i) => i.name).join(', ')}
           </span>
-          <span className="af-cl-appt__who">com {a.professional.name}</span>
+          <span className="af-cl-appt__who">
+            com {a.professional.name}
+            {a.unit ? ` · ${a.unit.name}` : ''}
+          </span>
         </span>
         <AppointmentStatusBadge status={a.status} />
         <ChevronRight size={18} aria-hidden="true" className="af-cl-menu__chevron" />

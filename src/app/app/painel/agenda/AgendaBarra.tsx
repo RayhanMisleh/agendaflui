@@ -61,7 +61,7 @@ export function AgendaBarra({
   onBloquear: () => void
 }) {
   const router = useRouter()
-  const base: AgendaEstado = { visao: estado.visao, data: page.date, lista: estado.lista, profissionais: page.selected, cancelados: page.showCanceled }
+  const base: AgendaEstado = { visao: estado.visao, data: page.date, lista: estado.lista, profissionais: page.selected, cancelados: page.showCanceled, unidade: page.unitId }
   const href = (o: Partial<AgendaEstado>) => agendaHref({ ...base, ...o })
   const porSemana = estado.visao === 'semana' || (estado.visao === 'lista' && estado.lista === 'semana')
   const hojeNaTela = porSemana ? page.today >= page.weekStart && page.today <= page.weekEnd : page.date === page.today
@@ -127,6 +127,18 @@ export function AgendaBarra({
               { id: 'semana', label: 'Semana toda', href: href({ lista: 'semana' }), active: estado.lista === 'semana' },
             ]}
           />
+        ) : null}
+        {page.units.length > 1 ? (
+          <div className="af-bar__chips" role="group" aria-label="Unidade">
+            <Link href={href({ unidade: null, profissionais: [] })} className={cx('af-pchip af-pchip--plain', page.unitId === null && 'af-pchip--on')} aria-current={page.unitId === null ? 'true' : undefined}>
+              Todas as unidades
+            </Link>
+            {page.units.map((u) => (
+              <Link key={u.id} href={href({ unidade: u.id, profissionais: [] })} className={cx('af-pchip af-pchip--plain', page.unitId === u.id && 'af-pchip--on')} aria-current={page.unitId === u.id ? 'true' : undefined}>
+                {u.name}
+              </Link>
+            ))}
+          </div>
         ) : null}
         {page.scope === 'all' && page.professionals.length > 1 ? (
           <div className="af-bar__chips" role="group" aria-label={profissionalPlural}>

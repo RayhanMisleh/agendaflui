@@ -41,6 +41,7 @@ export default async function RemarcarPage({ params }: Props) {
           totalCents: a.totalCents,
           professionalId: a.professional.id,
           professionalName: a.professional.name,
+          unit: a.unit,
         }}
         agenda={<GoogleAgenda agenda={agenda} slug={slug} volta={`/${slug}/horarios/${id}`} />}
       />

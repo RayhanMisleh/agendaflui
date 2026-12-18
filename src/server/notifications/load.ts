@@ -6,6 +6,7 @@ import type {
   NotificationKind,
 } from '@/server/db/generated/client'
 import { petEventLabel } from '@/server/calendar/event'
+import { unitAddressLabel } from '@/server/domain/units/units'
 import { resolveNotificationSettings, type NotificationSettings } from '@/server/domain/settings/notification-settings'
 
 /*
@@ -28,6 +29,8 @@ export type LoadedAppointment = {
   services: string[]
   /** "Rex (Cão médio)"; nulo enquanto o agendamento não tem pet. */
   petLabel: string | null
+  /** A unidade e o endereço dela; nulo em conta de uma unidade só. */
+  unit: { name: string; address: string } | null
 }
 
 /** Quem recebe. `active`: cliente nem arquivado nem anonimizado, ou vínculo ativo. Membro não tem preferência: `allow*` é sempre `true`. */
@@ -142,6 +145,7 @@ export async function loadNotification(id: string, businessId: string): Promise<
           customer: { select: { name: true } },
           professional: { select: { name: true, membershipId: true } },
           pet: { select: { name: true, species: true, size: true } },
+          unit: { select: { name: true, addressLine: true, city: true, state: true, postalCode: true } },
           items: { select: { name: true }, orderBy: { position: 'asc' } },
         },
       })
@@ -176,6 +180,7 @@ export async function loadNotification(id: string, businessId: string): Promise<
           professionalMembershipId: a.professional.membershipId,
           services: a.items.map((i) => i.name),
           petLabel: a.pet ? petEventLabel(a.pet) : null,
+          unit: a.unit ? { name: a.unit.name, address: unitAddressLabel(a.unit) } : null,
         }
       : null,
     recipient: await loadRecipient(n),

@@ -62,6 +62,7 @@ function build(n: LoadedNotification, a: LoadedAppointment): Parts {
     ['Serviços', services],
     ...(a.petLabel ? ([['Pet', limpo(a.petLabel)]] as [string, string][]) : []),
     ['Data e hora', `${date} às ${time}`],
+    ...(a.unit ? ([['Unidade', `${limpo(a.unit.name)}${a.unit.address ? ` · ${limpo(a.unit.address)}` : ''}`]] as [string, string][]) : []),
     ...(STAFF_KINDS.includes(n.kind) ? ([['Cliente', customer]] as [string, string][]) : ([['Profissional', limpo(a.professionalName)]] as [string, string][])),
     // Quem recebe os avisos de toda a loja precisa saber de quem é o atendimento (o próprio profissional já sabe).
     ...(n.payload.audience === 'watcher' ? ([['Profissional', limpo(a.professionalName)]] as [string, string][]) : []),

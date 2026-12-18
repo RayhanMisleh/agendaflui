@@ -7,6 +7,8 @@ export type AgendaEstado = {
   /** Vazio = todos. */
   profissionais: string[]
   cancelados: boolean
+  /** A unidade do filtro (só em conta de várias unidades); ausente = todas. */
+  unidade?: string | null
 }
 
 /** Endereço da agenda para um estado; o que é o padrão não vai para a URL. */
@@ -14,6 +16,7 @@ export function agendaHref(e: AgendaEstado): string {
   const q = new URLSearchParams({ visao: e.visao, data: e.data })
   if (e.visao === 'lista' && e.lista === 'semana') q.set('lista', 'semana')
   if (e.profissionais.length > 0) q.set('profissionais', e.profissionais.join(','))
+  if (e.unidade) q.set('unidade', e.unidade)
   if (e.cancelados) q.set('cancelados', '1')
   return `/painel/agenda?${q.toString()}`
 }

@@ -17,6 +17,7 @@ const loja: Storefront = {
   petNiche: true,
   servesCats: true,
   rules: { changeWindowMin: 120, changeWindowLabel: 'até 2 h antes' },
+  units: [],
 }
 const marca: { name: string; logoUrl: string | null; symbolUrl: string | null; loginImageUrl: string | null } = { name: 'Focinho Feliz', logoUrl: null, symbolUrl: null, loginImageUrl: null }
 const pessoa = { userId: 'u1', name: 'Marina Souza', email: 'marina@exemplo.test', phone: '(11) 98888-7777', avatarUrl: null }
@@ -26,6 +27,25 @@ function ver(visit: LojaPublicaVisit, o: { volta?: string | null; brand?: typeof
 }
 
 describe('LojaPublica', () => {
+  test('conta de várias unidades: "Nossas unidades" com endereço (link de mapa) e telefone; sem unidades, a seção não existe', () => {
+    const { unmount } = ver({ kind: 'anonymous' })
+    expect(screen.queryByRole('heading', { name: 'Nossas unidades' })).toBeNull()
+    unmount()
+    render(
+      <LojaPublica
+        slug="loja-a"
+        brand={marca}
+        storefront={{ ...loja, units: [{ id: 'u1', name: 'Batel', addressLabel: 'Rua A, 10, Curitiba - PR', phoneLabel: '(41) 99999-0001' }, { id: 'u2', name: 'Água Verde', addressLabel: 'Rua B, 20', phoneLabel: null }] }}
+        visit={{ kind: 'anonymous' }}
+        volta={null}
+      />,
+    )
+    expect(screen.getByRole('heading', { name: 'Nossas unidades' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Rua A, 10/ })).toHaveAttribute('href', expect.stringContaining('google.com/maps/search'))
+    expect(screen.getByText('(41) 99999-0001')).toBeInTheDocument()
+  })
+
+
   test('anônimo vê serviços com "a partir de R$ 50,00" e o botão Agendar com volta', () => {
     ver({ kind: 'anonymous' })
     expect(screen.getByRole('heading', { level: 1, name: 'Focinho Feliz' })).toBeInTheDocument()

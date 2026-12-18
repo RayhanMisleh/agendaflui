@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test, vi } from 'vitest'
 import { criarDemo, type DemoResultado, type DemoSenhas } from '../../scripts/demo-create'
 import { DEMO_MARCA } from '../../scripts/demo-brand'
-import { DEMO_CLIENTES, DEMO_DONO, DEMO_PREMIOS, DEMO_PRODUTOS, DEMO_PROFISSIONAIS, DEMO_SERVICOS, DEMO_SLUG, demoEmail, demoTelefone } from '../../scripts/demo-data'
+import { DEMO_CLIENTES, DEMO_DONO, DEMO_UNIDADES, DEMO_PREMIOS, DEMO_PRODUTOS, DEMO_PROFISSIONAIS, DEMO_SERVICOS, DEMO_SLUG, demoEmail, demoTelefone } from '../../scripts/demo-data'
 import { prisma } from '@/server/db/client'
 import { formatPhone, normalizeContactPhone } from '@/server/domain/customers/contact'
 import { hashPassword, verifyPassword } from '@/server/auth/password'
@@ -78,6 +78,19 @@ describe('conta, catálogo e equipe', () => {
     expect(pros.map((p) => p.name).sort()).toEqual(DEMO_PROFISSIONAIS.map((p) => p.nome).sort())
     expect(pros.every((p) => p.avatarUploadId !== null)).toBe(true)
     expect((await prisma.professionalService.count({ where: { businessId } })) > 0).toBe(true)
+  })
+
+  test('duas unidades (Batel e Água Verde), profissionais distribuídos e toda marcação com unidade que o profissional atende', async () => {
+    const unidades = await prisma.unit.findMany({ where: { businessId }, orderBy: { displayOrder: 'asc' } })
+    expect(unidades.map((u) => u.name)).toEqual(DEMO_UNIDADES.map((u) => u.nome))
+    const ligacoes = await prisma.professionalUnit.findMany({ where: { businessId } })
+    expect(ligacoes.length).toBe(DEMO_PROFISSIONAIS.reduce((n, p) => n + p.unidades.length, 0))
+    expect(await prisma.appointment.count({ where: { businessId, unitId: null } })).toBe(0)
+    const marcacoes = await prisma.appointment.findMany({ where: { businessId }, select: { professionalId: true, unitId: true } })
+    for (const m of marcacoes) {
+      const doProf = ligacoes.filter((l) => l.professionalId === m.professionalId).map((l) => l.unitId)
+      expect(doProf).toContain(m.unitId)
+    }
   })
 
   test('14 produtos com foto (promoção, estoque baixo e um esgotado), prêmios e banners com imagem', async () => {

@@ -71,7 +71,7 @@ const confirmacaoDe = (v: Campos): { acknowledged?: string } => ((v.ack ?? '').t
 
 // ---------------------------------------------------------------- marcar
 
-const MARCAR = ['customerId', 'petId', 'professionalId', 'startsAt', 'date', 'time', 'durationMin', 'ack', 'notes'] as const
+const MARCAR = ['customerId', 'petId', 'unitId', 'professionalId', 'startsAt', 'date', 'time', 'durationMin', 'ack', 'notes'] as const
 
 export const marcarHorario = tenantAction(
   'view_own_agenda',
@@ -89,6 +89,7 @@ export const marcarHorario = tenantAction(
         serviceIds,
         startsAt,
         ...((v.petId ?? '') === '' ? {} : { petId: v.petId ?? null }),
+        ...((v.unitId ?? '') === '' ? {} : { unitId: v.unitId ?? null }),
         ...duracao,
         ...confirmacaoDe(v),
         professionalId: (v.professionalId ?? '') === '' ? null : (v.professionalId ?? null),

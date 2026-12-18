@@ -24,6 +24,7 @@ const ATENDIMENTO = (n: number) => `${n} ${n === 1 ? 'atendimento' : 'atendiment
 /** O que o atendimento leva: serviços, duração e, para quem vê todas as agendas, o profissional. */
 function detalhe(a: AppointmentView, comProfissional: boolean): string {
   const partes = [a.items.map((i) => i.name).join(' + '), formatDuration(a.totalDurationMin)]
+  if (a.unit) partes.push(a.unit.name)
   if (comProfissional) partes.push(`com ${a.professional.name}`)
   return partes.filter((p) => p !== '').join(' · ')
 }

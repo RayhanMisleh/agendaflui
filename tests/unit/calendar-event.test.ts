@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { buildCalendarEvent, calendarEventId, formatEventTitle, isCalendarVisible } from '@/server/calendar/event'
+import { buildCalendarEvent, buildCustomerCalendarEvent, calendarEventId, formatEventTitle, isCalendarVisible } from '@/server/calendar/event'
 import type { CalendarAppointment } from '@/server/calendar/event'
 
 const ID = '0f3c2a9e-7b1d-4c8e-9a52-3d6e1f0b8c47'
@@ -15,6 +15,7 @@ function agendamento(o: Partial<CalendarAppointment> = {}): CalendarAppointment 
     customerNote: null,
     petLabel: null,
     serviceNames: ['Banho'],
+    unit: null,
     ...o,
   }
 }
@@ -52,6 +53,21 @@ describe('descrição e horário', () => {
     expect(e.end).toEqual({ dateTime: '2026-11-26T15:00:00-03:00', timeZone: 'America/Sao_Paulo' })
     const leste = buildCalendarEvent(agendamento(), { timeZone: 'Asia/Kolkata', painelUrl: URL })
     expect(leste.start.dateTime).toBe('2026-11-26T22:30:00+05:30')
+  })
+})
+
+describe('unidade', () => {
+  test('com unidade: location é o endereço dela e a descrição diz qual; sem unidade, nenhum location', () => {
+    const e = montar(agendamento({ unit: { name: 'Batel', address: 'Rua A, 10, Curitiba - PR' } }))
+    expect(e.location).toBe('Rua A, 10, Curitiba - PR')
+    expect(e.description).toContain('Unidade: Batel')
+    expect(montar(agendamento()).location).toBeUndefined()
+  })
+  test('cópia do cliente: a unidade vence o endereço da loja', () => {
+    const base = { id: ID, status: 'CONFIRMED' as const, startsAt: new Date('2026-11-26T17:00:00.000Z'), endsAt: new Date('2026-11-26T18:00:00.000Z'), storeName: 'Loja', address: 'Rua da Loja, 1', professionalName: 'Ana', petName: null, serviceNames: ['Banho'] }
+    const o = { timeZone: 'America/Sao_Paulo', horarioUrl: 'https://x.test/h' }
+    expect(buildCustomerCalendarEvent({ ...base, unit: { name: 'Batel', address: 'Rua A, 10' } }, o).location).toBe('Rua A, 10')
+    expect(buildCustomerCalendarEvent({ ...base, unit: null }, o).location).toBe('Rua da Loja, 1')
   })
 })
 

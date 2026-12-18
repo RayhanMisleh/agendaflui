@@ -29,7 +29,7 @@ function Formulario({ detalhe, page, professionalSingular, onDone }: { detalhe: 
           {page.scope === 'all' ? (
             <Field label={professionalSingular} error={state.fields.professionalId}>
               <Select name="professionalId" value={profissional} onChange={(e) => setProfissional(e.target.value)}>
-                {page.professionals.map((p) => (
+                {page.professionals.filter((p) => !detalhe.unit || p.unitIds.length === 0 || p.unitIds.includes(detalhe.unit.id)).map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
                   </option>

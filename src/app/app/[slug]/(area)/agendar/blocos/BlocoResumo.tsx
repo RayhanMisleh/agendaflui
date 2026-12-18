@@ -4,6 +4,7 @@ import { CalendarCheck } from 'lucide-react'
 import { Button, FormErrors, Textarea } from '@/ui/components'
 import { formatMoney } from '@/ui/format'
 import { ESTADO_VAZIO, type EstadoCliente } from '../../../_lib/estado'
+import type { UnitBrief } from '@/server/domain/units/units'
 import { Bloco } from './Bloco'
 
 export type ResumoDoAgendamento = {
@@ -12,6 +13,8 @@ export type ResumoDoAgendamento = {
   totalCents: number | null
   profissional: string
   quando: string
+  /** Só em conta de várias unidades. */
+  unidade: UnitBrief | null
 }
 
 /** O resumo do que vai ser marcado (ou remarcado), o recado opcional recolhido e o botão que grava. */
@@ -60,6 +63,16 @@ export function BlocoResumo({
                     <span className="af-tabular">{formatMoney(s.priceCents)}</span>
                   </span>
                 ))}
+              </dd>
+            </div>
+          ) : null}
+          {resumo.unidade ? (
+            <div className="af-cl-casc__row">
+              <dt>Onde</dt>
+              <dd>
+                {resumo.unidade.name}
+                <br />
+                <span className="af-cl-casc__sub">{resumo.unidade.addressLabel}</span>
               </dd>
             </div>
           ) : null}

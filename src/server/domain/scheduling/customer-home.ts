@@ -10,6 +10,7 @@ import { listServicesForPet } from '@/server/domain/catalog/pet-services'
 import { listMyPets, type PetView } from '@/server/domain/pets/pets'
 import { getNicheSettings } from '@/server/domain/settings/niche-settings'
 import { listProfessionals } from '@/server/domain/team/professionals'
+import { listUnits, multiUnit } from '@/server/domain/units/units'
 
 /*
  * Início do cliente e "Agendar de novo". Em loja de pet shop a sugestão é do pet do último atendimento (ativo, e só com os
@@ -23,7 +24,7 @@ export type RebookSuggestion = {
   serviceNames: string[]
   professionalId: string | null
   professionalName: string | null
-  /** Consulta pronta para o endereço de agendar: `?[pet=<id>&]servicos=<a>,<b>[&profissional=<id>]`. */
+  /** Consulta pronta para o endereço de agendar: `?[pet=<id>&]servicos=<a>,<b>[&unidade=<id>][&profissional=<id>]`. */
   query: string
 }
 
@@ -91,11 +92,19 @@ export async function getRebookSuggestion(ctx: TenantContext): Promise<RebookSug
   })
   if (mantidos.length === 0) return null
   const serviceIds = mantidos.map((s) => s.id)
-  const quem = await listProfessionals(ctx, { serviceIds })
-  const profissional = quem.find((p) => p.id === last.professionalId) ?? null
+  // Em conta de várias unidades repete a unidade do último atendimento, se ainda ativa e com quem faça os serviços.
+  const multi = await multiUnit(ctx)
+  let unitId = multi && last.unitId !== null && (await listUnits(ctx)).some((u) => u.id === last.unitId) ? last.unitId : null
+  let quem = await listProfessionals(ctx, { serviceIds, ...(unitId ? { unitId } : {}) })
+  if (unitId !== null && quem.length === 0) {
+    unitId = null
+    quem = []
+  }
+  const profissional = !multi || unitId !== null ? (quem.find((p) => p.id === last.professionalId) ?? null) : null
   const params = [
     ...(pet ? [`pet=${pet.id}`] : []),
     `servicos=${serviceIds.join(',')}`,
+    ...(unitId ? [`unidade=${unitId}`] : []),
     ...(profissional ? [`profissional=${profissional.id}`] : []),
   ]
   return {

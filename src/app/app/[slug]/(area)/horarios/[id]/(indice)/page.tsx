@@ -1,3 +1,4 @@
+import { mapsUrl } from '@/shared/maps-link'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { RefreshCw } from 'lucide-react'
@@ -68,6 +69,18 @@ export default async function HorarioPage({ params, searchParams }: Props) {
               ))}
             </dd>
           </div>
+          {a.unit ? (
+            <div className="af-cl-quiz__row">
+              <dt>Onde</dt>
+              <dd>
+                {a.unit.name}
+                <br />
+                <a className="af-cl-casc__sub" href={mapsUrl(a.unit.addressLabel)} target="_blank" rel="noopener noreferrer">
+                  {a.unit.addressLabel}
+                </a>
+              </dd>
+            </div>
+          ) : null}
           <div className="af-cl-quiz__row">
             <dt>Com</dt>
             <dd>{a.professional.name}</dd>

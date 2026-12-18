@@ -5,12 +5,12 @@ import type { FluxoEstado } from '../agendar/fluxo'
  * Funções puras; quem guarda o passo atual é `AgendarPassos`.
  */
 
-export type Passo = 'pet' | 'servicos' | 'profissional' | 'horario' | 'confirmar'
+export type Passo = 'pet' | 'servicos' | 'unidade' | 'profissional' | 'horario' | 'confirmar'
 
-/** Os passos que existem agora: sem o do pet quando há um só (ou nenhum) e sem o do profissional quando só um faz tudo. */
+/** Os passos que existem agora: sem o do pet quando há um só (ou nenhum), sem o da unidade fora de conta de várias (ou com uma só servindo) e sem o do profissional quando só um faz tudo. */
 export function passosDe(s: FluxoEstado): Passo[] {
-  const todos: Passo[] = ['pet', 'servicos', 'profissional', 'horario', 'confirmar']
-  return todos.filter((p) => !(p === 'pet' && s.semPet) && !(p === 'profissional' && s.semProfissional))
+  const todos: Passo[] = ['pet', 'servicos', 'unidade', 'profissional', 'horario', 'confirmar']
+  return todos.filter((p) => !(p === 'pet' && s.semPet) && !(p === 'unidade' && (!s.multi || s.semUnidade)) && !(p === 'profissional' && s.semProfissional))
 }
 
 /** O passo já tem escolha válida (o de confirmar nunca: ele se fecha marcando). */
@@ -20,6 +20,8 @@ export function completo(s: FluxoEstado, p: Passo): boolean {
       return s.petId !== null
     case 'servicos':
       return s.serviceIds.length > 0
+    case 'unidade':
+      return s.unitId !== null
     case 'profissional':
       return s.professionalChosen
     case 'horario':

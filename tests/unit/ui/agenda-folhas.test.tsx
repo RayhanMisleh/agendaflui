@@ -17,7 +17,9 @@ import { BlocoSheet } from '@/app/app/painel/agenda/BlocoSheet'
 import { BookingSheet } from '@/app/app/painel/agenda/BookingSheet'
 
 const page = {
-  professionals: [{ id: 'p1', name: 'Bia' }],
+  professionals: [{ id: 'p1', name: 'Bia', unitIds: [] }],
+  units: [],
+  unitId: null,
   services: [{ id: 's1', name: 'Banho', priceCents: 5000, durationMin: 45 }],
   scope: 'all',
   ownProfessionalId: null,

@@ -75,6 +75,16 @@ export function Comemoracao({
           <dt>Serviços</dt>
           <dd>{resumo.servicos.map((s) => s.name).join(', ')}</dd>
         </div>
+        {resumo.unidade ? (
+          <div className="af-cl-casc__row">
+            <dt>Onde</dt>
+            <dd>
+              {resumo.unidade.name}
+              <br />
+              <span className="af-cl-casc__sub">{resumo.unidade.addressLabel}</span>
+            </dd>
+          </div>
+        ) : null}
         <div className="af-cl-casc__row">
           <dt>Com</dt>
           <dd>{marcado.professionalName ?? resumo.profissional}</dd>

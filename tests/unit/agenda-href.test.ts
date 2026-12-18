@@ -18,3 +18,8 @@ test('ligar e desligar um profissional do filtro', () => {
   expect(alternarProfissional(['a', 'b'], 'a')).toEqual(['b'])
   expect(alternarProfissional(['a'], 'a')).toEqual([])
 })
+
+test('a unidade do filtro vai para a URL; sem ela (todas), nada', () => {
+  expect(agendaHref({ ...base, unidade: 'u1' })).toBe('/painel/agenda?visao=dia&data=2026-11-17&unidade=u1')
+  expect(agendaHref({ ...base, unidade: null })).toBe('/painel/agenda?visao=dia&data=2026-11-17')
+})

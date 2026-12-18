@@ -4,7 +4,7 @@ import { formatLongDate } from '@/ui/format'
 import type { EstadoCliente } from '../../_lib/estado'
 import { marcarHorario, remarcarHorario } from './actions'
 import type { Marcado } from './blocos/Comemoracao'
-import { profissionaisPara, semanasLivres, servicosDoPet, type ProfissionalDaLista } from './consultas'
+import { profissionaisPara, semanasLivres, servicosDoPet, unidadesPara, type ProfissionalDaLista } from './consultas'
 import { blocosDe, fluxoReducer, iniciarFluxo, novaChave, type Sugestao } from './fluxo'
 import type { AgendarProps, Consultas } from './tipos'
 import { useConsulta } from './use-consulta'
@@ -12,7 +12,8 @@ import { useConsulta } from './use-consulta'
 function consultasDe(slug: string): Consultas {
   return {
     servicos: (petId) => servicosDoPet(slug, petId),
-    profissionais: (ids) => profissionaisPara(slug, ids),
+    unidades: (ids) => unidadesPara(slug, ids),
+    profissionais: (ids, unitId) => profissionaisPara(slug, ids, unitId),
     semanas: (q) => semanasLivres(slug, q),
   }
 }
@@ -42,8 +43,20 @@ export function useAgendar(p: AgendarProps) {
   const servicos = useConsulta(p.modo === 'novo' && (s.petId !== null || p.pets.length === 0) ? buscarServicos : null)
   const catalogo = servicos.pedido?.ok ? servicos.pedido.servicos : []
   const idsChave = s.serviceIds.join(',')
-  const buscarProfissionais = useCallback(() => consultas.profissionais(idsChave === '' ? [] : idsChave.split(',')), [consultas, idsChave])
-  const profissionais = useConsulta(idsChave === '' ? null : buscarProfissionais)
+  // As unidades que atendem os serviços (só em conta de várias): uma só serve, e ela é escolhida sem perguntar.
+  const buscarUnidades = useCallback(() => consultas.unidades(idsChave === '' ? [] : idsChave.split(',')), [consultas, idsChave])
+  const unidades = useConsulta(s.multi && idsChave !== '' ? buscarUnidades : null)
+  const listaUnidades = unidades.pedido?.ok ? unidades.pedido.unidades : null
+  const falhaUnidades = unidades.pedido && !unidades.pedido.ok ? unidades.pedido.message : null
+  const unicaUnidade = listaUnidades?.length === 1 ? (listaUnidades[0]?.id ?? null) : null
+  const { unitId, semUnidade } = s
+  useEffect(() => {
+    if (unicaUnidade !== null && unitId === null && !semUnidade) dispatch({ type: 'unidadeUnica', id: unicaUnidade })
+  }, [unicaUnidade, unitId, semUnidade])
+  // Remarcar vale a unidade do horário marcado; o fluxo novo, a escolhida (sem ela, em conta de várias, os profissionais esperam).
+  const unidadeDoFluxo = remarcando ? (p.remarcacao?.unit?.id ?? null) : unitId
+  const buscarProfissionais = useCallback(() => consultas.profissionais(idsChave === '' ? [] : idsChave.split(','), unidadeDoFluxo), [consultas, idsChave, unidadeDoFluxo])
+  const profissionais = useConsulta(idsChave === '' || (s.multi && unitId === null) ? null : buscarProfissionais)
 
   // Serviço pedido pelo endereço antes do pet: chegada a lista do pet escolhido, ficam só os que valem para ele (com aviso).
   const pendentes = s.pedidos.length > 0 && s.petId !== null && s.pedidosDoPet !== s.petId
@@ -84,7 +97,7 @@ export function useAgendar(p: AgendarProps) {
       : (listaProf?.find((x) => x.id === s.professionalId)?.name ?? (remarcando && p.remarcacao?.professionalId === s.professionalId ? p.remarcacao.professionalName : 'Profissional'))
   const dia = s.date ? formatLongDate(s.date) : ''
   const hora = s.startsLabel ?? ''
-  const resumo = { pet: remarcando && p.remarcacao ? p.remarcacao.petName : (pet?.name ?? null), servicos: escolhidos, totalCents, profissional: nomeProfissional, quando: s.startsAt && s.date ? `${dia}, ${hora}` : '' }
+  const resumo = { pet: remarcando && p.remarcacao ? p.remarcacao.petName : (pet?.name ?? null), servicos: escolhidos, totalCents, profissional: nomeProfissional, quando: s.startsAt && s.date ? `${dia}, ${hora}` : '', unidade: remarcando && p.remarcacao ? p.remarcacao.unit : (listaUnidades?.find((u) => u.id === unitId) ?? null) }
 
   // Marcar: a ação devolve `conflict` quando o horário foi tomado (o aviso e as sugestões vão ao bloco do horário) e `ok` quando gravou.
   const acaoMarcar = remarcando ? remarcarHorario : marcarHorario
@@ -103,6 +116,6 @@ export function useAgendar(p: AgendarProps) {
     [acaoMarcar, p.slug],
   )
 
-  const escopo = { serviceIds: remarcando ? [] : s.serviceIds, petId: s.petId ?? '', professionalId: s.professionalId, rescheduling: remarcando && p.remarcacao ? p.remarcacao.id : null }
-  return { consultas, remarcando, s, dispatch, marcado, blocos, pet, servicos, catalogo, idsChave, profissionais, pendentes, prontaProf, listaProf, falhaProf, mostraProf, resumo, dia, hora, enviar, escopo }
+  const escopo = { serviceIds: remarcando ? [] : s.serviceIds, petId: s.petId ?? '', professionalId: s.professionalId, rescheduling: remarcando && p.remarcacao ? p.remarcacao.id : null, unitId: remarcando ? null : unitId }
+  return { consultas, remarcando, s, dispatch, marcado, blocos, pet, servicos, unidades, listaUnidades, falhaUnidades, catalogo, idsChave, profissionais, pendentes, prontaProf, listaProf, falhaProf, mostraProf, resumo, dia, hora, enviar, escopo }
 }

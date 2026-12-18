@@ -299,6 +299,16 @@ function Ficha({ detalhe, page, onClose, onReschedule }: { detalhe: PageDetail |
                   ) : null}
                 </dd>
               </div>
+              {d.unit ? (
+                <div>
+                  <dt>Unidade</dt>
+                  <dd>
+                    {d.unit.name}
+                    <br />
+                    <span className="af-section__help">{d.unit.addressLabel}</span>
+                  </dd>
+                </div>
+              ) : null}
               <div>
                 <dt>Profissional</dt>
                 <dd>{d.professional.name}</dd>

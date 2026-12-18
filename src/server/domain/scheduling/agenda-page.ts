@@ -198,7 +198,8 @@ export type AgendaPage = {
   /** Profissional sem ficha ligada ao acesso: não há agenda para mostrar. */
   unlinked: boolean
   ownProfessionalId: string | null
-  professionals: { id: string; name: string; avatarUrl: string | null; colorIndex: number }[]
+  /** `unitIds` vazio = atende em todas as unidades. */
+  professionals: { id: string; name: string; avatarUrl: string | null; colorIndex: number; unitIds: string[] }[]
   /** Unidades para o filtro da barra (vazio em conta de uma unidade: nenhum filtro). */
   units: UnitView[]
   /** A unidade do filtro (`?unidade=`), se válida. */
@@ -521,7 +522,7 @@ export async function getAgendaPage(ctx: TenantContext, q: AgendaQuery): Promise
     scope: scope.all ? 'all' : 'own',
     unlinked,
     ownProfessionalId: scope.ownId,
-    professionals: professionals.map((p) => ({ id: p.id, name: p.name, avatarUrl: p.avatarUrl, colorIndex: color(p.id) })),
+    professionals: professionals.map((p) => ({ id: p.id, name: p.name, avatarUrl: p.avatarUrl, colorIndex: color(p.id), unitIds: p.unitIds })),
     units: unitList,
     unitId,
     selected,

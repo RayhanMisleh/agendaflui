@@ -2,6 +2,8 @@ import { prisma } from '@/server/db/client'
 import { getAgenda } from '@/server/domain/scheduling/agenda'
 import { getAvailability, listAvailableDays } from '@/server/domain/scheduling/availability'
 import { adjustAppointment, bookAppointment, getAppointment, rescheduleAppointment } from '@/server/domain/scheduling/appointments'
+import { getRebookSuggestion } from '@/server/domain/scheduling/customer-home'
+import { getStorefront } from '@/server/domain/storefront/storefront'
 import { listProfessionals } from '@/server/domain/team/professionals'
 import { getUnitChoices } from '@/server/domain/units/choices'
 import { setProfessionalUnits } from '@/server/domain/units/professional-units'
@@ -383,5 +385,33 @@ describe('unidades: agenda', () => {
     expect(duda?.appointments).toHaveLength(1)
     expect((await dia(un(s.batel).id)).find((p) => p.name === 'Duda')?.appointments).toHaveLength(2)
     expect((await dia()).map((p) => p.name)).toEqual(['Ana', 'Caio', 'Duda'])
+  })
+})
+
+describe('unidades: cliente e vitrine', () => {
+  test('"De novo" leva a unidade do último atendimento e só o profissional que atende nela; uma unidade só, nada novo', async () => {
+    const s = await montar()
+    const feito = await bookAppointment(s.cliente, { serviceIds: [s.banho.id], startsAt: DEZ, professionalId: s.ana.id, unitId: un(s.batel).id })
+    await prisma.appointment.update({ where: { id: feito.id }, data: { status: 'COMPLETED' } })
+    const depois = await makeCtx(s.b, { actor: { kind: 'customer', customerId: s.c.id, name: s.c.name }, now: new Date('2026-11-20T15:00:00Z') })
+    const r = await getRebookSuggestion(depois)
+    expect(r?.query).toBe(`?servicos=${s.banho.id}&unidade=${un(s.batel).id}&profissional=${s.ana.id}`)
+    // A unidade sai do ar: sem unidade e sem profissional na sugestão (a escolha da unidade vem primeiro).
+    await createUnit(s.dono, { name: 'Centro' })
+    await updateUnit(s.dono, un(s.batel).id, { active: false })
+    expect((await getRebookSuggestion(depois))?.query).toBe(`?servicos=${s.banho.id}`)
+    const solo = await montar({ unidades: false })
+    const f2 = await bookAppointment(solo.cliente, { serviceIds: [solo.banho.id], startsAt: DEZ, professionalId: solo.ana.id })
+    await prisma.appointment.update({ where: { id: f2.id }, data: { status: 'COMPLETED' } })
+    const ctx2 = await makeCtx(solo.b, { actor: { kind: 'customer', customerId: solo.c.id, name: solo.c.name }, now: new Date('2026-11-20T15:00:00Z') })
+    expect((await getRebookSuggestion(ctx2))?.query).toBe(`?servicos=${solo.banho.id}&profissional=${solo.ana.id}`)
+  })
+
+  test('a vitrine lista as unidades ativas só em conta de várias; some com uma só', async () => {
+    const s = await montar()
+    const guest = await makeCtx(s.b, { actor: { kind: 'guest' }, now: SEGUNDA_08H })
+    expect((await getStorefront(guest)).units.map((u) => u.name)).toEqual(['Batel', 'Água Verde'])
+    await updateUnit(s.dono, un(s.agua).id, { active: false })
+    expect((await getStorefront(guest)).units).toEqual([])
   })
 })

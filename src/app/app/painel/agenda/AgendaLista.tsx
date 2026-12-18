@@ -31,6 +31,7 @@ function Cartao({ item, telefone, mostrarProfissional, porProfissional, onOpen, 
           <strong>{principal}</strong>
           {item.petName ? <span>{item.customerName}</span> : null}
           {mostrarProfissional ? <span>Com {item.professionalName}</span> : null}
+          {item.unit ? <span>{item.unit.name}</span> : null}
         </span>
         <span className="af-lcard__what">
           <span className="af-lcard__services">{item.services}</span>

@@ -17,7 +17,7 @@ import { HorarioFields } from './HorarioFields'
 export type Prefill = { professionalId: string; date: string; time: string }
 export type TermosAgenda = { customerSingular: string; professionalSingular: string; professionalPlural: string }
 
-const ROTULOS = { customerId: 'Cliente', petId: 'Pet', durationMin: 'Duração', serviceIds: 'Serviços', professionalId: 'Profissional', date: 'Dia', time: 'Horário', notes: 'Observação' }
+const ROTULOS = { customerId: 'Cliente', petId: 'Pet', durationMin: 'Duração', serviceIds: 'Serviços', unitId: 'Unidade', professionalId: 'Profissional', date: 'Dia', time: 'Horário', notes: 'Observação' }
 const ANCORAS = { customerId: 'marcar-cliente', petId: 'marcar-pet', durationMin: 'marcar-duracao', serviceIds: 'marcar-servicos', date: 'marcar-dia', time: 'marcar-hora' }
 
 /** Busca o cliente pelo nome, telefone ou e-mail; sem resultado, cadastra na hora (nome e telefone). */
@@ -163,12 +163,16 @@ function Formulario({ page, prefill, termos, podeCadastrar, onDone }: { page: Ag
   const [duracao, setDuracao] = useState('')
   const [editada, setEditada] = useState(false)
   const [profissional, setProfissional] = useState(prefill.professionalId)
+  // Em conta de várias unidades a unidade é obrigatória; o filtro da agenda a deixa preenchida.
+  const [unidade, setUnidade] = useState(page.unitId ?? '')
+  const doisLugares = page.units.length > 1
+  const profissionais = page.professionals.filter((p) => unidade === '' || p.unitIds.length === 0 || p.unitIds.includes(unidade))
   const [dia, setDia] = useState(prefill.date)
   const [escolhido, setEscolhido] = useState('')
   const [hora, setHora] = useState(prefill.time)
   // Dia, hora e profissional vindos do clique na grade ficam numa linha; "Mudar" abre os campos (e um erro de dia, hora ou conflito também).
   const [mudando, setMudando] = useState(prefill.time === '')
-  const aberto = (state: EstadoPainel) => mudando || Boolean(state.fields.date || state.fields.time || state.conflict)
+  const aberto = (state: EstadoPainel) => mudando || (doisLugares && unidade === '') || Boolean(state.fields.unitId || state.fields.date || state.fields.time || state.conflict)
 
   const petId = niche ? (pet?.id ?? null) : null
   const doPet = useServicosDoPet(petId)
@@ -291,6 +295,7 @@ function Formulario({ page, prefill, termos, podeCadastrar, onDone }: { page: Ag
             <div className="af-bookwhen">
               <p>
                 {formatLongDate(dia)} às {hora}
+                {unidade !== '' ? ` · ${page.units.find((u) => u.id === unidade)?.name ?? ''}` : ''}
                 {page.scope === 'all' ? ` · ${page.professionals.find((p) => p.id === profissional)?.name ?? `Qualquer ${termos.professionalSingular.toLowerCase()}`}` : ''}
               </p>
               <Button size="sm" variant="ghost" onClick={() => setMudando(true)}>
@@ -300,11 +305,32 @@ function Formulario({ page, prefill, termos, podeCadastrar, onDone }: { page: Ag
           ) : null}
           <div hidden={!aberto(state)}>
             <div className="af-formgrid">
+              {doisLugares ? (
+                <Field label="Unidade" error={state.fields.unitId}>
+                  <Select
+                    name="unitId"
+                    value={unidade}
+                    onChange={(e) => {
+                      const nova = e.target.value
+                      setUnidade(nova)
+                      const quem = page.professionals.find((p) => p.id === profissional)
+                      if (quem && nova !== '' && quem.unitIds.length > 0 && !quem.unitIds.includes(nova)) setProfissional('')
+                    }}
+                  >
+                    <option value="">Escolha a unidade</option>
+                    {page.units.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.name}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              ) : null}
               {page.scope === 'all' ? (
                 <Field label={termos.professionalSingular} error={state.fields.professionalId}>
                   <Select name="professionalId" value={profissional} onChange={(e) => setProfissional(e.target.value)}>
                     <option value="">Qualquer um que faça</option>
-                    {page.professionals.map((p) => (
+                    {profissionais.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}
                       </option>
@@ -319,6 +345,7 @@ function Formulario({ page, prefill, termos, podeCadastrar, onDone }: { page: Ag
             <HorarioFields
               serviceIds={niche && petId === null ? [] : servicos}
               professionalId={profissional}
+              {...(unidade !== '' ? { unitId: unidade } : {})}
               {...(petId ? { petId } : {})}
               {...(duracaoNum !== undefined ? { durationMin: duracaoNum } : {})}
               date={dia}

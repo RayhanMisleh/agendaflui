@@ -9,6 +9,7 @@ import { SERVICE_ICON_NAMES, type ServiceIconName } from '@/shared/service-icons
 import type { Modules } from '@/shared/modules'
 import { fromPrice } from '@/server/domain/catalog/pricing'
 import { isVariantVisible } from '@/server/niches'
+import { listUnits, multiUnit, type UnitBrief } from '@/server/domain/units/units'
 import { getStoreNiche } from '@/server/domain/settings/niche-settings'
 
 /** Vitrine pública da loja: só o que o visitante e o cliente podem ver. Nunca documento, e-mail de contato nem dado interno. */
@@ -32,6 +33,8 @@ export type Storefront = {
   petNiche: boolean
   servesCats: boolean
   rules: { changeWindowMin: number; changeWindowLabel: string }
+  /** As unidades ativas, só em conta de várias unidades (vazio nas demais). */
+  units: UnitBrief[]
 }
 
 const isIcon = (v: string): v is ServiceIconName => (SERVICE_ICON_NAMES as readonly string[]).includes(v)
@@ -64,13 +67,14 @@ function durationLabelOf(s: ServiceView, servesCats: boolean): string {
 
 export async function getStorefront(ctx: TenantContext): Promise<Storefront> {
   if (ctx.actor.kind !== 'guest' && ctx.actor.kind !== 'customer') throw new DomainError('forbidden', 'Você não tem permissão para fazer isso.')
-  const [business, branding, services, modules, rules, niche] = await Promise.all([
+  const [business, branding, services, modules, rules, niche, multi] = await Promise.all([
     ctx.db.business.findUnique({ where: { id: ctx.businessId }, select: { phone: true, addressLine: true, city: true, state: true } }),
     ctx.db.businessBranding.findUnique({ where: { businessId: ctx.businessId }, select: { displayName: true } }),
     listServices(ctx),
     getModules(ctx.db, ctx.businessId),
     getSchedulingRules(ctx),
     getStoreNiche(ctx),
+    multiUnit(ctx),
   ])
   const b = orNotFound(business, 'Loja')
   const lugar = [b.city, b.state].filter((p): p is string => p !== null && p !== '').join(' - ')
@@ -90,6 +94,7 @@ export async function getStorefront(ctx: TenantContext): Promise<Storefront> {
       clubOnly: s.clubOnly,
     })
   }
+  const units = multi ? (await listUnits(ctx)).map((u) => ({ id: u.id, name: u.name, addressLabel: u.addressLabel, phoneLabel: u.phoneLabel })) : []
   return {
     name: branding?.displayName ?? '',
     address: address === '' ? null : address,
@@ -99,5 +104,6 @@ export async function getStorefront(ctx: TenantContext): Promise<Storefront> {
     petNiche: niche.petNiche,
     servesCats: niche.servesCats,
     rules: { changeWindowMin: rules.customerChangeWindowMin, changeWindowLabel: changeWindowLabel(rules.customerChangeWindowMin) },
+    units,
   }
 }
